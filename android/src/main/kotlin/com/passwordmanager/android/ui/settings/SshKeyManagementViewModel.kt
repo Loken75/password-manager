@@ -66,43 +66,15 @@ class SshKeyManagementViewModel @Inject constructor(
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val jsch = SshCrypto.newJsch()
-                val keyType = if (type == "RSA") KeyPair.RSA else KeyPair.ED25519
-                val keySize = if (type == "RSA") 4096 else 0
-                val kpair = KeyPair.genKeyPair(jsch, keyType, keySize)
-
-                val privOut = ByteArrayOutputStream()
-                val pubOut = ByteArrayOutputStream()
+            addKey(name, errorKey = "ssh_key_generate_error") {
+                val rsa = type == "RSA"
+                val generated = KeyPair.genKeyPair(
+                    SshCrypto.newJsch(), if (rsa) KeyPair.RSA else KeyPair.ED25519, if (rsa) 4096 else 0
+                )
+                val out = WipeableOutput()
                 // JSch ne sait écrire une clé ED25519 que dans ce format, qu'il sait relire.
-                if (keyType == KeyPair.ED25519) kpair.writeOpenSSHv1PrivateKey(privOut, null)
-                else kpair.writePrivateKey(privOut)
-                kpair.writePublicKey(pubOut, name)
-                val fingerprint = kpair.getFingerPrint()
-                kpair.dispose()
-
-                val privChars = privOut.toByteArray().let { bytes ->
-                    val chars = SecureCharsets.toChars(bytes)
-                    bytes.fill(0)
-                    chars
-                }
-                // Best-effort wipe of ByteArrayOutputStream internal buffer
-                val privSize = privOut.size()
-                privOut.reset()
-                privOut.write(ByteArray(privSize))
-                privOut.reset()
-
-                val pubString = pubOut.toString(Charsets.UTF_8)
-
-                val entry = SshKeyEntry(name, privChars, pubString, type, fingerprint)
-                SecureWiper.wipe(privChars)
-
-                val vault = sessionHolder.vault ?: return@launch
-                vault.addSshKeyEntry(entry)
-                sessionHolder.save()
-                load()
-            } catch (e: Exception) {
-                _uiState.update { it.copy(error = "ssh_key_generate_error") }
+                if (rsa) generated.writePrivateKey(out) else generated.writeOpenSSHv1PrivateKey(out, null)
+                generated to out.takeAndWipe()
             }
         }
     }
@@ -129,33 +101,45 @@ class SshKeyManagementViewModel @Inject constructor(
         }
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val kpair = KeyPair.load(SshCrypto.newJsch(), pemBytes, null)
-
-                val pubOut = ByteArrayOutputStream()
-                kpair.writePublicKey(pubOut, name)
-                val fingerprint = kpair.getFingerPrint()
-                val type = when (kpair.keyType) {
-                    KeyPair.RSA -> "RSA"
-                    KeyPair.ED25519 -> "ED25519"
-                    KeyPair.ECDSA -> "ECDSA"
-                    else -> "UNKNOWN"
-                }
-                kpair.dispose()
-
-                val privChars = SecureCharsets.toChars(pemBytes)
-                val entry = SshKeyEntry(name, privChars, pubOut.toString(Charsets.UTF_8), type, fingerprint)
-                SecureWiper.wipe(privChars)
-
-                val vault = sessionHolder.vault ?: return@launch
-                vault.addSshKeyEntry(entry)
-                sessionHolder.save()
-                load()
-            } catch (e: Exception) {
-                _uiState.update { it.copy(error = errorKey) }
+                addKey(name, errorKey) { KeyPair.load(SshCrypto.newJsch(), pemBytes, null) to pemBytes }
             } finally {
                 pemBytes.fill(0)
             }
         }
+    }
+
+    /** Range dans le coffre la paire de [source] et sa clé privée au format texte, effacée ensuite. */
+    private fun addKey(name: String, errorKey: String, source: () -> Pair<KeyPair, ByteArray>) {
+        try {
+            val (pair, pem) = source()
+            val publicOut = ByteArrayOutputStream()
+            pair.writePublicKey(publicOut, name)
+            val type = when (pair.keyType) {
+                KeyPair.RSA -> "RSA"
+                KeyPair.ED25519 -> "ED25519"
+                KeyPair.ECDSA -> "ECDSA"
+                else -> "UNKNOWN"
+            }
+            val fingerprint = pair.fingerPrint
+            pair.dispose()
+
+            val privateKey = SecureCharsets.toChars(pem)
+            pem.fill(0)
+            val entry = SshKeyEntry(name, privateKey, publicOut.toString(Charsets.UTF_8), type, fingerprint)
+            SecureWiper.wipe(privateKey)
+
+            val vault = sessionHolder.vault ?: return
+            vault.addSshKeyEntry(entry)
+            sessionHolder.save()
+            load()
+        } catch (e: Exception) {
+            _uiState.update { it.copy(error = errorKey) }
+        }
+    }
+
+    /** Tampon dont le contenu s'efface vraiment, au contraire de celui du JDK. */
+    private class WipeableOutput : ByteArrayOutputStream(8 * 1024) {
+        fun takeAndWipe(): ByteArray = toByteArray().also { buf.fill(0); reset() }
     }
 
     fun deleteKey(keyId: String) {
