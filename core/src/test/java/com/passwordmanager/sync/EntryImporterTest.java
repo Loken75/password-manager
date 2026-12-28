@@ -85,6 +85,30 @@ class EntryImporterTest {
         assertTrue(added.getUpdatedAt().compareTo(OLD) > 0);
     }
 
+    /** L'appelant efface la source dans tous les cas : ce qui a été importé ne doit pas partir avec. */
+    @ParameterizedTest
+    @EnumSource(EntryType.class)
+    void sourceCanBeWipedAfterwards(EntryType type) {
+        VaultItem mark = item(type, "supprimée", "t");
+        mark.markDeleted();
+        for (VaultItem item : new VaultItem[] {item(type, "a", "s"), mark, item(type, "b", "s")}) type.put(source, item);
+        assertEquals(2, EntryImporter.importInto(target, source));
+        source.wipe();
+        assertEquals("s", secret(type.find(target, "a")));
+        assertEquals("s", secret(type.find(target, "b")));
+        assertEquals("Titre", type.find(target, "a").getTitle());
+    }
+
+    /** Verrouillé pendant le déchiffrement : rien ne doit rester dans un coffre déjà effacé. */
+    @ParameterizedTest
+    @EnumSource(EntryType.class)
+    void nothingGoesIntoALockedVault(EntryType type) {
+        type.put(source, item(type, "a", "s"));
+        target.wipe();
+        assertThrows(IllegalStateException.class, () -> EntryImporter.importInto(target, source));
+        assertTrue(type.list(target).isEmpty());
+    }
+
     @ParameterizedTest
     @EnumSource(EntryType.class)
     void deletionMarksAreNotImported(EntryType type) {

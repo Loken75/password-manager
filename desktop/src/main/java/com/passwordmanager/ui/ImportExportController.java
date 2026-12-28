@@ -166,7 +166,12 @@ public class ImportExportController {
                     return;
                 }
                 try {
-                    int count = EntryImporter.importInto(vault, sourceVault);
+                    int count;
+                    try {
+                        count = EntryImporter.importInto(vault, sourceVault);
+                    } finally {
+                        sourceVault.wipe();
+                    }
                     saveVaultCallback.run();
                     refreshCallback.run();
                     JOptionPane.showMessageDialog(parentComponent,

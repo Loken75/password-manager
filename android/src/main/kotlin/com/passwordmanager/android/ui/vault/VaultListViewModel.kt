@@ -18,6 +18,7 @@ import com.passwordmanager.sync.EntryImporter
 import com.passwordmanager.util.SecureWiper
 import com.passwordmanager.vault.SortField
 import com.passwordmanager.vault.PasswordEntry
+import com.passwordmanager.vault.Vault
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -473,14 +474,16 @@ class VaultListViewModel @Inject constructor(
     fun importEncryptedVault(uri: Uri, password: CharArray) {
         viewModelScope.launch(Dispatchers.IO) {
             val tempFile = java.io.File.createTempFile("import_vault", ".enc", context.cacheDir)
+            var sourceVault: Vault? = null
             try {
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     tempFile.outputStream().use { output -> input.copyTo(output) }
                 }
-                val sourceVault = sessionHolder.getRepository().importEncryptedVault(password, tempFile.absolutePath)
+                val source = sessionHolder.getRepository().importEncryptedVault(password, tempFile.absolutePath)
+                sourceVault = source
 
                 val vault = sessionHolder.vault ?: return@launch
-                val count = EntryImporter.importInto(vault, sourceVault)
+                val count = EntryImporter.importInto(vault, source)
                 sessionHolder.save()
                 refreshEntries()
                 _uiState.update { it.copy(message = "import_success:$count") }
@@ -490,6 +493,7 @@ class VaultListViewModel @Inject constructor(
                 Log.e(TAG, "Encrypted vault import failed", e)
                 _uiState.update { it.copy(message = "import_error") }
             } finally {
+                sourceVault?.wipe() // les entrées importées n'y sont plus
                 password.fill('\u0000')
                 tempFile.delete()
             }
