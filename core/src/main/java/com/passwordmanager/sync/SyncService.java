@@ -15,6 +15,10 @@ import java.util.logging.Logger;
  * Orchestrates vault synchronization between local and remote storage.
  * Uses three-way hash comparison (local, remote, last-synced) to determine
  * sync direction without relying on unreliable cross-system timestamps.
+ *
+ * <p>Ancien moteur, encore utilisé par le PC. Remplacé par {@link SyncEngine} : à supprimer
+ * avec {@link EntryMerger}, {@link LocalRepository} et {@link RemoteSyncRepository} dès que les
+ * deux clients auront basculé.
  */
 public class SyncService {
     private static final Logger LOGGER = Logger.getLogger(SyncService.class.getName());
