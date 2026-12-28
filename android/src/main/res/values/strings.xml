@@ -359,4 +359,7 @@
     <string name="filter_dates">Dates</string>
     <string name="filter_favorites_only">Favorites</string>
     <string name="filter_show_results">View %1$d results</string>
+
+    <string name="ssh_key_share_public">Share public key</string>
+    <string name="ssh_key_public_hint">This line is not a secret. Give it to the server to allow this phone.</string>
 </resources>

@@ -53,6 +53,9 @@
 # --- JSch (SFTP sync) ---
 -keep class com.jcraft.jsch.** { *; }
 -dontwarn com.jcraft.jsch.**
+# Instanciées par JSch à partir de leur nom.
+-keep class com.passwordmanager.android.data.TinkKeyPairGenEd25519 { *; }
+-keep class com.passwordmanager.android.data.TinkSignatureEd25519 { *; }
 
 # --- Dagger / Hilt ---
 -dontwarn dagger.**

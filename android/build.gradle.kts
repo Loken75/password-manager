@@ -134,6 +134,9 @@ dependencies {
     // Security - EncryptedSharedPreferences (MasterKey.Builder requires 1.1.0+; alpha is widely used in production)
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
+    // Ed25519 pour SSH : version que security-crypto embarque déjà, seulement rendue visible ici.
+    implementation("com.google.crypto.tink:tink-android:1.8.0")
+
     // Biometric
     implementation("androidx.biometric:biometric:1.1.0")
 

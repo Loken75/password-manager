@@ -1,5 +1,6 @@
 package com.passwordmanager.android.ui.settings
 
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,6 +14,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -154,11 +156,32 @@ fun SshKeyManagementScreen(
             onDismissRequest = { viewModel.dismissPublicKey() },
             title = { Text(stringResource(R.string.ssh_key_public_key)) },
             text = {
-                SelectionContainer {
+                Column {
                     Text(
-                        text = publicKey,
-                        style = MaterialTheme.typography.bodySmall
+                        text = stringResource(R.string.ssh_key_public_hint),
+                        style = MaterialTheme.typography.bodyMedium
                     )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    SelectionContainer {
+                        Text(
+                            text = publicKey,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            val send = Intent(Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT, publicKey.trim())
+                            context.startActivity(Intent.createChooser(send, null))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.ssh_key_share_public))
+                    }
                 }
             },
             confirmButton = {

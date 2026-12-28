@@ -49,7 +49,7 @@ class AndroidSftpRepository(
     private var channel: ChannelSftp? = null
 
     override fun connect() {
-        val j = JSch()
+        val j = SshCrypto.newJsch()
         val bytes = keyBytes
         when {
             bytes != null -> j.addIdentity("vault_key", bytes, null, null)

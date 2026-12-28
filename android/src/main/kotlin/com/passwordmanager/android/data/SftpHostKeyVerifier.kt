@@ -62,6 +62,12 @@ object SftpHostKeyVerifier {
             JSch.getConfig("PubkeyAcceptedAlgorithms").split(",")
                 .filter { it != "rsa-sha2-256" && it != "ssh-rsa" }.joinToString(",")
         )
+        // Comme OpenSSH : demander d'abord la clé déjà approuvée. Sinon, un algorithme nouvellement
+        // pris en charge ferait présenter une autre clé du même serveur, et crier au loup.
+        session.setConfig(
+            "server_host_key",
+            preferPinned(JSch.getConfig("server_host_key"), store.pinnedKeyType(host, port))
+        )
         // Sans cela, une liaison morte laisserait une lecture attendre indéfiniment.
         session.setServerAliveInterval(15_000)
         session.serverAliveCountMax = 2
@@ -80,6 +86,14 @@ object SftpHostKeyVerifier {
             }
             throw e
         }
+    }
+
+    /** Place en tête les algorithmes correspondant au type de clé épinglé. */
+    internal fun preferPinned(algorithms: String, pinnedKeyType: String?): String {
+        val (first, others) = algorithms.split(",").partition {
+            it == pinnedKeyType || (pinnedKeyType == "ssh-rsa" && it.startsWith("rsa-sha2-"))
+        }
+        return (first + others).joinToString(",")
     }
 }
 
