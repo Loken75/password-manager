@@ -8,20 +8,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import com.passwordmanager.android.R
+import com.passwordmanager.sync.EntryEdit
 
-/** Ce que la synchro a fait de l'entrée pendant qu'elle était ouverte en modification. */
-enum class ReceivedChange { MODIFIED, DELETED }
-
-/** Demandé à l'enregistrement. Fermer revient à la saisie, sans rien enregistrer. */
+/**
+ * [change] : ce que la synchro a fait de l'entrée pendant qu'elle était ouverte en modification.
+ * Demandé à l'enregistrement. Fermer revient à la saisie, sans rien enregistrer.
+ */
 @Composable
 fun ReceivedChangeDialog(
-    change: ReceivedChange,
+    change: EntryEdit.Change,
     onKeepMine: () -> Unit,
     onKeepBoth: () -> Unit,
     onUseReceived: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val deleted = change == ReceivedChange.DELETED
+    val deleted = change == EntryEdit.Change.DELETED
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.edit_received_title)) },

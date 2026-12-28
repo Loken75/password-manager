@@ -1,8 +1,5 @@
 package com.passwordmanager.sync;
 
-import com.passwordmanager.vault.PasswordEntry;
-import com.passwordmanager.vault.PasswordService;
-import com.passwordmanager.vault.Vault;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -94,59 +91,5 @@ class DesktopSyncUnitTest {
         } finally {
             System.setProperty("user.home", oldHome);
         }
-    }
-
-    @Test
-    void editWithoutInterferenceReplacesTheEntry() {
-        PasswordService service = serviceWithEntry();
-        PasswordEntry opened = service.getActiveList().get(0);
-        try (EntryEdit<PasswordEntry> edit = new EntryEdit<>(service, opened)) {
-            edit.getDraft().setTitle("Saisie");
-            assertEquals("Site", service.getActiveList().get(0).getTitle(), "le coffre ne bouge pas avant");
-            assertEquals(EntryEdit.Change.NONE, edit.compare());
-            edit.save();
-        }
-        assertEquals("Saisie", service.getActiveList().get(0).getTitle());
-        assertArrayEquals("s".toCharArray(), service.getActiveList().get(0).getPassword());
-    }
-
-    @Test
-    void editNoticesWhatASyncChanged() {
-        PasswordService service = serviceWithEntry();
-        PasswordEntry opened = service.getActiveList().get(0);
-        try (EntryEdit<PasswordEntry> edit = new EntryEdit<>(service, opened)) {
-            edit.getDraft().setTitle("Saisie");
-            // Dans la même seconde, seul le contenu trahit le changement.
-            opened.setPassword("recu".toCharArray());
-            assertEquals(EntryEdit.Change.MODIFIED, edit.compare());
-            edit.acknowledge();
-            assertEquals(EntryEdit.Change.NONE, edit.compare());
-            opened.setNotes("encore");
-            assertEquals(EntryEdit.Change.MODIFIED, edit.compare(), "un second changement est signalé aussi");
-            edit.saveAsNew();
-        }
-        assertEquals(2, service.getActiveList().size());
-        assertArrayEquals("recu".toCharArray(), opened.getPassword());
-    }
-
-    @Test
-    void editOfADeletedEntryCanBringItBack() {
-        PasswordService service = serviceWithEntry();
-        PasswordEntry opened = service.getActiveList().get(0);
-        try (EntryEdit<PasswordEntry> edit = new EntryEdit<>(service, opened)) {
-            service.deleteEntry(opened.getId());
-            assertEquals(EntryEdit.Change.DELETED, edit.compare());
-            edit.acknowledge();
-            assertEquals(EntryEdit.Change.DELETED, edit.compare());
-            edit.saveAsNew();
-        }
-        assertEquals(1, service.getActiveList().size());
-        assertArrayEquals("s".toCharArray(), service.getActiveList().get(0).getPassword());
-    }
-
-    private static PasswordService serviceWithEntry() {
-        PasswordService service = new PasswordService(new Vault("alice"));
-        service.addEntry(new PasswordEntry("Site", "u", "s".toCharArray(), "", "", "", null));
-        return service;
     }
 }

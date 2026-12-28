@@ -6,9 +6,10 @@ import com.passwordmanager.android.data.ConfigRepository
 import com.passwordmanager.android.data.FaviconCache
 import com.passwordmanager.android.data.FaviconRepository
 import com.passwordmanager.android.data.SessionHolder
+import com.passwordmanager.sync.EntryEdit
 import com.passwordmanager.util.FaviconService
+import com.passwordmanager.util.SecureWiper
 import com.passwordmanager.vault.PasswordEntry
-import com.passwordmanager.vault.Vault
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,7 +32,7 @@ data class EntryEditUiState(
     val isNew: Boolean = true,
     val error: String? = null,
     /** La synchro a changé cette entrée depuis l'ouverture : demander avant d'enregistrer. */
-    val received: ReceivedChange? = null
+    val received: EntryEdit.Change? = null
 )
 
 @HiltViewModel
@@ -45,38 +46,23 @@ class EntryEditViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(EntryEditUiState())
     val uiState: StateFlow<EntryEditUiState> = _uiState.asStateFlow()
 
-    private var existingEntryId: String? = null
     private var isLoaded = false
 
-    /** Contenu du coffre que la saisie remplace : celui de l'ouverture, ou celui montré depuis. */
-    private var replacedForm: EntryEditUiState? = null
-    /** Version reçue sur laquelle porte la question en cours ; `null` si l'entrée a été supprimée. */
-    private var receivedForm: EntryEditUiState? = null
+    /** Entrée ouverte ; `null` pour une nouvelle. La saisie n'y est versée qu'à l'enregistrement. */
+    private var edit: EntryEdit<PasswordEntry>? = null
 
     fun loadEntry(entryId: String?) {
         if (isLoaded) return
         isLoaded = true
 
-        val vault = sessionHolder.vault ?: return
-        val categories = vault.categories.sorted()
-
-        if (entryId != null) {
-            val form = synchronized(vault) { find(vault, entryId)?.let { formOf(it, categories) } }
-            if (form != null) {
-                existingEntryId = entryId
-                replacedForm = form
-                _uiState.value = form
-                return
-            }
-        }
-        _uiState.value = EntryEditUiState(
+        val service = sessionHolder.vaultService?.passwordService ?: return
+        val categories = service.vault.categories.sorted()
+        edit = entryId?.let { EntryEdit.open(service, it) }
+        _uiState.value = edit?.let { formOf(it.draft, categories) } ?: EntryEditUiState(
             categories = categories,
             category = categories.find { it.equals("Other", ignoreCase = true) || it.equals("Autre", ignoreCase = true) } ?: categories.lastOrNull() ?: ""
         )
     }
-
-    private fun find(vault: Vault, entryId: String): PasswordEntry? =
-        vault.entries.find { it.id == entryId && !it.isDeleted }
 
     private fun formOf(entry: PasswordEntry, categories: List<String>): EntryEditUiState {
         val password = entry.password
@@ -92,7 +78,21 @@ class EntryEditViewModel @Inject constructor(
             categories = categories,
             favorite = entry.isFavorite,
             isNew = false
-        ).also { password?.fill('\u0000') }
+        ).also { SecureWiper.wipe(password) }
+    }
+
+    private fun fill(entry: PasswordEntry, state: EntryEditUiState) {
+        val password = state.password.toCharArray()
+        entry.title = state.title
+        entry.username = state.username
+        entry.email = state.email
+        entry.password = password
+        entry.url = state.url
+        entry.notes = state.notes
+        entry.category = state.category
+        entry.tags = state.tags.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        entry.isFavorite = state.favorite
+        SecureWiper.wipe(password)
     }
 
     fun updateTitle(value: String) = _uiState.update { it.copy(title = value, error = null) }
@@ -112,8 +112,7 @@ class EntryEditViewModel @Inject constructor(
     override fun onCleared() {
         super.onCleared()
         _uiState.update { it.copy(password = "") }
-        replacedForm = null
-        receivedForm = null
+        edit?.close()
     }
 
     // --- Réponses à [EntryEditUiState.received] ---
@@ -122,76 +121,50 @@ class EntryEditViewModel @Inject constructor(
 
     /** Remplace la version reçue. Si elle a encore changé depuis la question, redemande. */
     fun keepMine(): Boolean {
-        replacedForm = receivedForm
+        edit?.acknowledge()
         dismissReceived()
         return save()
     }
 
     /** Enregistre la saisie comme nouvelle entrée, à côté de la version reçue ou supprimée. */
     fun keepBoth(): Boolean {
-        existingEntryId = null
         dismissReceived()
-        return save()
+        return save(asNew = true)
     }
 
     /** Abandonne la saisie pour la version reçue. `false` si l'entrée n'existe plus. */
     fun useReceived(): Boolean {
-        val form = receivedForm
+        val current = edit ?: return false
         dismissReceived()
-        if (form == null) return false
-        replacedForm = form
-        _uiState.value = form
+        if (!current.reload()) return false
+        _uiState.value = formOf(current.draft, _uiState.value.categories)
         return true
     }
 
-    fun save(): Boolean {
+    fun save(): Boolean = save(asNew = false)
+
+    private fun save(asNew: Boolean): Boolean {
         val state = _uiState.value
         if (state.title.isBlank()) {
             _uiState.update { it.copy(error = "title_required") }
             return false
         }
 
-        val service = sessionHolder.vaultService ?: return false
-        val tags = state.tags.split(",").map { it.trim() }.filter { it.isNotBlank() }
-
-        val entryId = existingEntryId
-        if (entryId != null) {
-            // Update existing entry
-            val vault = service.vault
-            synchronized(vault) {
-                val existing = find(vault, entryId)
-                val current = existing?.let { formOf(it, state.categories) }
-                if (existing == null || current != replacedForm?.copy(categories = state.categories)) {
-                    receivedForm = current
-                    val change = if (existing == null) ReceivedChange.DELETED else ReceivedChange.MODIFIED
+        val service = sessionHolder.vaultService?.passwordService ?: return false
+        val current = edit
+        if (current == null) {
+            service.addEntry(PasswordEntry().also { fill(it, state) })
+        } else {
+            fill(current.draft, state)
+            if (asNew) {
+                current.saveAsNew()
+            } else {
+                val change = current.saveIfUnchanged()
+                if (change != EntryEdit.Change.NONE) {
                     _uiState.update { it.copy(received = change) }
                     return false
                 }
-                existing.title = state.title
-                existing.username = state.username
-                existing.email = state.email
-                existing.password = state.password.toCharArray()
-                existing.url = state.url
-                existing.notes = state.notes
-                existing.category = state.category
-                existing.tags = tags
-                existing.isFavorite = state.favorite
-                service.updateEntry(existing)
             }
-        } else {
-            // New entry
-            val entry = PasswordEntry(
-                state.title,
-                state.username,
-                state.email,
-                state.password.toCharArray(),
-                state.url,
-                state.notes,
-                state.category,
-                tags
-            )
-            entry.isFavorite = state.favorite
-            service.addEntry(entry)
         }
 
         sessionHolder.save()

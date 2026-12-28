@@ -6,6 +6,7 @@ import com.passwordmanager.android.data.SessionHolder
 import com.passwordmanager.android.test.FakeConfigRepository
 import com.passwordmanager.android.test.MainDispatcherExtension
 import com.passwordmanager.android.test.TestSessionHelper
+import com.passwordmanager.sync.EntryEdit
 import com.passwordmanager.util.FaviconService
 import com.passwordmanager.vault.Vault
 import com.passwordmanager.vault.PasswordEntry
@@ -152,16 +153,17 @@ class EntryEditViewModelTest {
         entry.password = "recu".toCharArray()
 
         assertFalse(viewModel.save())
-        assertEquals(ReceivedChange.MODIFIED, viewModel.uiState.value.received)
+        assertEquals(EntryEdit.Change.MODIFIED, viewModel.uiState.value.received)
         assertEquals("notes", entry.notes)
 
         // Encore une version : la réponse portait sur la précédente, on redemande.
         entry.username = "recu aussi"
         assertFalse(viewModel.keepMine())
-        assertEquals(ReceivedChange.MODIFIED, viewModel.uiState.value.received)
+        assertEquals(EntryEdit.Change.MODIFIED, viewModel.uiState.value.received)
         assertTrue(viewModel.keepMine())
-        assertEquals("ma saisie", entry.notes)
-        assertEquals("pass123", String(entry.password))
+        val saved = vault.entries.single { it.id == entry.id }
+        assertEquals("ma saisie", saved.notes)
+        assertEquals("pass123", String(saved.password))
     }
 
     @Test
@@ -186,7 +188,7 @@ class EntryEditViewModelTest {
         val entry = openGmail()
         SessionHolder.vaultService!!.passwordService.deleteEntry(entry.id)
         assertFalse(viewModel.save())
-        assertEquals(ReceivedChange.DELETED, viewModel.uiState.value.received)
+        assertEquals(EntryEdit.Change.DELETED, viewModel.uiState.value.received)
         assertTrue(viewModel.keepBoth())
         assertEquals("ma saisie", vault.entries.single { !it.isDeleted }.notes)
     }

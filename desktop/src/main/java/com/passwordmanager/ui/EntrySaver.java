@@ -17,8 +17,8 @@ final class EntrySaver {
     static <T extends VaultItem> T save(Component parent, BaseVaultService<T> service, EntryEdit<T> edit) {
         LanguageManager lang = LanguageManager.getInstance();
         while (true) {
-            EntryEdit.Change change = edit.compare();
-            if (change == EntryEdit.Change.NONE) return edit.save();
+            EntryEdit.Change change = edit.saveIfUnchanged();
+            if (change == EntryEdit.Change.NONE) return edit.getSaved();
             edit.acknowledge();
             boolean deleted = change == EntryEdit.Change.DELETED;
             Object[] options = deleted
@@ -32,7 +32,10 @@ final class EntrySaver {
             if (service.getVault().isWiped()) return null; // verrouillé pendant la question
             if (answer == 1) return null;
             // Fenêtre fermée sans répondre : garder les deux, rien n'est perdu.
-            if (deleted || answer != 0) return edit.saveAsNew();
+            if (deleted || answer != 0) {
+                edit.saveAsNew();
+                return edit.getSaved();
+            }
             // Garder la saisie : on revérifie, une autre synchro a pu passer pendant la question.
         }
     }

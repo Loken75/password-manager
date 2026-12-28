@@ -3,6 +3,7 @@ package com.passwordmanager.android.ui.vault
 import com.passwordmanager.android.data.SessionHolder
 import com.passwordmanager.android.test.MainDispatcherExtension
 import com.passwordmanager.android.test.TestSessionHelper
+import com.passwordmanager.sync.EntryEdit
 import com.passwordmanager.vault.AppEntry
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -24,7 +25,7 @@ class AppEditViewModelTest {
 
     @Test
     fun `la saisie survit a la rotation et n'ecrase pas une version recue sans demander`() {
-        TestSessionHelper.unlockWithEmptyVault(tempDir)
+        val vault = TestSessionHelper.unlockWithEmptyVault(tempDir)
         val entry = AppEntry("Banque", "u", "1234".toCharArray(), "")
         SessionHolder.vaultService!!.appService.addEntry(entry)
         val viewModel = AppEditViewModel(SessionHolder)
@@ -35,10 +36,11 @@ class AppEditViewModelTest {
 
         entry.pin = "9999".toCharArray()
         assertFalse(viewModel.save())
-        assertEquals(ReceivedChange.MODIFIED, viewModel.uiState.value.received)
+        assertEquals(EntryEdit.Change.MODIFIED, viewModel.uiState.value.received)
         assertEquals("9999", String(entry.pin))
         assertTrue(viewModel.keepMine())
-        assertEquals("1234", String(entry.pin))
-        assertEquals("ma saisie", entry.notes)
+        val saved = vault.appEntries.single()
+        assertEquals("1234", String(saved.pin))
+        assertEquals("ma saisie", saved.notes)
     }
 }
