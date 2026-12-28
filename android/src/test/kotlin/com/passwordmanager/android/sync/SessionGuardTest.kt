@@ -63,6 +63,38 @@ class SessionGuardTest {
     }
 
     @Test
+    fun `deverrouillage termine en arriere-plan, l'echeance court quand meme`() {
+        SessionHolder.lock()
+        guard.onBackground()
+        fixture.unlock()
+        scope.runCurrent()
+        elapse(14)
+        assertTrue(SessionHolder.isUnlocked())
+        elapse(1)
+        assertFalse(SessionHolder.isUnlocked())
+    }
+
+    @Test
+    fun `deverrouillage termine en arriere-plan, appli gelee ensuite, verrouillee au retour`() {
+        SessionHolder.lock()
+        guard.onBackground()
+        fixture.unlock()
+        now += 16 * 60_000L // gelée avant même que l'avis soit traité
+        scope.runCurrent()
+        guard.onForeground()
+        assertFalse(SessionHolder.isUnlocked())
+    }
+
+    @Test
+    fun `deverrouillage termine ecran eteint, verrouille aussitot`() {
+        SessionHolder.lock()
+        screenOn = false
+        fixture.unlock()
+        scope.runCurrent()
+        assertFalse(SessionHolder.isUnlocked())
+    }
+
+    @Test
     fun `tout verrouillage efface le secret copie`() {
         clipboard.copy("secret", 30)
         SessionHolder.lock()

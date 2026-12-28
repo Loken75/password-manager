@@ -379,6 +379,22 @@ class LoginViewModelTest {
         assertFalse(configRepo.isBiometricEnabled(SyncFixture.USER))
     }
 
+    /** Sinon l'appli montrerait l'écran du coffre alors qu'il est verrouillé. */
+    @Test
+    fun `verrouille avant la fin de la connexion, on reste sur l'ecran de connexion`() {
+        biometricHelper.available = true
+        viewModel = LoginViewModel(repo, SessionHolder, biometricHelper, configRepo, workspaceManager, syncFixture.manager, Dispatchers.Unconfined)
+        for (locked in listOf(true, false)) {
+            var entered = false
+            viewModel.updatePassword(TEST_PASSWORD)
+            viewModel.login { entered = true }
+            com.passwordmanager.android.test.eventually { viewModel.uiState.value.showBiometricEnrollDialog }
+            if (locked) SessionHolder.lock()
+            viewModel.dismissBiometricEnrollment()
+            assertEquals(!locked, entered)
+        }
+    }
+
     companion object {
         private const val TEST_PASSWORD = "TestP@ssw0rd!123"
     }

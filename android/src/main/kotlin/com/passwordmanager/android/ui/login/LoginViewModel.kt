@@ -215,7 +215,7 @@ class LoginViewModel @Inject constructor(
                     pendingOnSuccess = onSuccess
                     _uiState.update { it.copy(showBiometricEnrollDialog = true) }
                 } else {
-                    launch(Dispatchers.Main) { onSuccess() }
+                    launch(Dispatchers.Main) { enter(onSuccess) }
                 }
             } catch (e: VaultDecryptionException) {
                 failedAttempts[user] = (failedAttempts[user] ?: 0) + 1
@@ -226,6 +226,11 @@ class LoginViewModel @Inject constructor(
                 passwordChars.fill('\u0000')
             }
         }
+    }
+
+    /** Le coffre a pu être verrouillé entre-temps (écran éteint) : rester alors sur cet écran. */
+    private fun enter(onSuccess: () -> Unit) {
+        if (sessionHolder.isUnlocked()) onSuccess()
     }
 
     /**
@@ -293,7 +298,7 @@ class LoginViewModel @Inject constructor(
                 biometricEnabledForUser = it.selectedUser?.let { u -> configRepo.isBiometricEnabled(bioAccount(u)) } ?: false
             )
         }
-        callback?.let { viewModelScope.launch(Dispatchers.Main) { it() } }
+        callback?.let { viewModelScope.launch(Dispatchers.Main) { enter(it) } }
     }
 
     fun loginWithBiometric(activity: FragmentActivity, onSuccess: () -> Unit) {
@@ -331,7 +336,7 @@ class LoginViewModel @Inject constructor(
                     try {
                         val result = repository.loadVault(user, passwordChars)
                         sessionHolder.unlock(result.vault, result.session, user)
-                        launch(Dispatchers.Main) { onSuccess() }
+                        launch(Dispatchers.Main) { enter(onSuccess) }
                     } catch (_: VaultDecryptionException) {
                         // Master password was changed — biometric data is stale
                         biometricHelper.forget(configRepo, account)

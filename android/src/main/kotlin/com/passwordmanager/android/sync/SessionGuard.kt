@@ -26,7 +26,20 @@ class SessionGuard(
     private var deadline: Long? = null
     private var foreground = false
 
-    override fun onUnlocked() = Unit
+    /**
+     * Le déverrouillage prend du temps et peut finir après le départ de l'appli ou l'extinction de
+     * l'écran, dont les avis n'ont alors rien trouvé à verrouiller.
+     */
+    override fun onUnlocked() {
+        val unlockedAt = clock()
+        scope.launch {
+            when {
+                !sessionHolder.isUnlocked() -> Unit
+                !screenOn() -> sessionHolder.lock()
+                !foreground -> armLock(unlockedAt)
+            }
+        }
+    }
 
     override fun onLocked() = clipboard.clearOwn()
 
