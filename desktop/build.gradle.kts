@@ -24,6 +24,8 @@ tasks.register<Jar>("fatJar") {
 
     manifest {
         attributes["Main-Class"] = "com.passwordmanager.Main"
+        // JSch range Ed25519 et X25519 sous META-INF/versions.
+        attributes["Multi-Release"] = "true"
     }
 
     from(sourceSets.main.get().output)
@@ -33,4 +35,11 @@ tasks.register<Jar>("fatJar") {
             .filter { it.name.endsWith("jar") }
             .map { zipTree(it) }
     })
+}
+
+// FatJarTest essaie le JAR livré, et non les classes du projet.
+tasks.test {
+    val fatJar = tasks.named<Jar>("fatJar").flatMap { it.archiveFile }
+    inputs.file(fatJar).withPropertyName("fatJar").withPathSensitivity(PathSensitivity.NONE)
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-DfatJar=${fatJar.get().asFile}") })
 }

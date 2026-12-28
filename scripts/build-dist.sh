@@ -30,7 +30,7 @@ if [ ! -d "$JMODS_DIR" ]; then
     echo "The distribution will use system Java."
 else
     jlink \
-        --add-modules java.base,java.desktop,java.logging,java.naming,java.security.jgss,java.sql,java.xml \
+        --add-modules java.base,java.desktop,java.logging,java.naming,java.security.jgss,java.sql,java.xml,jdk.crypto.ec \
         --output "$DIST_DIR/runtime" \
         --strip-debug \
         --no-man-pages \
