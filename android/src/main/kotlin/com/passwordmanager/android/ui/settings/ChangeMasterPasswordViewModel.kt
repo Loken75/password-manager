@@ -88,11 +88,7 @@ class ChangeMasterPasswordViewModel @Inject constructor(
                 sessionHolder.notifySaved()
 
                 // Invalidate biometric data — the stored encrypted password is now stale
-                val account = workspaceManager.biometricAccount(username)
-                if (configRepo.isBiometricEnabled(account)) {
-                    configRepo.clearBiometricData(account)
-                    biometricHelper.deleteKey(account)
-                }
+                biometricHelper.forget(configRepo, workspaceManager.biometricAccount(username))
 
                 _uiState.update { it.copy(isLoading = false, success = true) }
             } catch (e: Exception) {

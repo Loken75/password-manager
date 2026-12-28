@@ -52,6 +52,17 @@ open class BiometricHelper(private val context: Context?) {
         }
     }
 
+    /**
+     * L'empreinte ouvre une copie chiffrée du mot de passe maître : à oublier dès que celui-ci
+     * change. Renvoie `true` si elle était active.
+     */
+    fun forget(config: ConfigRepository, account: String): Boolean {
+        if (!config.isBiometricEnabled(account)) return false
+        config.clearBiometricData(account)
+        deleteKey(account)
+        return true
+    }
+
     open fun getEncryptCipher(username: String): Cipher? {
         return try {
             val key = keyStore.getKey(keyAlias(username), null) as SecretKey

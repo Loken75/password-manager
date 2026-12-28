@@ -238,10 +238,7 @@ class LoginViewModel @Inject constructor(
             repository.loadVault(user, password)
         } catch (e: VaultDecryptionException) {
             val adopted = syncManager.unlockWithRemotePassword(user, password) ?: throw e
-            val account = bioAccount(user)
-            if (configRepo.isBiometricEnabled(account)) {
-                configRepo.clearBiometricData(account)
-                biometricHelper.deleteKey(account)
+            if (biometricHelper.forget(configRepo, bioAccount(user))) {
                 _uiState.update { it.copy(biometricEnabledForUser = false) }
             }
             adopted
@@ -337,8 +334,7 @@ class LoginViewModel @Inject constructor(
                         launch(Dispatchers.Main) { onSuccess() }
                     } catch (_: VaultDecryptionException) {
                         // Master password was changed — biometric data is stale
-                        configRepo.clearBiometricData(account)
-                        biometricHelper.deleteKey(account)
+                        biometricHelper.forget(configRepo, account)
                         _uiState.update {
                             it.copy(
                                 biometricEnabledForUser = false,
