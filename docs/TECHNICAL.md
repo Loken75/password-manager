@@ -36,7 +36,7 @@ Password Manager est une application multiplateforme (desktop + Android) permett
 - Interface bilingue francais/anglais
 - Themes systeme, clair et sombre
 - Injection de dependances Hilt sur le module Android
-- ~534 tests unitaires et d'integration (core, desktop et Android), plus des tests
+- Plus de 600 tests unitaires et d'integration (core, desktop et Android), plus des tests
   instrumentes Android (Keystore AES-GCM, EncryptedSharedPreferences, smoke Compose)
 
 ---
@@ -119,8 +119,8 @@ Des scripts de lancement sont fournis dans `scripts/` :
   |               ConflictResolutionDialog (generique VaultItem), ...
   |-- config/     ConfigManager, ConfigEncryptor (persistance config.properties)
   |-- i18n/       LanguageManager (FR/EN) + resources/i18n/messages_{fr,en}.properties
-  |-- sync/       SFTPRepository (client JSch implementant RemoteSyncRepository),
-  |               DesktopSyncFactory (construit le SyncService :core depuis AppConfig)
+  |-- sync/       DesktopSync (SyncEngine + SyncScheduler de :core), SFTPRepository
+  |               (client JSch, RemoteVaultRepository), KnownHosts, EntryEdit
   +-- update/     DesktopUpdateManager
 
 :android (Kotlin 2.1, depends on :core, Hilt DI)
@@ -552,7 +552,7 @@ Les **modeles** de configuration sont dans `:core` ; la **persistance** (`Config
 
 | Classe | Role |
 |--------|------|
-L'orchestration de synchronisation et ses abstractions vivent desormais dans `:core` (depuis le refactor « Lot E.1a »), ce qui les rend partageables et testables hors UI. Seul le client SFTP concret (`SFTPRepository`, JSch) et la fabrique de configuration (`DesktopSyncFactory`) restent dans `:desktop`. Cote Android, le **transport SFTP** a ete extrait dans `AndroidSftpRepository` (module `:android`), qui implemente l'interface `:core` `RemoteSyncRepository` (auparavant duplique inline dans `VaultListViewModel` et `SettingsViewModel`). Seule **l'orchestration** Android (comparaison de hash a trois voies) reste inline dans `VaultListViewModel` (migration vers `SyncService` planifiee).
+L'orchestration de synchronisation et ses abstractions vivent desormais dans `:core` (depuis le refactor « Lot E.1a »), ce qui les rend partageables et testables hors UI. `:desktop` utilise le moteur `SyncEngine` (section 8.0) à travers `DesktopSync` ; les anciennes classes `SyncService`, `LocalRepository` et `EntryMerger` ne servent plus qu'à Android. Cote Android, le **transport SFTP** a ete extrait dans `AndroidSftpRepository` (module `:android`), qui implemente l'interface `:core` `RemoteSyncRepository` (auparavant duplique inline dans `VaultListViewModel` et `SettingsViewModel`). Seule **l'orchestration** Android (comparaison de hash a trois voies) reste inline dans `VaultListViewModel` (migration vers `SyncService` planifiee).
 
 | Classe | Module | Role |
 |--------|--------|------|
@@ -563,8 +563,12 @@ L'orchestration de synchronisation et ses abstractions vivent desormais dans `:c
 | `RemoteSyncRepository` | :core | Interface du depot distant (testabilite / mock) |
 | `LocalRepository` | :core | Implementation locale : ecritures atomiques, prevention du path traversal, backups, meta de sync |
 | `ConflictStrategy` | :core | Enum : `KEEP_LOCAL`, `KEEP_REMOTE`, `KEEP_BOTH` |
-| `SFTPRepository` | :desktop | Client SFTP via JSch implementant `RemoteSyncRepository` (authentification par cle fichier ou cle du coffre-fort en `byte[]`, `StrictHostKeyChecking=yes`, limite 50 Mo, validation des noms de fichiers distants contre le path traversal) |
-| `DesktopSyncFactory` | :desktop | Construit un `SyncService` depuis `AppConfig` (depot local + `SFTPRepository`, choix cle fichier vs cle du coffre) |
+| `SFTPRepository` | :desktop | Client JSch réalisant `RemoteVaultRepository` : clé en fichier ou clé du coffre en `byte[]`, `StrictHostKeyChecking=yes`, une seule présentation de clé par connexion, noms distants validés. `testConnection()` rend un résultat typé |
+| `DesktopSync` | :desktop | Synchro d'un coffre ouvert : réunit moteur, ordonnanceur et réglages (section 8.1) |
+| `SyncSettings`, `DeviceSyncState`, `SwingVaultThread`, `SyncTracker` | :desktop | Réglages figés ; état dans `~/.password-manager/sync` ; `VaultThread` sur l'EDT ; suivi de ce qui reste à envoyer |
+| `KnownHosts`, `HostKeyException` | :desktop | Clé d'hôte refusée, avec son empreinte ; ajout à `known_hosts` après confirmation. Une clé d'un autre type que celle connue compte comme changée |
+| `EntryEdit` | :desktop | Copie de travail d'un formulaire et comparaison avec l'entrée du coffre à l'enregistrement |
+| `SshKeys` | :desktop | Création (ED25519 au format OpenSSH, RSA) et lecture des clés SSH |
 
 **Flux de synchronisation :**
 
@@ -661,7 +665,8 @@ Ce package et les fichiers de ressources `i18n/messages_{fr,en}.properties` sont
 | `PasswordGeneratorDialog` | Dialogue du generateur de mots de passe. Timer clipboard `javax.swing.Timer` annule a la fermeture |
 | `ImportExportController` | Popup unifiee d'import/export (CSV, JSON, coffre chiffre .enc) avec champ mot de passe pour l'import chiffre. Lecture/ecriture de fichier et dechiffrement PBKDF2 du .enc executes hors EDT (`BackgroundTask`) ; l'acces au coffre vivant (parse/mutation/serialisation) reste sur l'EDT pour rester serialise avec la fusion de sync |
 | `CoffreSettingsPanel` | **Page** des parametres (in-shell, plus un dialogue) en onglets : General, Categories, Securite, Synchronisation, Cles SSH. Gestion des categories (ajout/suppression). Source de cle SSH configurable (`CardLayout`). Test SFTP sur `SwingWorker` (hors EDT). Pied de page : bouton Appliquer (plus de Retour) |
-| `ConflictResolutionDialog` | Dialogue generique de resolution de conflits pour tous les sous-types `VaultItem` |
+| `SyncController`, `SyncStatusView` | État dans la barre de statut et dialogues qu'il ouvre (conflits, mot de passe, clé d'hôte, distant absent) ; `SyncStatusView` est sans Swing |
+| `ConflictResolutionDialog`, `ConflictView` | Choix d'une version par conflit, tous types et suppressions ; `ConflictView` calcule sans Swing les champs qui diffèrent |
 | `StrengthBarHelper` | Utilitaire d'affichage de la barre de force (couleurs : rouge/orange/vert/bleu) |
 
 ---
@@ -791,7 +796,6 @@ Hors de ces frontieres (edition/affichage/copie/import), les secrets restent en 
 | Validation des noms d'utilisateur | Regex `[a-zA-Z0-9_]+` pour prevenir le path traversal |
 | Validation des noms de fichiers (local) | Rejet de `..`, `/`, `\`, `~` dans `LocalRepository` |
 | Validation des noms de fichiers (distant) | Rejet de `..`, `/`, `\`, `~` dans `SFTPRepository` |
-| Validation du chemin local (SFTP) | `SFTPRepository.validateLocalPath()` verifie le chemin canonique contre le repertoire vaults pour prevenir le path traversal |
 
 ### 7.3. Protection anti brute-force
 
@@ -814,7 +818,7 @@ Hors de ces frontieres (edition/affichage/copie/import), les secrets restent en 
 ### 7.5. Securite SFTP
 
 - Authentification par cle SSH uniquement (pas de mot de passe)
-- Desktop : `StrictHostKeyChecking=yes` (verification via `~/.ssh/known_hosts`)
+- Desktop : `StrictHostKeyChecking=yes` (verification via `~/.ssh/known_hosts`) ; empreinte SHA-256 à confirmer pour un serveur inconnu, refus sans contournement si la clé a changé
 - Android : verification stricte avec epinglage de cle d'hote. La cle est stockee en zone privee de l'app (`SshHostKeyStore`) ; au premier contact (ou si la cle change), l'empreinte SHA-256 est presentee a l'utilisateur pour confirmation explicite avant epinglage (`SftpHostKeyVerifier`). Aucune acceptation aveugle (`accept-new`)
 - Timeouts : connexion 15-30s, canal 10s
 - Identifiants stockes chiffres dans la configuration (desktop: `ConfigEncryptor`, Android: `EncryptedSharedPreferences`)
@@ -907,11 +911,22 @@ temps de la mise à jour.
 
 **Desktop :**
 ```
-MainFrame
-    +-- SyncService (synchronized, execute sur SwingWorker)
-            |-- LocalRepository (ecritures atomiques, prevention path traversal)
-            +-- SFTPRepository (JSch, authentification par cle)
+MainFrame                       (enregistre, puis DesktopSync.userSaved())
+    +-- SyncController          (barre de statut et dialogues, sur l'EDT)
+    +-- DesktopSync             (du déverrouillage au verrouillage)
+            |-- SyncScheduler   (:core, sur un thread démon unique)
+            +-- SyncEngine      (:core)
+                    |-- SwingVaultThread   (coffre vivant : EDT seulement)
+                    |-- DeviceSyncState    (~/.password-manager/sync, droits du propriétaire seul)
+                    +-- SFTPRepository     (JSch)
 ```
+
+- L'état de synchro est propre à l'appareil : il reste dans le profil, jamais dans le dossier de travail, qui peut être
+  partagé par un autre outil.
+- `DesktopSync` survit à la reconstruction de la fenêtre (langue, thème). « Appliquer » ne lève un blocage que si la
+  connexion a vraiment changé, clé du coffre comprise.
+- Verrouillage : `stop()`, puis effacement du coffre et de la session. Fermeture : fenêtre masquée, puis
+  `finishThenStop` (10 s au plus) sur un thread à part, puis effacement et sortie.
 
 **Android :**
 ```
@@ -926,7 +941,9 @@ VaultListViewModel
 
 Le **transport SFTP** Android est centralise dans `AndroidSftpRepository` (`AndroidSftpRepository.fromConfig(...)`), qui implemente l'interface `:core` `RemoteSyncRepository` (connexion, transfert, verification de la cle d'hote) — il n'est plus duplique inline dans `VaultListViewModel`/`SettingsViewModel`. En revanche, **l'orchestration** (comparaison a trois voies) reste implementee directement dans `VaultListViewModel`, fonctionnellement equivalente au moteur `:core` (meme `EntryMerger`, dechiffrement du vrai distant via `decryptVaultFile`, adoption d'enveloppe). La duplication de cette orchestration entre `SyncService` (`:core`) et la sync inline Android est une dette assumee (non bloquante).
 
-### 8.2. Algorithme de synchronisation
+### 8.2. Algorithme de synchronisation (Android)
+
+Celui du desktop est décrit en 8.0.
 
 ```
 1. Si mode LOCAL -> retour immediat
@@ -944,7 +961,7 @@ Le **transport SFTP** Android est centralise dans `AndroidSftpRepository` (`Andr
 9. finally : suppression du temporaire SAUF en cas de conflit, deconnexion SFTP
 ```
 
-### 8.3. Resolution des conflits
+### 8.3. Resolution des conflits (Android)
 
 **Voie principale (fusion par entree)** : sur CONFLIT, le client dechiffre le distant conserve
 (`decryptVaultFile(remoteTempPath)`), **adopte son enveloppe** dans la session
@@ -960,11 +977,13 @@ interactive, applications/cles SSH auto-resolues), puis sauvegarde et re-uploade
 | `KEEP_REMOTE` | Telechargement du distant (verifie non-vide et JSON valide) |
 | `KEEP_BOTH` | Backup local horodate, puis telechargement du distant |
 
-### 8.4. Mode hors-ligne
+### 8.4. Mode hors-ligne (Android)
 
 Quand le serveur est injoignable, un fichier `.pending` est cree. Au prochain sync reussi, les modifications en attente sont envoyees avant la synchronisation normale.
 
-### 8.5. Statuts de synchronisation
+### 8.5. Statuts de synchronisation (Android)
+
+Ceux du desktop sont les `SyncState` (8.0).
 
 | Statut | Signification |
 |--------|--------------|
@@ -1218,12 +1237,12 @@ update.enabled=true
 ### 12.1. Vue d'ensemble
 
 **Framework** : JUnit 5 (Jupiter) 5.14.2
-**Total** : **~534 tests** (unitaires + integration) repartis sur les 3 modules
+**Total** : **plus de 600 tests** (unitaires + integration) repartis sur les 3 modules
 
 | Module Gradle | Tests | Framework |
 |---|---|---|
 | `:core` | 376 | JUnit 5 (Java) |
-| `:desktop` | 52 | JUnit 5 (Java, dont tests d'integration SFTP reels) |
+| `:desktop` | 77 | JUnit 5 (Java, dont tests d'integration SFTP reels) |
 | `:android` | 106 | JUnit 5 (Kotlin, JVM local) |
 
 > Note : les tests d'orchestration de sync (`SyncServiceTest`, `LocalRepositoryTest`) ont migre de `:desktop` vers `:core` avec le moteur (Lot E.1a). La matrice detaillee ci-dessous est **indicative** et peut etre legerement en retard sur les compteurs reels par classe.
@@ -1247,7 +1266,7 @@ update.enabled=true
 | **desktop** | `ConfigEncryptorTest` | 11 | Round-trip, caracteres speciaux, null/vide, corruption, unicite IV, reutilisation cle |
 | **android** | `GeneratorViewModelTest` | 11 | Etat initial, generation, clamp longueur, toggles, force, nettoyage onCleared |
 | sync (core) | `EntryMergerTest` | 13 | Fusion generique, conflits exclus du merge (contrat R1), entrees identiques (tous types) |
-| **desktop** | `SFTPRepositoryTest` | 10 | Validation filename sur upload/download/exists/getRemoteLastModified |
+| **desktop** | `DesktopSyncUnitTest` | 8 | EDT, suivi des envois, dossier d'état, modification pendant une synchro |
 | crypto | `VaultSessionTest` | 10 | Destroy idempotent, AutoCloseable, copies defensives (salt/iv/dek), updateEnvelope |
 | vault | `VaultExporterTest` | 9 | CSV, JSON, injection formules, favoris, round-trip, multi-type |
 | crypto | `PasswordStrengthAnalyzerTest` | 9 | Niveaux de force, score, cas limites |
@@ -1278,10 +1297,10 @@ update.enabled=true
 | **android** | `PinningHostKeyRepositoryTest` | 4 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
 | **android** | `ConflictApplyTest` | 4 | Application de fusion sans doublon d'id (R1) |
 | **desktop** | `ConflictApplyTest` | 4 | Application de fusion sans doublon d'id (R1) |
-| **desktop** | `SFTPRepositoryIntegrationTest` | 3 | SFTP reel (MINA) : upload/exists/download, host-key strict |
-| **desktop** | `DesktopSyncFactoryTest` | 2 | Construction du SyncService depuis AppConfig (sans connexion) |
-| **desktop** | `MasterPasswordSyncIntegrationTest` | 2 | Deux appareils : propagation du changement de mot de passe maitre (R4) |
-| **desktop** | `SyncConflictIntegrationTest` | 1 | Conflit expose le VRAI distant pour la fusion (R-merge) |
+| **desktop** | `DesktopSyncSftpTest` | 13 | Deux PC sur un vrai SFTP : conflit, suppression, mot de passe changé, coupure, clé refusée, fermeture, verrouillage |
+| **desktop** | `KnownHostsTest` | 3 | Clé d'hôte inconnue, confirmée, changée |
+| **desktop** | `SyncViewsTest` | 9 | États, textes des deux langues, présentation des conflits |
+| **desktop** | `SshKeysTest` | 4 | Clés créées par l'application, utilisées par JSch |
 | | | **~534** | |
 
 ### 12.3. Infrastructure de test Android
@@ -1313,16 +1332,14 @@ Tous les tests utilisant `SessionHolder` ont un `@AfterEach` qui appelle `Sessio
 
 - **ConfigEncryptor** : round-trip chiffrement/dechiffrement, caracteres speciaux et Unicode, entrees null/vides, donnees corrompues (prefixe `ENC:` invalide), unicite des IV, reutilisation du fichier de cle entre appels
 - **LocalRepository** : rejet des noms de fichiers malicieux (`..`, `/`, `\`, `~`, null, vide), operations CRUD, pending changes, creation et nettoyage de backups
-- **SFTPRepository** : validation des noms de fichiers distants sur les 4 methodes publiques (upload, download, exists, getRemoteLastModified)
+- **SFTPRepository** : validation des noms de fichiers distants (`SyncEngineSftpTest`)
 - **VaultManager** : rejet des noms d'utilisateur malicieux (null, vide, `../etc`, `user/admin`, `user@host`, espaces, points-virgules), suppression des backups lors de `deleteVault()`
 
 ### 12.6. Tests d'integration SFTP (serveur embarque)
 
 Un serveur SFTP **in-process** (Apache MINA SSHD, scope test du module `:desktop`) permet de tester la synchronisation contre un vrai serveur, sans demon externe ni conteneur (rejouable en CI). Helper : `SftpTestServer` (port ephemere, cle d'hote exposee, cle client generee).
 
-- `SFTPRepositoryIntegrationTest` : upload/exists/download reel via le `SFTPRepository` de production ; rejet d'un hote non approuve (`StrictHostKeyChecking=yes`).
-- `SyncConflictIntegrationTest` : prouve qu'un conflit charge le **vrai distant** pour la fusion (R-merge).
-- `MasterPasswordSyncIntegrationTest` : deux appareils ; un changement de mot de passe maitre est **preserve** (et non annule) grace a l'adoption d'enveloppe (R4).
+- `SyncEngineSftpTest`, `DesktopSyncSftpTest` et `KnownHostsTest` passent par le `SFTPRepository` de production. Le serveur embarqué ne gère pas Ed25519 : `SshKeysTest` vérifie ces clés par signature.
 
 ---
 
@@ -1421,7 +1438,7 @@ password-manager/
 |       |   |-- Main.java                   # Point d'entree, detection app.home
 |       |   |-- config/                     # ConfigManager, ConfigEncryptor (persistance config.properties)
 |       |   |-- i18n/                       # LanguageManager
-|       |   |-- sync/                       # SFTPRepository (client JSch), DesktopSyncFactory
+|       |   |-- sync/                       # DesktopSync, SFTPRepository (JSch), KnownHosts, EntryEdit
 |       |   |-- ui/                         # LoginFrame, MainFrame (sidebar + JMenuBar + CardLayout),
 |       |   |                               # CoffrePasswordsPanel, CoffreAppsPanel, CoffreSshPanel, CoffreSettingsPanel,
 |       |   |                               # EntryDialog, AppEntryDialog, SshKeyEntryDialog, PasswordGeneratorDialog,

@@ -193,7 +193,7 @@ La page **Applications** suit la meme disposition (sans categorie ni force). Les
 ### 5.4. Barre de statut
 
 Affiche en bas de la fenetre :
-- Le statut de synchronisation (Mode local, Synchronise, Erreur, etc.)
+- L'état de la synchronisation, à droite : un clic ouvre ce qu'il y a à faire (voir 14.3)
 - Le nom de l'utilisateur connecte
 - Le nombre total d'entrees (mis a jour dynamiquement apres chaque ajout, modification, suppression ou import)
 
@@ -697,21 +697,50 @@ La synchronisation SFTP est disponible sur **desktop et Android**. Elle permet d
 | Utilisateur SSH | Nom d'utilisateur sur le serveur | -- |
 | Cle privee SSH | Chemin vers la cle privee (authentification par cle uniquement) | -- |
 | Source de la cle SSH | Fichier externe ou cle du coffre-fort (desktop) | Fichier |
-| Repertoire distant | Dossier de stockage sur le serveur | `/vault/data` |
+| Repertoire distant | Dossier de stockage sur le serveur (desktop : `/coffres` est proposé à la première configuration) | `/vault/data` |
 
-Le bouton **Tester la connexion** permet de verifier la configuration.
+Le bouton **Tester la connexion** permet de verifier la configuration. Sur desktop, il ne fait qu'un essai par clic et
+dit précisément ce qui ne va pas : serveur injoignable, clé refusée, répertoire absent, accès refusé, serveur non
+compatible.
+
+**Réglages côté serveur** : port 22, un utilisateur dédié limité au SFTP, un répertoire distant tel que `/coffres`, et
+une clé SSH par appareil. Sur desktop : créer une clé ED25519 dans l'onglet **Clés SSH**, choisir **Depuis le coffre**
+comme source, puis **Copier la clé publique** pour l'ajouter sur le serveur.
 
 > **Note** : seule l'authentification par cle SSH est supportee. L'authentification par mot de passe n'est pas disponible.
 
 > Sur desktop, la cle SSH peut etre un fichier externe ou une cle stockee dans le coffre-fort (selection via boutons radio dans les parametres SFTP). En mode fichier, la validation requiert que le fichier existe et soit lisible.
 
-> **Verification de l'identite du serveur** : la cle d'hote du serveur SFTP est verifiee pour prevenir les attaques de l'homme du milieu (MITM). Sur desktop, la verification s'appuie sur `~/.ssh/known_hosts` (`StrictHostKeyChecking`). Sur Android, la cle d'hote est **epinglee** : a la premiere connexion, l'utilisateur doit confirmer la cle presentee ; si une cle deja epinglee change ensuite, un avertissement explicite est affiche et la connexion est bloquee.
+> **Verification de l'identite du serveur** : la cle d'hote du serveur SFTP est verifiee pour prevenir les attaques de l'homme du milieu (MITM). Sur desktop, la verification s'appuie sur `~/.ssh/known_hosts` : pour un serveur inconnu, l'application montre son empreinte SHA-256 et ne l'enregistre qu'après confirmation ; si la clé d'un serveur connu change, elle alerte et refuse, sans proposer de passer outre. Sur Android, la cle d'hote est **epinglee** : a la premiere connexion, l'utilisateur doit confirmer la cle presentee ; si une cle deja epinglee change ensuite, un avertissement explicite est affiche et la connexion est bloquee.
 
-### 14.3. Synchronisation manuelle
+### 14.3. Déroulement
 
-**Acces** : Outils > Synchroniser maintenant
+**Desktop** : la synchronisation est automatique au déverrouillage, quelques secondes après chaque enregistrement, puis
+toutes les cinq minutes. **Outils > Synchroniser maintenant** la lance à la main. L'état s'affiche dans la barre de
+statut ; l'infobulle en donne la raison et l'heure du dernier succès. Aucune fenêtre ne s'ouvre d'elle-même : les
+questions attendent un clic sur l'état ou une synchronisation manuelle.
 
-La synchronisation compare le coffre local, le coffre distant et le dernier etat synchronise via leurs empreintes SHA-256 (comparaison a **trois voies**, sans dependre d'horodatages) :
+| État | Signification | Au clic |
+|------|---------------|---------|
+| Mode local | Aucun serveur | Ouvre les réglages |
+| À jour, En attente, Synchronisation… | Tout va bien | Synchronise |
+| Hors ligne | Le serveur ne répond pas ; nouvel essai automatique | Réessaie |
+| Conflits | Des entrées ont été changées des deux côtés | Demande quelle version garder |
+| Mot de passe changé ailleurs | Voir 15, propagation multi-appareils | Demande le nouveau |
+| Erreur | Clé SSH refusée, serveur inconnu, accès refusé… | Explique et propose un nouvel essai, ou montre l'empreinte |
+| Clé de coffre différente | Le coffre du serveur a été créé à part | Explique ; rien n'est écrasé |
+| Coffre distant suspect | Absent, vide ou illisible alors qu'il ne devrait pas | Explique ; s'il est absent, propose de le recréer |
+
+Après un refus de la clé SSH ou de l'identité du serveur, plus aucun essai automatique n'a lieu, même après un
+redémarrage : le serveur bannit une adresse après quelques refus.
+
+**Fermeture** : la fenêtre disparaît tout de suite. S'il reste une modification à envoyer, l'application y consacre au
+plus dix secondes en arrière-plan. **Verrouillage** : immédiat ; le reste partira au prochain déverrouillage.
+
+**Modification pendant une synchronisation** : si l'entrée ouverte dans un formulaire est changée ou supprimée par un
+autre appareil, l'application le signale à l'enregistrement et demande quoi garder.
+
+**Android** : la synchronisation se lance depuis le menu. Elle compare le coffre local, le coffre distant et le dernier etat synchronise via leurs empreintes SHA-256 (comparaison a **trois voies**, sans dependre d'horodatages) :
 - Empreintes locale et distante identiques : aucune action
 - Seul le local a change depuis la derniere synchro : envoi vers le serveur
 - Seul le distant a change : recuperation depuis le serveur
@@ -719,11 +748,19 @@ La synchronisation compare le coffre local, le coffre distant et le dernier etat
 
 ### 14.4. Mode hors-ligne
 
-Si le serveur est injoignable, les modifications sont mises en attente localement (fichier `.pending`). Elles sont automatiquement synchronisees lors de la prochaine connexion reussie.
+**Desktop** : les modifications restent dans le coffre local et partent dès que le serveur répond.
+
+**Android** : si le serveur est injoignable, les modifications sont mises en attente localement (fichier `.pending`). Elles sont automatiquement synchronisees lors de la prochaine connexion reussie.
 
 ### 14.5. Gestion des conflits (fusion bidirectionnelle)
 
-Lorsque le coffre a ete modifie a la fois localement et sur le serveur, le systeme effectue une **fusion par entree** (`EntryMerger`) :
+**Desktop** : ce qui n'a changé que d'un côté est repris sans rien demander. Une entrée changée des deux côtés, ou
+modifiée d'un côté et supprimée de l'autre, est un conflit. Les deux versions sont montrées côte à côte, champs
+différents seulement, secrets masqués. Pour chacune : garder la version de ce PC, celle du serveur, ou les deux (en cas
+de suppression : garder ou supprimer). Rien n'est choisi d'avance ; fermer la fenêtre remet à plus tard et rien n'est
+perdu.
+
+**Android** : lorsque le coffre a ete modifie a la fois localement et sur le serveur, le systeme effectue une **fusion par entree** (`EntryMerger`) :
 
 1. Les entrees presentes uniquement en local sont conservees
 2. Les entrees presentes uniquement sur le serveur sont ajoutees
@@ -809,7 +846,11 @@ Voir la section [Synchronisation distante](#14-synchronisation-distante).
 
 Le changement de mot de passe ne re-chiffre **pas** l'ensemble des donnees : seule la cle de donnees (DEK) est re-encapsulee (re-chiffree par la cle derivee du nouveau mot de passe). L'operation est donc quasi instantanee, quelle que soit la taille du coffre.
 
-**Propagation multi-appareils** : apres un changement de mot de passe sur un appareil, les autres appareils adoptent automatiquement la nouvelle enveloppe lors de la synchronisation suivante (le DEK etant inchange et partage). Un appareil avec une session plus ancienne n'annule donc plus le changement en re-televersant son ancienne enveloppe.
+**Propagation multi-appareils, sur desktop** : l'application signale que le mot de passe a changé ailleurs et demande le
+nouveau avant de l'adopter ; on peut aussi garder celui de ce PC. En attendant, l'ancien reste valable et les entrées
+continuent de se synchroniser. À l'écran de connexion, le nouveau mot de passe est accepté directement.
+
+**Propagation multi-appareils, sur Android** : apres un changement de mot de passe sur un appareil, les autres appareils adoptent automatiquement la nouvelle enveloppe lors de la synchronisation suivante (le DEK etant inchange et partage). Un appareil avec une session plus ancienne n'annule donc plus le changement en re-televersant son ancienne enveloppe.
 
 ---
 
@@ -994,8 +1035,8 @@ Alternativement, utilisez la **synchronisation SFTP** (desktop et Android) pour 
 | Verrouillage ecran eteint | Non | Oui (BroadcastReceiver ACTION_SCREEN_OFF) |
 | Presse-papiers securise | SecureClipboard (char[], wipe on lostOwnership) | EXTRA_IS_SENSITIVE + clear on screen-off |
 | Anti brute-force | Oui | Oui |
-| Synchronisation SFTP bidirectionnelle | Oui (tous types, EntryMerger + ConflictResolutionDialog) | Oui (tous types) |
-| Verification de la cle d'hote SFTP | known_hosts (StrictHostKeyChecking) | Epinglage + confirmation 1re connexion / alerte MITM |
+| Synchronisation SFTP bidirectionnelle | Oui, automatique (tous types) | Oui (tous types) |
+| Verification de la cle d'hote SFTP | known_hosts, empreinte à confirmer, alerte si elle change | Epinglage + confirmation 1re connexion / alerte MITM |
 | Dossier de travail configurable (workspace) | Oui (dossier libre + recents, selecteur au login et parametres) | Oui (via SAF, visible dans les fichiers, persistant apres desinstallation) |
 | Service d'auto-remplissage (Autofill) | Non | Oui (API 26+, entrees mot de passe uniquement) |
 | Injection de dependances | N/A (gestion manuelle) | Hilt/Dagger |

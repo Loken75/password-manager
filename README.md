@@ -158,7 +158,7 @@ Apres connexion, l'interface se compose de :
 - **Panneau droit** (~360 px) : details de l'entree selectionnee avec boutons copier en ligne (confirmation "Copie ✓") ; champs adaptes au type
 - **Menu contextuel** (clic droit) : modifier, supprimer, dupliquer, copier mot de passe/identifiant/email/URL, ouvrir l'URL
 - **Barre de notification** : mise a jour disponible (barre jaune en haut, masquable)
-- **Barre de statut** : statut de synchronisation, utilisateur connecte, nombre d'entrees (mis a jour dynamiquement)
+- **Barre de statut** : utilisateur connecté, nombre d'entrées et état de la synchronisation (à jour, en attente, hors ligne, conflits, erreur) ; un clic sur l'état ouvre ce qu'il y a à faire
 
 Les **categories** et les **cles SSH** se gerent depuis **Parametres** (onglets dedies). L'**Audit** est une page a part entiere (organisee en sections, voir plus bas).
 
@@ -237,13 +237,23 @@ Sur Android, l'import/export utilise le Storage Access Framework (SAF) — selec
 
 Disponible sur **desktop** et **Android**.
 
+**Sur desktop**, la synchronisation est automatique : au déverrouillage, quelques secondes après chaque
+enregistrement, puis toutes les cinq minutes. Le coffre local reste complet et utilisable hors ligne. L'application ne
+tranche jamais seule un conflit : elle le signale dans la barre de statut et demande quelle version garder.
+
+Côté serveur : port 22, un utilisateur dédié limité au SFTP, un répertoire distant tel que `/coffres`, et une clé SSH
+par appareil. Une clé ED25519 se crée dans **Paramètres > Clés SSH** ; sa clé publique se copie depuis l'onglet
+Synchronisation. À la première connexion, l'empreinte du serveur est montrée et doit être confirmée.
+
+**Commun, ou propre à Android :**
+
 - Synchronisation **bidirectionnelle** avec fusion par entree (`EntryMerger` generique, tous types)
 - Comparaison par empreinte SHA-256 (local vs distant)
-- Mode hors-ligne : modifications mises en attente automatiquement (fichier `.pending`, desktop)
-- Resolution de conflits interactive : vue cote-a-cote local/distant par entree avec champs adaptes au type (`ConflictResolutionDialog`)
+- Mode hors-ligne : les modifications restent dans le coffre local et partent au retour de la connexion
+- Résolution de conflits interactive : les deux versions côte à côte, champ par champ, suppressions comprises
 - Fusion automatique si aucun conflit (entrees uniquement locales + uniquement distantes)
 - Authentification par cle SSH uniquement (fichier ou cle du coffre-fort sur desktop)
-- `StrictHostKeyChecking` active (`yes` avec known_hosts, ou `accept-new` pour la premiere connexion)
+- Identité du serveur toujours vérifiée ; une clé d'hôte qui change est refusée
 
 ---
 
@@ -317,7 +327,7 @@ DEK (Data Encryption Key) -- AES-256, 32 octets aleatoires
 | Collections non-modifiables | `Vault.getEntries()`/`getCategories()`/`getSettings()` retournent des vues non-modifiables ; `*Mutable()` pour l'acces en mutation |
 | Post-deserialisation | `Vault.ensureInitialized()` garantit les collections non-null apres deserialisation Gson |
 | Biometrie sans String | `BiometricHelper` utilise `CharBuffer`/`ByteBuffer` pour chiffrer/dechiffrer le mot de passe sans intermediaire `String` |
-| SFTP path traversal | `SFTPRepository.validateLocalPath()` verifie le chemin canonique contre le repertoire vaults |
+| SFTP path traversal | `SFTPRepository` refuse tout nom de fichier distant qui sortirait du répertoire configuré |
 | Autofill domain matching | Correspondance par suffixe de domaine (`endsWith`) au lieu de `contains` |
 | Transfert mot de passe genere | `GeneratedPasswordHolder` singleton thread-safe (remplace `savedStateHandle`) |
 | Cache favicon borne | Limite a 50 entrees avec eviction des plus anciennes |
@@ -371,7 +381,7 @@ password-manager/
 |   +-- ui/                            # LoginFrame, MainFrame (sidebar + JMenuBar), CoffrePasswordsPanel/CoffreAppsPanel/CoffreSshPanel/CoffreSettingsPanel, SecurityAuditController, ui/components, SecureClipboard, dialogs
 |   +-- config/                        # ConfigManager, ConfigEncryptor (persistance config desktop)
 |   +-- i18n/                          # LanguageManager (FR/EN)
-|   +-- sync/                          # SFTPRepository (client JSch), DesktopSyncFactory
+|   +-- sync/                          # DesktopSync (moteur + ordonnanceur), SFTPRepository (JSch), KnownHosts
 |   +-- update/                        # DesktopUpdateManager
 |
 +-- android/                           # Interface Jetpack Compose (Kotlin)
@@ -385,7 +395,7 @@ password-manager/
 
 ### Tests
 
-**~534 tests** unitaires et d'integration dans `:core` (376), `:desktop` (52) et `:android` (106) — dont des tests d'integration SFTP reels via un serveur embarque :
+**Plus de 600 tests** unitaires et d'integration dans `:core` (471), `:desktop` (77) et `:android` (106) — dont des tests d'integration SFTP reels via un serveur embarque :
 
 | Module | Classe de test | Tests | Description |
 |---|---|:---:|---|
@@ -404,7 +414,6 @@ password-manager/
 | **desktop** | `ConfigEncryptorTest` | 11 | Round-trip, caracteres speciaux, corruption, unicite IV |
 | **android** | `GeneratorViewModelTest` | 11 | Etat initial, generation, longueur, toggles, force, nettoyage |
 | sync | `EntryMergerTest` | 13 | Fusion generique, conflits exclus du merge (R1), entrees identiques (tous types) |
-| sync | `SFTPRepositoryTest` | 10 | Validation filename sur 4 methodes publiques |
 | crypto | `VaultSessionTest` | 10 | Destroy idempotent, AutoCloseable, copies defensives, updateEnvelope |
 | vault | `VaultExporterTest` | 9 | CSV multi-types, JSON multi-types, injection, favoris, round-trip |
 | crypto | `PasswordStrengthAnalyzerTest` | 9 | Niveaux de force, score, cas limites |
@@ -430,10 +439,10 @@ password-manager/
 | **android** | `AutofillDomainMatcherTest` | 6 | Matching autofill : exact/sous-domaine, rejet parent et look-alike (R10) |
 | **android** | `PinningHostKeyRepositoryTest` | 4 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
 | android+desktop | `ConflictApplyTest` | 4+4 | Application de fusion sans doublon d'id (R1) |
-| **desktop** | `SFTPRepositoryIntegrationTest` | 3 | SFTP reel (MINA) : round-trip, host-key strict |
-| **desktop** | `DesktopSyncFactoryTest` | 2 | Construction du SyncService depuis AppConfig |
-| **desktop** | `MasterPasswordSyncIntegrationTest` | 2 | Propagation du mot de passe maitre, 2 appareils (R4) |
-| **desktop** | `SyncConflictIntegrationTest` | 1 | Conflit expose le vrai distant pour la fusion (R-merge) |
+| **desktop** | `DesktopSyncSftpTest` | 13 | Deux PC sur un vrai SFTP : conflit, suppression, mot de passe changé, coupure, clé refusée, fermeture, verrouillage |
+| **desktop** | `KnownHostsTest` | 3 | Clé d'hôte inconnue, confirmée, changée |
+| **desktop** | `SyncViewsTest` | 9 | États, textes des deux langues, présentation des conflits |
+| **desktop** | `SshKeysTest` | 4 | Clés créées par l'application, utilisées par JSch |
 | | | **~526** | |
 
 ---
