@@ -54,7 +54,9 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools # « tools », demandé par défaut, n'est plus distribué par Google
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -119,7 +121,9 @@ jobs:
 
       # The aggregate SBOM resolves the :android release classpath, which needs the SDK.
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools # « tools », demandé par défaut, n'est plus distribué par Google
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
