@@ -1259,6 +1259,7 @@ Un serveur SFTP **in-process** (Apache MINA SSHD, scope test du module `:desktop
 
 | Bibliotheque | GroupId | Version | Module | Usage |
 |--------------|---------|---------|--------|-------|
+| Loken314r-vault-crypto | `com.loken:loken314r-vault-crypto` | 1.0.0 | :core | AES-256-GCM, PBKDF2 et enveloppe DEK/KEK (JAR et sources versionnes dans `depot-maven/`) |
 | Gson | `com.google.code.gson` | 2.13.2 | :core | JSON de l'enveloppe + import JSON externe (le corps du coffre est (de)serialise par `VaultJsonCodec`, pas par Gson) |
 | JSch (mwiede) | `com.github.mwiede` | 2.27.8 | :desktop, :android | Client SFTP (synchronisation) |
 | FlatLaf | `com.formdev` | 3.7 | :desktop | Look & Feel Swing moderne |

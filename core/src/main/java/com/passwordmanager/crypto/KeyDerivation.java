@@ -6,8 +6,8 @@ import com.loken.vaultcrypto.Pbkdf2;
 import javax.crypto.SecretKey;
 
 /**
- * PBKDF2-HMAC-SHA256 key derivation — façade over the shared {@code vault-crypto}
- * library (extracted 2026-09-11; this class used to hold the implementation).
+ * PBKDF2-HMAC-SHA256 key derivation — façade over the shared
+ * {@code loken314r-vault-crypto} library (extracted 2026-09-11; this class used to hold the implementation).
  *
  * <p>Kept as the module's public API: 600 000 iterations by default, 32-byte
  * salts, checked {@link VaultEncryptionException} for callers. Vaults created

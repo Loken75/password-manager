@@ -365,6 +365,8 @@ password-manager/
 |   +-- update/                        # UpdateChecker, UpdateInfo, VersionComparator
 |   +-- util/                          # SecureWiper, FileSecurityUtils, PasswordValidator, FaviconService
 |
+|-- depot-maven/                       # Loken314r-vault-crypto (JAR, sources, metadonnees Maven)
+|
 |-- desktop/                           # Interface Swing (Java 17)
 |   +-- ui/                            # LoginFrame, MainFrame (sidebar + JMenuBar), CoffrePasswordsPanel/CoffreAppsPanel/CoffreSshPanel/CoffreSettingsPanel, SecurityAuditController, ui/components, SecureClipboard, dialogs
 |   +-- config/                        # ConfigManager, ConfigEncryptor (persistance config desktop)

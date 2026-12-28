@@ -11,7 +11,7 @@ import java.util.Arrays;
 
 /**
  * AES-256-GCM vault encryption with DEK/KEK envelope — façade over the shared
- * {@code vault-crypto} library (extracted 2026-09-11; the primitives used to
+ * {@code loken314r-vault-crypto} library (extracted 2026-09-11; the primitives used to
  * live here).
  *
  * <p>Wire format is unchanged: KEK = PBKDF2(master password, salt, iterations),
