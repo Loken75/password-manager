@@ -283,7 +283,7 @@ EncryptedPayload encryptData(byte[] plaintext, SecretKey dataKey, byte[] aad)
 EncryptedPayload encryptData(byte[] plaintext, SecretKey dataKey)  // default: aad=null
 byte[] decryptData(byte[] iv, byte[] ciphertext, SecretKey dataKey, byte[] aad)
 byte[] decryptData(byte[] iv, byte[] ciphertext, SecretKey dataKey)  // default: aad=null
-VaultSession changePassword(VaultSession session, char[] newPassword)
+VaultEnvelope wrapDataKey(VaultSession session, char[] newPassword)
 byte[] decryptLegacy(byte[] salt, byte[] iv, byte[] ciphertext, char[] masterPassword)
 ```
 
@@ -293,7 +293,7 @@ Implemente `EncryptionService` avec AES-256-GCM. Points cles :
 - `createSession()` : genere une DEK aleatoire, derive la KEK, chiffre la DEK avec la KEK, efface `rawDek` et detruit la KEK dans le bloc `finally`.
 - `openSession()` : derive la KEK, dechiffre la DEK, retourne une `VaultSession`. Efface la KEK dans le `finally`.
 - `encryptData()/decryptData()` : supportent un parametre optionnel `byte[] aad` (Additional Authenticated Data) pour lier des metadonnees au ciphertext GCM. Le `VaultManager` passe la version du coffre (`"2.0"`) comme AAD pour prevenir la substitution de parametres.
-- `changePassword()` : genere un nouveau sel + KEK, re-chiffre la DEK existante, met a jour l'enveloppe dans la session. Les octets bruts de la DEK (`rawDek`) sont effaces dans le bloc `finally`, et l'ancienne KEK est detruite.
+- `wrapDataKey()` : genere un nouveau sel + KEK, re-chiffre la DEK existante et rend l'enveloppe. La session garde la sienne : `VaultManager.saveUnderEnvelope` ne la remplace qu'une fois le fichier ecrit. La DEK ne change pas, donc une ancienne copie du coffre et l'ancien mot de passe l'ouvrent encore (voir FUNCTIONAL, section 16). Les octets bruts de la DEK (`rawDek`) sont effaces dans le bloc `finally`, et l'ancienne KEK est detruite.
 - `decryptLegacy()` : supporte les coffres v1.0 ou le mot de passe derivait directement la cle de donnees (100 000 iterations).
 
 #### `KeyDerivation`
@@ -322,7 +322,7 @@ public class VaultSession implements Destroyable, AutoCloseable {
     public byte[] getSalt()          // retourne un clone
     public byte[] getKekIv()         // retourne un clone
     public byte[] getEncryptedDek()  // retourne un clone
-    void updateEnvelope(...)         // package-private, pour changePassword
+    void updateEnvelope(...)         // package-private, une fois le fichier ecrit
     public void destroy()            // efface toutes les donnees sensibles (log FINE si SecretKey.destroy() non supporte)
     public void close()              // delegue a destroy()
 }
@@ -802,7 +802,9 @@ Hors de ces frontieres (edition/affichage/copie/import), les secrets restent en 
 
 - Effacement automatique apres le delai configure (defaut 30s, configurable 5-120s)
 - Desktop : `javax.swing.Timer` (EDT-safe) : annule et relance a chaque nouvelle copie, annule a la fermeture du dialogue
-- Android : `ProcessLifecycleOwner.lifecycleScope` pour le delai, annule automatiquement si le processus meurt
+- Android : `SecretClipboard` est le seul chemin pour copier un secret (ecrans, listes, generateur). Son delai est lie a l'application, pas a l'ecran, et repart a chaque copie ; il est perdu si le processus meurt
+- Android : chaque copie porte une marque (`ClipDescription.extras`). Au delai et a tout verrouillage, seul un contenu marque est efface. En arriere-plan, Android 10+ refuse la lecture : on efface alors dans le doute, si une copie faite ici n'a pas encore ete effacee
+- Android : `ACTION_SCREEN_OFF` efface toujours, coffre ouvert ou non
 - Android (API 33+) : flag `ClipDescription.EXTRA_IS_SENSITIVE` pour masquer le contenu copie dans la previsualisation systeme
 - Pas de fuite de threads : chaque timer est suivi et arrete avant d'en creer un nouveau
 - Effacement au verrouillage et a la fermeture
@@ -826,6 +828,7 @@ Moteur unique des deux clients. Leur branchement est décrit en 8.1 (desktop) et
 | `AbortableSocket` | Socket qu'un autre thread peut fermer, pour couper une connexion en cours au verrouillage |
 | `RemoteVaultRepository`, `RemoteException` | Dossier distant, en octets, avec des erreurs typées. Réalisé par `SFTPRepository` (PC) et `AndroidSftpRepository` |
 | `RemoteVaultWriter` | Verrou et remplacement atomique du fichier distant |
+| `EnvelopeHistory` | Enveloppes déjà remplacées ou refusées, pour ne jamais y revenir |
 | `SyncStateStore` | État privé à l'appareil, par utilisateur et dossier de travail |
 | `VaultThread` | Point d'injection du thread qui manipule le coffre vivant |
 | `SyncState`, `SyncCause`, `SyncReport`, `SyncStatus` | Résultats typés |
@@ -835,7 +838,9 @@ Moteur unique des deux clients. Leur branchement est décrit en 8.1 (desktop) et
 1. Lire le distant (50 Mo au plus) et le déchiffrer avec la DEK de la session.
 2. Calculer la fusion sur une copie ; si elle change le local, en garder une copie de secours (10 au plus).
 3. Refaire la fusion sur le coffre vivant, sous son moniteur et sur son thread, puis enregistrer. Une saisie faite
-   pendant la lecture est donc prise en compte.
+   pendant la lecture est donc prise en compte. Si l'enregistrement échoue, le coffre reste marqué « non enregistré »
+   (`Vault.isUnsaved`) : le tour suivant le refait avant d'écrire la base ou d'envoyer. Tout enregistrement réussi, y
+   compris de l'utilisateur, lève la marque.
 4. Noter dans la base ce qui vient d'être reçu.
 5. S'il y a quelque chose à envoyer : prendre le verrou, envoyer sous un nom temporaire, relire, vérifier que le
    distant et le verrou n'ont pas changé, renommer avec remplacement.
@@ -861,6 +866,7 @@ de secours, un enregistrement, une écriture d'état. Il rend les conflits dont 
 | `.conflicts` | Versions distantes en conflit, scellées avec la DEK |
 | `.inflight` | Envoi en cours de validation, pour reconnaître son propre fichier si la réponse se perd |
 | `.envelope` | Enveloppe d'un autre appareil, à confirmer |
+| `.envelopes` | Empreintes des enveloppes retirées (200 au plus), scellées avec la DEK |
 | `.blocked` | Cause qui interdit les essais automatiques |
 | `avant-synchro_….enc` | Copies de secours, au format d'un coffre (importables) |
 
@@ -876,13 +882,20 @@ n'est écrit. Seul `SSH_FX_NO_SUCH_FILE` vaut « absent », et recréer le fichi
 **Mot de passe maître changé ailleurs.** Rien dans le fichier distant ne prouve qu'une enveloppe s'ouvre. L'appareil
 garde donc la sienne en local et laisse l'autre sur le serveur, jusqu'à ce que l'utilisateur saisisse le nouveau mot
 de passe. Un serveur malveillant ne peut ainsi pas rendre le coffre local inouvrable. Il peut encore effacer sa
-copie, la remplacer par une ancienne ou refuser le service.
+copie, la remplacer par une ancienne ou refuser le service. La nouvelle enveloppe est écrite sur le disque avant d'être
+adoptée par la session : un échec laisse l'ancien mot de passe valable partout.
+
+**Ancienne enveloppe ressortie.** `EnvelopeHistory` retient les enveloppes remplacées ou refusées ici. Si le serveur en
+renvoie une, elle n'est pas proposée et le mot de passe courant est renvoyé, trois fois au plus par session du moteur
+pour que deux appareils en désaccord ne se répondent pas sans fin. Limites : un appareil sans état (réinstallé) ne peut
+pas reconnaître un rejeu, et un état plus ancien ne connaît que l'enveloppe de sa base.
 
 **Refus d'authentification ou clé d'hôte inconnue.** Le serveur bannit l'adresse après quelques refus. Plus aucun
 essai automatique, même après un redémarrage, jusqu'à un essai manuel réussi, un « Tester la connexion » réussi ou un vrai
 changement de connexion (contenu de la clé SSH compris). Un « Tester la connexion » refusé avec les réglages en service
 pose le même blocage. JSch est réglé pour ne présenter la clé qu'une fois par connexion. Une clé du coffre choisie mais
-absente fait échouer la connexion sans rien présenter, et sans se rabattre sur un fichier.
+absente (`KEY_MISSING`) fait échouer la connexion avant d'ouvrir une socket, sans se rabattre sur un fichier. Le serveur
+n'a rien vu : ce n'est pas un refus et rien n'est bloqué.
 
 **Verrouillage pendant une synchro.** `close()` coupe la connexion en cours sur un autre thread, sans attendre, pour que
 le déverrouillage suivant n'attende pas. Un envoi commencé n'est pas coupé.
@@ -918,8 +931,9 @@ MainFrame                       (enregistre, puis DesktopSync.userSaved())
 |--------|------|
 | `SyncManager` | Singleton. Cree un `SyncEngine` et un `SyncScheduler` par session. Expose `status`, `vaultChanges` (les ecrans se relisent) et `requestedReports` (synchros demandees seulement) |
 | `SessionObserver` | Ce que `SessionHolder` signale : `onUnlocked`, `onSaved` (enregistrements de l'utilisateur, jamais une fusion), `onLocking` (avant tout effacement) |
-| `SessionGuard` | Delai de verrouillage et synchro au passage en arriere-plan et au retour. Lie a l'application, pas a l'activite. L'echeance est aussi verifiee au retour, car le systeme peut geler l'application |
-| `SftpSyncSource` | Reglages SFTP, cle prise dans le coffre ouvert, identifiant du dossier de travail (`currentSpec()`) et de la connexion |
+| `SessionGuard` | Delai de verrouillage et synchro au passage en arriere-plan et au retour. Un deverrouillage qui finit en arriere-plan arme aussi l'echeance ; ecran eteint, il est annule aussitot. Lie a l'application, pas a l'activite. L'echeance est aussi verifiee au retour, car le systeme peut geler l'application |
+| `SftpSettings` | Reglages de connexion figes. `SyncManager` garde ceux pris au deverrouillage ou en quittant l'ecran des parametres ; la saisie en cours n'est ni enregistree ni utilisee, sauf par « Tester la connexion » |
+| `SftpSyncSource` | Reglages SFTP enregistres, cle prise dans le coffre ouvert, identifiant du dossier de travail (`currentSpec()`) et de la connexion |
 | `DispatcherVaultThread` | Execute la fusion sur le thread principal et attend sa fin |
 | `SyncViewModel`, `SyncStatusBar`, `SyncDialogs`, `ConflictResolutionScreen` | Etat et decisions. Un dialogue ne s'ouvre qu'apres un geste de l'utilisateur |
 
@@ -1075,7 +1089,7 @@ Le module `AppModule` (`@Module @InstallIn(SingletonComponent)`) fournit :
 | `provideVaultRepository` | `@Singleton AndroidVaultRepository` | Cree avec le `VaultStore` du workspace courant : `AndroidVaultRepository(workspaceManager.currentStore())` |
 | `provideConfigRepository` | `@Singleton ConfigRepository` | Retourne `AndroidConfigRepository` (implementation de l'interface `ConfigRepository`) |
 | `provideSessionHolder` | `@Singleton SessionHolder` | Appelle `SessionHolder.init(repository, syncManager)` puis retourne l'objet singleton |
-| `provideSyncManager` / `provideSessionGuard` | `@Singleton` | Synchro de la session, verrouillage automatique |
+| `provideSyncManager` / `provideSessionGuard` / `provideSecretClipboard` | `@Singleton` | Synchro de la session, verrouillage automatique, copie des secrets |
 | `provideBiometricHelper` | `@Singleton BiometricHelper` | Chiffrement biometrique via AndroidKeyStore |
 | `provideSshHostKeyStore` | `@Singleton SshHostKeyStore` | Magasin d'epinglage des cles d'hote SFTP |
 | `provideFaviconService` / `provideFaviconRepository` | `@Singleton` | Recuperation des favicons (cache disque `:core` + cache memoire reactif) |
@@ -1090,11 +1104,11 @@ L'interface `ConfigRepository` abstrait les operations de configuration (theme, 
 | `WorkspaceManager` / `AndroidWorkspaceManager` | Resout et persiste le dossier de travail actif (specs opaques : stockage interne, dossier File, futur `saf:<treeUri>`) ; expose `currentStore(): VaultStore` et cloisonne le nommage des cles biometriques par workspace (`biometricAccount`) |
 | `SafVaultStore` | `VaultStore` adosse a un arbre de documents SAF (`content://` via `DocumentFile`/`ContentResolver`) : pas de `pathOf`, pas de permissions POSIX, `.bak` comme filet de securite |
 | `SshCrypto` | JSch avec ED25519 (classes fournies par Tink) |
-| `AndroidSftpRepository` | Client SFTP (JSch) implementant l'interface `:core` `RemoteVaultRepository` ; centralise connexion/transfert et verification host-key (`fromConfig(...)`) |
+| `AndroidSftpRepository` | Client SFTP (JSch) implementant l'interface `:core` `RemoteVaultRepository` ; centralise connexion/transfert et verification host-key (`fromSettings(...)`) |
 | `ConfigRepository` | Interface de configuration (theme, langue, auto-lock, clipboard, SFTP, favicons, dossier de travail) |
 | `AndroidConfigRepository` | Implementation via `EncryptedSharedPreferences` (MasterKey AES256-GCM). Inclut les parametres SFTP (host, port, user, key path, remote path, storage mode), le dossier de travail (`vault_workspace`) et l'activation des favicons (`favicons_enabled`) |
 | `FaviconCache` | Cache favicon en memoire, reactif (`StateFlow`), `@Singleton`, partage entre la liste et `EntryEditViewModel` |
-| `SessionHolder` | Singleton thread-safe : tient `Vault`, `VaultSession`, `VaultService` (facade), `username` en memoire. Expose `vaultService` (facade avec acces a `passwordService`, `appService`). Champs `@Volatile`, methodes `@Synchronized`. `isUnlockedFlow: StateFlow<Boolean>` |
+| `SessionHolder` | Singleton thread-safe : tient `Vault`, `VaultSession`, `VaultService` (facade), `username` en memoire. Expose `vaultService` (facade avec acces a `passwordService`, `appService`). Champs `@Volatile`, etat modifie sous son moniteur ; `Listener` est prevenu ensuite, hors verrou. `isUnlockedFlow: StateFlow<Boolean>` |
 | `SshHostKeyStore` | Magasin d'epinglage des cles d'hote SFTP en zone privee (`filesDir`). Empreinte SHA-256 (format OpenSSH), verdicts `Match`/`Unknown`/`Changed`. Pur (testable JVM) |
 | `SftpHostKeyVerifier` | Connexion JSch en `StrictHostKeyChecking=yes` adossee a `SshHostKeyStore` : leve `UnknownHostKeyException`/`HostKeyChangedException` pour confirmation explicite de l'empreinte au 1er contact (C2) |
 
@@ -1179,13 +1193,13 @@ update.enabled=true
 ### 12.1. Vue d'ensemble
 
 **Framework** : JUnit 5 (Jupiter) 5.14.2
-**Total** : **706 tests** (unitaires + integration) repartis sur les 3 modules
+**Total** : **752 tests** (unitaires + integration) repartis sur les 3 modules
 
 | Module Gradle | Tests | Framework |
 |---|---|---|
-| `:core` | 443 | JUnit 5 (Java) |
-| `:desktop` | 77 | JUnit 5 (Java, dont tests d'integration SFTP reels) |
-| `:android` | 144 | JUnit 5 (Kotlin, JVM local) |
+| `:core` | 509 | JUnit 5 (Java) |
+| `:desktop` | 78 | JUnit 5 (Java, dont tests d'integration SFTP reels) |
+| `:android` | 165 | JUnit 5 (Kotlin, JVM local) |
 
 > Note : la matrice detaillee ci-dessous est **indicative** et peut etre legerement en retard sur les compteurs reels par classe.
 
@@ -1196,13 +1210,13 @@ update.enabled=true
 | vault | `VaultServiceTest` | 34 | CRUD, recherche, tri, favoris, filtre, doublons, categories, timestamps, mots de passe anciens |
 | vault | `VaultImporterTest` | 33 | CSV (separateurs, alias, BOM, sanitisation, favoris, RFC 4180, round-trip multi-type), JSON (malformed, null), limites |
 | security | `SecurityAuditTest` | 31 | IV, KDF, memoire, permissions, format, import/export, generateur |
-| **android** | `LoginViewModelTest` | 31 | Etat initial, biometrie, selection utilisateur, validation, creation, nettoyage onCleared |
+| **android** | `LoginViewModelTest` | 32 | Etat initial, biometrie, selection utilisateur, validation, creation, nettoyage onCleared |
 | vault | `VaultTest` | 24 | Constructeurs, add/remove entries (3 types), dedup par id, unmodifiable views, mutable accessors, wipe, ensureInitialized, settings |
 | vault | `VaultManagerIntegrationTest` | 15 | Cycle complet avec vraie crypto, validation username, suppression backups |
 | util | `PasswordValidatorTest` | 15 | Politique mot de passe maitre, rejet des 93 mots de passe courants |
 | crypto | `CryptoServiceTest` | 14 | Enveloppe DEK/KEK, chiffrement, AAD, changement mdp, tampering (ciphertext/IV), legacy, destroy/close |
 | update | `VersionComparatorTest` | 13 | Comparaison semantique, pre-release, null, egalite, snapshot |
-| **android** | `SettingsViewModelTest` | 15 | Configuration initiale, setTheme, setLanguage, clamp autoLock, clamp clipboard, biometrie (toggle, activation, desactivation, dialog) |
+| **android** | `SettingsViewModelTest` | 16 | Configuration initiale, setTheme, setLanguage, clamp autoLock, clamp clipboard, biometrie (toggle, activation, desactivation, dialog) |
 | **desktop** | `ConfigEncryptorTest` | 11 | Round-trip, caracteres speciaux, null/vide, corruption, unicite IV, reutilisation cle |
 | **android** | `GeneratorViewModelTest` | 11 | Etat initial, generation, clamp longueur, toggles, force, nettoyage onCleared |
 | **desktop** | `DesktopSyncUnitTest` | 2 | EDT, dossier d'état |
@@ -1212,7 +1226,7 @@ update.enabled=true
 | **android** | `EntryEditViewModelTest` | 12 | Formulaire CRUD nouveau/existant, sauvegarde, validation titre vide, toggle favori |
 | **android** | `ChangeMasterPasswordViewModelTest` | 9 | Etat initial, validation, mismatch, mot de passe faible, nettoyage onCleared, invalidation biometrique |
 | vault | `SshKeyEntryTest` | 8 | Constructeur, copies defensives privateKey, wipe, equals/hashCode, tombstone |
-| vault | `SshKeyServiceTest` | 11 | CRUD cles SSH, recherche (titre/type/empreinte), tri, favoris, operations en masse |
+| vault | `SshKeyServiceTest` | 13 | CRUD cles SSH, recherche (titre/type/empreinte), tri, favoris, operations en masse |
 | vault | `AppServiceTest` | 7 | CRUD, recherche sur username, favoris, operations en masse |
 | vault | `EntryFilterTest` | 7 | Filtres combines (categorie, force, date, favoris, texte) |
 | crypto | `KeyDerivationTest` | 7 | Generation de cle, unicite du sel, iterations, SecureRandom partage |
@@ -1234,17 +1248,17 @@ update.enabled=true
 | crypto/util | `SshHostKeyStoreTest` (android) | 10 | Empreinte SHA-256, parseKeyType, Match/Unknown/Changed, persistance, isolation hote:port (C2) |
 | **android** | `AutofillDomainMatcherTest` | 6 | Matching autofill : exact, sous-domaine, rejet parent/look-alike (R10) |
 | **android** | `PinningHostKeyRepositoryTest` | 5 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
-| **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest` | 30 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage |
-| **desktop** | `DesktopSyncSftpTest` | 16 | Deux PC sur un vrai SFTP : conflit, suppression, mot de passe changé, coupure, clé refusée, fermeture, verrouillage |
+| **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest`, `SecretClipboardTest` | 42 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage, presse-papiers |
+| **desktop** | `DesktopSyncSftpTest` | 19 | Deux PC sur un vrai SFTP : conflit, suppression, mot de passe changé, coupure, clé refusée, fermeture, verrouillage |
 | **desktop** | `KnownHostsTest` | 3 | Clé d'hôte inconnue, confirmée, changée |
 | **desktop** | `SyncViewsTest` | 10 | États, textes des deux langues, présentation des conflits |
 | **desktop** | `SshKeysTest` | 4 | Clés créées par l'application, utilisées par JSch |
-| sync (core) | `SyncEngineTest` | 77 | Moteur commun : fusion, conflits, suppressions, coupures a chaque etape, verrou distant, mot de passe change ailleurs, distant douteux |
+| sync (core) | `SyncEngineTest` | 98 | Moteur commun : fusion, conflits, suppressions, coupures a chaque etape, verrou distant, mot de passe change ailleurs, distant douteux |
 | sync (core) | `SyncConvergenceTest` | 30 | Scenarios aleatoires a plusieurs appareils : convergence sans perte silencieuse |
 | sync (core) | `SyncSchedulerTest` | 25 | Declenchement, regroupement des enregistrements, reprise hors ligne, blocage |
-| sync (core) | `EntryImporterTest` | 15 | Import d'un `.enc` sans rien ecraser (3 types) |
+| sync (core) | `EntryImporterTest` | 21 | Import d'un `.enc` sans rien ecraser (3 types) |
 | | autres classes | 41 | |
-| | | **706** | |
+| | | **752** | |
 
 ### 12.3. Infrastructure de test Android
 
@@ -1257,6 +1271,7 @@ Les tests Android s'executent sur la JVM locale (pas d'emulateur) :
 | `FakeBiometricHelper` | Test double de `BiometricHelper` (JVM, pas de KeyStore Android) |
 | `FakeWorkspaceManager` | Test double de `WorkspaceManager` (store en memoire/`@TempDir`, pas de SAF) |
 | `TestSessionHelper` | Cree un vault reel sur un `@TempDir` et deverrouille `SessionHolder` |
+| `FakeSystemClipboard` | Presse-papiers en memoire, lisible ou cache |
 | `SyncFixture` | Deux appareils et un serveur en memoire, dossier sans chemin (comme SAF), minuterie avancee a la main |
 
 Tous les tests utilisant `SessionHolder` ont un `@AfterEach` qui appelle `SessionHolder.lock()` pour garantir l'isolation entre tests.

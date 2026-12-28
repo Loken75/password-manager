@@ -737,7 +737,8 @@ questions attendent un clic sur l'état ou une synchronisation manuelle.
 | Coffre distant suspect | Absent, vide ou illisible alors qu'il ne devrait pas | Explique ; s'il est absent, propose de le recréer |
 
 Après un refus de la clé SSH ou de l'identité du serveur, plus aucun essai automatique n'a lieu, même après un
-redémarrage : le serveur bannit une adresse après quelques refus.
+redémarrage : le serveur bannit une adresse après quelques refus. Si la clé choisie a été supprimée du coffre,
+l'application le dit et n'envoie rien au serveur.
 
 **Fermeture** : la fenêtre disparaît tout de suite. S'il reste une modification à envoyer, l'application y consacre au
 plus dix secondes en arrière-plan. **Verrouillage** : immédiat ; le reste partira au prochain déverrouillage.
@@ -762,8 +763,8 @@ perdu.
 **Mise en place**
 
 1. Parametres > Gerer les cles SSH : generer une cle ED25519, puis **Partager la cle publique** et l'autoriser sur le serveur. La cle privee reste dans le coffre.
-2. Parametres > Synchronisation > **Serveur distant** : hote, port `22`, un utilisateur dedie, la cle, et le repertoire distant (par exemple `/coffres`).
-3. **Tester la connexion** : comparer l'empreinte affichee a celle du serveur avant d'approuver. Un appui ne fait qu'un seul essai.
+2. Parametres > Synchronisation > **Serveur distant** : hote, port `22`, un utilisateur dedie, la cle, et le repertoire distant (par exemple `/coffres`). Ces reglages sont enregistres et utilises en quittant l'ecran des parametres, pas pendant la saisie. Un verrouillage avant cela (ecran eteint compris) abandonne la saisie.
+3. **Tester la connexion** (avec les valeurs affichees) : comparer l'empreinte affichee a celle du serveur avant d'approuver. Un appui ne fait qu'un seul essai.
 
 Le telephone et l'ordinateur doivent partir du **meme** coffre (copie du fichier `.enc`), sinon l'etat « Coffre different sur le serveur » s'affiche et rien n'est modifie.
 
@@ -854,11 +855,31 @@ Voir la section [Synchronisation distante](#14-synchronisation-distante).
 
 Le changement de mot de passe ne re-chiffre **pas** l'ensemble des donnees : seule la cle de donnees (DEK) est re-encapsulee (re-chiffree par la cle derivee du nouveau mot de passe). L'operation est donc quasi instantanee, quelle que soit la taille du coffre.
 
-**Propagation multi-appareils, sur desktop** : l'application signale que le mot de passe a changé ailleurs et demande le
-nouveau avant de l'adopter ; on peut aussi garder celui de ce PC. En attendant, l'ancien reste valable et les entrées
-continuent de se synchroniser. À l'écran de connexion, le nouveau mot de passe est accepté directement.
+**Propagation multi-appareils**, sur desktop et sur Android : l'application signale que le mot de passe a changé ailleurs et demande le
+nouveau avant de l'adopter ; on peut aussi garder celui de cet appareil. En attendant, l'ancien reste valable et les entrées
+continuent de se synchroniser. À l'écran de connexion, le nouveau mot de passe est accepté directement. Un mot de passe
+déjà remplacé n'est plus accepté : si le serveur ressort un ancien fichier, l'application ne propose pas d'y revenir.
+Sur Android, adopter le nouveau désactive le déverrouillage par empreinte, à réactiver dans les paramètres.
 
-**Propagation multi-appareils, sur Android** : apres un changement de mot de passe sur un appareil, les autres appareils adoptent automatiquement la nouvelle enveloppe lors de la synchronisation suivante (le DEK etant inchange et partage). Un appareil avec une session plus ancienne n'annule donc plus le changement en re-televersant son ancienne enveloppe.
+**Ce que ce changement ne fait pas.** La clé des données reste la même. Une ancienne copie du fichier (sauvegarde,
+export, fichier gardé par le serveur) s'ouvre donc toujours avec l'ancien mot de passe, et qui a déjà ouvert le coffre
+peut garder la clé des données et lire aussi les versions suivantes. Changer de mot de passe protège contre
+quelqu'un qui pourrait l'apprendre, pas contre quelqu'un qui a déjà ouvert le coffre.
+
+### Appareil volé
+
+Si le coffre a pu être ouvert sur l'appareil (session restée ouverte, mot de passe connu), changer le mot de passe
+maître ne suffit pas :
+
+1. Retirer du serveur les clés SSH de **tous** les appareils, pas seulement celle de l'appareil volé : le coffre est
+   commun et contient les clés qui y ont été créées. Retirer aussi l'appareil du réseau privé (VPN) s'il y a accès.
+2. Repartir d'un coffre **neuf**, avec un autre mot de passe maître : lui seul a une nouvelle clé des données. Y
+   importer les entrées, supprimer les clés SSH importées, puis en créer de nouvelles et les autoriser. Remplacer le
+   fichier du serveur, puis copier ce nouveau coffre sur chaque appareil.
+3. Changer les mots de passe des comptes et les codes PIN qu'il contenait.
+
+Si le coffre était verrouillé et le mot de passe maître inconnu du voleur, il reste chiffré. Retirer la clé SSH et l'accès
+réseau de cet appareil est quand même prudent, et changer les mots de passe importants l'est aussi.
 
 ---
 
@@ -889,6 +910,7 @@ L'inactivite est detectee par l'absence d'evenements clavier et souris.
 Lorsqu'un mot de passe ou un identifiant est copie :
 - Le presse-papiers est automatiquement efface apres le delai configure (defaut : 30 secondes)
 - Le presse-papiers est egalement efface au verrouillage et a la fermeture de l'application
+- Sur Android, l'extinction de l'ecran vide toujours le presse-papiers, meme si le coffre est deja verrouille. Au delai et au verrouillage, ce qui a ete copie depuis une autre application est laisse, sauf quand le gestionnaire est en arriere-plan : Android 10 et suivants lui cachent alors le contenu, et il efface dans le doute
 - Sur Android 13+ (API 33), le flag `EXTRA_IS_SENSITIVE` empeche l'affichage du contenu dans la previsualisation du presse-papiers
 
 ### 17.5. Masquage des mots de passe

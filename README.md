@@ -273,6 +273,8 @@ SSH par appareil. Créer une clé ED25519 dans l'application, puis autoriser sa 
 
 Changement de mot de passe maitre : seule la DEK est re-chiffree (operation quasi instantanee). Les donnees biometriques sont automatiquement invalidees.
 
+La cle des donnees ne change pas : une ancienne copie du coffre s'ouvre toujours avec l'ancien mot de passe. Pour un appareil vole dont le coffre a pu etre ouvert, suivre [la marche a suivre](docs/FUNCTIONAL.md#appareil-volé) : cles SSH de tous les appareils retirees du serveur, coffre neuf, mots de passe des comptes changes.
+
 ---
 
 ## Raccourcis clavier (desktop)
@@ -397,20 +399,20 @@ password-manager/
 
 ### Tests
 
-**706 tests** unitaires et d'integration dans `:core` (480), `:desktop` (75) et `:android` (151) — dont des tests d'integration SFTP reels via un serveur embarque :
+**752 tests** unitaires et d'integration dans `:core` (509), `:desktop` (78) et `:android` (165) — dont des tests d'integration SFTP reels via un serveur embarque :
 
 | Module | Classe de test | Tests | Description |
 |---|---|:---:|---|
 | vault | `VaultServiceTest` | 34 | CRUD mots de passe, recherche, tri, favoris, filtre, doublons, categories, timestamps |
 | vault | `VaultImporterTest` | 33 | CSV (separateurs, alias, BOM, sanitisation, favoris, RFC 4180, round-trip multi-type), JSON, limites |
 | security | `SecurityAuditTest` | 31 | IV, KDF, memoire, permissions, format, import/export, generateur |
-| **android** | `LoginViewModelTest` | 31 | Etat initial, biometrie, selection utilisateur, login, enrollment, creation utilisateur |
+| **android** | `LoginViewModelTest` | 32 | Etat initial, biometrie, selection utilisateur, login, enrollment, creation utilisateur |
 | vault | `VaultTest` | 24 | Constructeurs, add/remove (3 types), dedup par id, unmodifiable views, mutable accessors, wipe, ensureInitialized, settings |
 | vault | `VaultManagerIntegrationTest` | 15 | Cycle complet avec vraie crypto, validation username |
 | util | `PasswordValidatorTest` | 15 | Politique mot de passe maitre, rejet des mots de passe courants |
 | crypto | `CryptoServiceTest` | 14 | Enveloppe DEK/KEK, chiffrement, AAD, changement mdp, tampering, legacy |
 | update | `VersionComparatorTest` | 13 | Comparaison semantique, pre-release, null, egalite |
-| **android** | `SettingsViewModelTest` | 14 | Configuration initiale, theme, langue, auto-lock, clipboard, toggle biometrique |
+| **android** | `SettingsViewModelTest` | 16 | Configuration initiale, theme, langue, auto-lock, clipboard, toggle biometrique |
 | **desktop** | `ConfigEncryptorTest` | 11 | Round-trip, caracteres speciaux, corruption, unicite IV |
 | **android** | `GeneratorViewModelTest` | 11 | Etat initial, generation, longueur, toggles, force, nettoyage |
 | crypto | `VaultSessionTest` | 12 | Destroy idempotent, AutoCloseable, copies defensives, updateEnvelope |
@@ -419,7 +421,7 @@ password-manager/
 | **android** | `EntryEditViewModelTest` | 12 | Formulaire CRUD, sauvegarde, validation, toggle favori |
 | **android** | `ChangeMasterPasswordViewModelTest` | 9 | Validation, mismatch, nettoyage onCleared, invalidation biometrique |
 | vault | `SshKeyEntryTest` | 8 | Constructeur, copies defensives, wipe, equals/hashCode, tombstone |
-| vault | `SshKeyServiceTest` | 10 | CRUD cles SSH, recherche (titre/type/empreinte), tri, favoris, operations en masse |
+| vault | `SshKeyServiceTest` | 13 | CRUD cles SSH, recherche (titre/type/empreinte), tri, favoris, operations en masse |
 | vault | `AppServiceTest` | 7 | CRUD applications, recherche, favoris, operations en masse |
 | vault | `EntryFilterTest` | 7 | Filtres combines (categorie, force, date, favoris, texte) |
 | crypto | `KeyDerivationTest` | 7 | Generation de cle, unicite du sel, iterations, SecureRandom partage |
@@ -437,17 +439,17 @@ password-manager/
 | **android** | `SshHostKeyStoreTest` | 10 | Epinglage host-key SFTP : empreinte SHA-256, Match/Unknown/Changed, persistance (C2) |
 | **android** | `AutofillDomainMatcherTest` | 6 | Matching autofill : exact/sous-domaine, rejet parent et look-alike (R10) |
 | **android** | `PinningHostKeyRepositoryTest` | 5 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
-| **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest` | 30 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage |
-| **desktop** | `DesktopSyncSftpTest` | 16 | Deux PC sur un vrai SFTP : conflit, suppression, mot de passe changé, coupure, clé refusée, fermeture, verrouillage |
+| **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest`, `SecretClipboardTest` | 42 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage, presse-papiers |
+| **desktop** | `DesktopSyncSftpTest` | 19 | Deux PC sur un vrai SFTP : conflit, suppression, mot de passe changé, coupure, clé refusée, fermeture, verrouillage |
 | **desktop** | `KnownHostsTest` | 3 | Clé d'hôte inconnue, confirmée, changée |
 | **desktop** | `SyncViewsTest` | 10 | États, textes des deux langues, présentation des conflits |
 | **desktop** | `SshKeysTest` | 4 | Clés créées par l'application, utilisées par JSch |
-| sync | `SyncEngineTest` | 77 | Moteur commun : fusion, conflits, suppressions, coupures a chaque etape, verrou distant, mot de passe change ailleurs, distant douteux |
+| sync | `SyncEngineTest` | 98 | Moteur commun : fusion, conflits, suppressions, coupures a chaque etape, verrou distant, mot de passe change ailleurs, distant douteux |
 | sync | `SyncConvergenceTest` | 30 | Scenarios aleatoires a plusieurs appareils : convergence sans perte silencieuse |
 | sync | `SyncSchedulerTest` | 25 | Declenchement, regroupement des enregistrements, reprise hors ligne, blocage |
 | sync | `EntryImporterTest` | 15 | Import d'un `.enc` sans rien ecraser (3 types) |
-| | autres classes | 74 | |
-| | | **706** | |
+| | autres classes | 78 | |
+| | | **752** | |
 
 ---
 
