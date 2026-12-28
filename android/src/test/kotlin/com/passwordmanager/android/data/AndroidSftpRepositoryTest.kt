@@ -5,7 +5,7 @@ import com.jcraft.jsch.JSchException
 import com.jcraft.jsch.KeyPair
 import com.jcraft.jsch.SftpException
 import com.jcraft.jsch.TestSession
-import com.passwordmanager.android.test.FakeConfigRepository
+import com.passwordmanager.android.sync.SftpSettings
 import com.passwordmanager.sync.RemoteException
 import com.passwordmanager.sync.RemoteException.Kind
 import com.passwordmanager.vault.Vault
@@ -77,14 +77,9 @@ class AndroidSftpRepositoryTest {
     /** Pas de repli sur un fichier : rien ne doit être présenté au serveur. */
     @Test
     fun `cle du coffre choisie mais absente, la connexion echoue d'elle-meme`() {
-        val config = FakeConfigRepository().apply {
-            setSftpHost("127.0.0.1")
-            setSftpUser("coffre")
-            setSftpKeyPath("une/cle")
-            setSftpKeyId("disparue")
-        }
+        val settings = SftpSettings(true, "127.0.0.1", 22, "coffre", "une/cle", "disparue", "/coffres")
         val vault = Vault("alice")
-        val repository = AndroidSftpRepository.fromConfig(config, vault, SshHostKeyStore(File("inexistant/known_hosts")))!!
+        val repository = AndroidSftpRepository.fromSettings(settings, vault, SshHostKeyStore(File("inexistant/known_hosts")))!!
         val error = assertThrows(RemoteException::class.java) { repository.connect() }
         assertEquals(Kind.KEY_MISSING, repository.classifyConnectError(error))
     }

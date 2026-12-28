@@ -7,6 +7,7 @@ import com.jcraft.jsch.Session
 import com.jcraft.jsch.SftpATTRS
 import com.jcraft.jsch.SftpException
 import com.jcraft.jsch.SocketFactory
+import com.passwordmanager.android.sync.SftpSettings
 import com.passwordmanager.sync.AbortableSocket
 import com.passwordmanager.sync.RemoteException
 import com.passwordmanager.sync.RemoteException.Kind
@@ -223,24 +224,21 @@ class AndroidSftpRepository(
          * Dépôt correspondant aux réglages, ou `null` s'il manque l'hôte, l'utilisateur ou le choix
          * d'une clé. Une clé choisie dans le coffre ne se rabat jamais sur un fichier.
          */
-        fun fromConfig(
-            configRepo: ConfigRepository,
+        fun fromSettings(
+            settings: SftpSettings,
             vault: Vault,
             hostKeyStore: SshHostKeyStore
         ): AndroidSftpRepository? {
-            val host = configRepo.getSftpHost()
-            val user = configRepo.getSftpUser()
-            if (host.isBlank() || user.isBlank()) return null
+            if (settings.host.isBlank() || settings.user.isBlank()) return null
 
-            val keyId = configRepo.getSftpKeyId()
-            val keyPath = if (keyId.isBlank()) configRepo.getSftpKeyPath() else ""
+            val keyId = settings.keyId
+            val keyPath = if (keyId.isBlank()) settings.keyPath else ""
             if (keyId.isBlank() && keyPath.isBlank()) return null
             // Clé absente ou supprimée : la connexion échouera sans rien présenter au serveur.
             val keyBytes = if (keyId.isBlank()) null else SshKeyService(vault).copyPrivateKey(keyId)
 
             return AndroidSftpRepository(
-                host, configRepo.getSftpPort(), user, keyBytes, keyPath,
-                configRepo.getSftpRemotePath(), hostKeyStore
+                settings.host, settings.port, settings.user, keyBytes, keyPath, settings.remotePath, hostKeyStore
             )
         }
     }

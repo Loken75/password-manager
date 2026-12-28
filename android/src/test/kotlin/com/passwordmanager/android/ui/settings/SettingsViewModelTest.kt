@@ -11,6 +11,8 @@ import com.passwordmanager.android.test.MainDispatcherExtension
 import com.passwordmanager.android.test.SyncFixture
 import com.passwordmanager.android.test.TestSessionHelper
 import com.passwordmanager.android.test.eventually
+import com.passwordmanager.android.sync.SftpSettings
+import com.passwordmanager.config.StorageMode
 import com.passwordmanager.config.ThemeMode
 import com.passwordmanager.sync.RemoteException
 import org.junit.jupiter.api.AfterEach
@@ -171,20 +173,45 @@ class SettingsViewModelTest {
 
     @Test
     fun `les reglages de synchro s'appliquent en quittant l'ecran, une seule fois`() {
-        SessionHolder.init(syncFixture.repository, syncFixture.manager)
-        syncFixture.unlockAndSync()
+        useRealSettings("ancien")
         val before = syncFixture.server.connections
         viewModel.applySyncSettings()
         "serveur".indices.forEach {
             viewModel.setSftpHost("serveur".take(it + 1))
-            syncFixture.settings = "serveur".take(it + 1)
         }
         syncFixture.timer.runNow()
         assertEquals(before, syncFixture.server.connections)
+        assertEquals("ancien", configRepo.getSftpHost())
         viewModel.applySyncSettings()
         viewModel.applySyncSettings()
         syncFixture.timer.runNow()
         assertEquals(before + 1, syncFixture.server.connections)
+        assertEquals("serveur", syncFixture.hosts.last())
+        assertEquals("serveur", configRepo.getSftpHost())
+    }
+
+    /** Sinon le déverrouillage suivant se servirait d'un hôte ou d'un dossier à moitié tapé. */
+    @Test
+    fun `verrouiller pendant la saisie n'enregistre pas des reglages partiels`() {
+        useRealSettings("ancien")
+        viewModel.setSftpHost("ser")
+        viewModel.setSftpRemotePath("/cof")
+        SessionHolder.lock()
+        viewModel.applySyncSettings()
+        syncFixture.unlockAndSync()
+        assertEquals("ancien", configRepo.getSftpHost())
+        assertEquals(setOf("ancien"), syncFixture.hosts.toSet())
+    }
+
+    /** Session ouverte et synchronisée, avec les réglages enregistrés par [configRepo]. */
+    private fun useRealSettings(host: String) {
+        syncFixture.readSettings = { SftpSettings.of(configRepo) }
+        viewModel.setStorageMode(StorageMode.REMOTE)
+        viewModel.setSftpHost(host)
+        viewModel.setSftpUser("coffre")
+        viewModel.applySyncSettings()
+        SessionHolder.init(syncFixture.repository, syncFixture.manager)
+        syncFixture.unlockAndSync()
     }
 
     private fun testedConnection(): ConnectionResult? {
@@ -195,16 +222,17 @@ class SettingsViewModelTest {
 
     @Test
     fun `un essai verifie aussi le dossier et le remplacement de fichier`() {
-        SessionHolder.init(syncFixture.repository, syncFixture.manager)
-        syncFixture.unlockAndSync()
+        useRealSettings("ancien")
+        viewModel.setSftpHost("affiche")
         val server = syncFixture.server
         assertEquals(ConnectionResult.Success, testedConnection())
+        assertEquals("affiche", syncFixture.hosts.last(), "l'essai porte sur ce qui est affiché")
         server.folderMissing = true
         assertEquals(ConnectionResult.Failed(RemoteException.Kind.NOT_FOUND), testedConnection())
         server.folderMissing = false
         server.atomicReplace = false
         assertEquals(ConnectionResult.Failed(RemoteException.Kind.UNSUPPORTED), testedConnection())
-        syncFixture.configured = false
+        viewModel.setSftpHost("")
         assertEquals(ConnectionResult.Incomplete, testedConnection())
     }
 }

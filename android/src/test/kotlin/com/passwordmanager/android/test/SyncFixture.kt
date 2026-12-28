@@ -3,6 +3,7 @@ package com.passwordmanager.android.test
 import com.passwordmanager.android.data.AndroidVaultRepository
 import com.passwordmanager.android.data.SessionHolder
 import com.passwordmanager.android.sync.DispatcherVaultThread
+import com.passwordmanager.android.sync.SftpSettings
 import com.passwordmanager.android.sync.SyncManager
 import com.passwordmanager.android.sync.SyncSource
 import com.passwordmanager.crypto.VaultSession
@@ -132,11 +133,22 @@ class SyncFixture(vaultThread: VaultThread = DispatcherVaultThread(Dispatchers.U
     @Volatile var settings = "initiaux"
     @Volatile var now = System.currentTimeMillis()
 
+    /** Hôtes joints, dans l'ordre. */
+    val hosts = mutableListOf<String>()
+
+    fun savedSettings() = SftpSettings(enabled, if (configured) settings else "", 22, "coffre", "", "cle", "/coffres")
+    /** Remplaçable par de vrais réglages enregistrés. */
+    @Volatile var readSettings: () -> SftpSettings = ::savedSettings
+
     private val source = object : SyncSource {
-        override fun isEnabled() = enabled
         override fun workspaceId() = "internal"
-        override fun connectionId(vault: Vault) = if (enabled) "$configured/$settings" else "local"
-        override fun createRemote(vault: Vault) = if (enabled && configured) server.connection() else null
+        override fun savedSettings() = readSettings()
+        override fun connectionId(settings: SftpSettings, vault: Vault) = if (settings.remote) "$settings" else "local"
+        override fun createRemote(settings: SftpSettings, vault: Vault): RemoteVaultRepository? {
+            if (!settings.remote || settings.host.isBlank()) return null
+            hosts += settings.host
+            return server.connection()
+        }
     }
 
     val manager = newManager(timer, vaultThread)

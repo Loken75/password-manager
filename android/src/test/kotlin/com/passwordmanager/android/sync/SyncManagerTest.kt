@@ -182,7 +182,7 @@ class SyncManagerTest {
     fun `cle refusee pendant un test de connexion, la synchro ne la represente pas`() {
         fixture.unlockAndSync()
         server.refuseKey()
-        assertEquals(RemoteException.Kind.AUTHENTICATION, manager.testConnection()!!.failure())
+        assertEquals(RemoteException.Kind.AUTHENTICATION, manager.testConnection(fixture.savedSettings())!!.failure())
         val connections = server.connections
         timer.runNow()
         assertEquals(SyncCause.AUTHENTICATION, manager.status.value!!.cause)
@@ -207,18 +207,66 @@ class SyncManagerTest {
         fixture.unlockAndSync()
         fixture.enabled = true
         server.refuseKey()
-        manager.testConnection()
+        manager.testConnection(fixture.savedSettings())
         manager.settingsApplied()
         timer.runUpTo(Long.MAX_VALUE)
         assertEquals(1, server.connections)
         assertEquals(SyncCause.AUTHENTICATION, manager.status.value!!.cause)
     }
 
+    /** Des réglages retouchés sans être appliqués ne servent à aucune synchro, puis reviennent à l'origine. */
+    @Test
+    fun `des reglages a moitie saisis ne servent jamais a la synchro`() {
+        fixture.unlockAndSync()
+        for (partial in listOf("exem", "exemple.te")) {
+            fixture.settings = partial
+            addAndSave(partial)
+            timer.runUpTo(60_000)
+            fixture.returnLater()
+            manager.syncNow()
+            timer.runNow()
+        }
+        assertEquals(setOf("initiaux"), fixture.hosts.toSet())
+        assertEquals(SyncState.UP_TO_DATE, state)
+
+        fixture.settings = "initiaux"
+        val connections = server.connections
+        manager.settingsApplied()
+        timer.runNow()
+        assertEquals(connections, server.connections, "même connexion, rien à refaire")
+        assertEquals(SyncState.UP_TO_DATE, state)
+    }
+
+    @Test
+    fun `un essai refuse avec des valeurs partielles ne suspend pas la synchro en service`() {
+        fixture.unlockAndSync()
+        server.refuseKey()
+        manager.testConnection(fixture.savedSettings().copy(user = "cof"))
+        server.failure = null
+        addAndSave("Banque")
+        timer.runUpTo(60_000)
+        assertEquals(SyncState.UP_TO_DATE, state)
+
+        // Appliquées telles quelles malgré le refus : la même clé n'est pas représentée d'elle-même.
+        fixture.readSettings = { fixture.savedSettings().copy(user = "cof") }
+        val connections = server.connections
+        manager.settingsApplied()
+        timer.runUpTo(Long.MAX_VALUE)
+        assertEquals(connections, server.connections)
+        assertEquals(SyncCause.AUTHENTICATION, manager.status.value!!.cause)
+
+        // Puis retour aux valeurs d'origine.
+        fixture.readSettings = fixture::savedSettings
+        manager.settingsApplied()
+        timer.runNow()
+        assertEquals(SyncState.UP_TO_DATE, state)
+    }
+
     @Test
     fun `cle refusee deux fois, puis corrigee, la synchro reprend`() {
         server.refuseKey()
         fixture.unlockAndSync()
-        manager.testConnection()
+        manager.testConnection(fixture.savedSettings())
         timer.runNow()
         server.failure = null
         fixture.settings = "corriges"
@@ -232,7 +280,7 @@ class SyncManagerTest {
         server.refuseKey()
         fixture.unlockAndSync()
         server.failure = null
-        assertTrue(manager.testConnection()!!.ok())
+        assertTrue(manager.testConnection(fixture.savedSettings())!!.ok())
         timer.runNow()
         assertEquals(SyncState.UP_TO_DATE, state)
     }

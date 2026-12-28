@@ -11,6 +11,7 @@ import com.passwordmanager.android.data.SessionHolder
 import com.passwordmanager.android.data.SshHostKeyStore
 import com.passwordmanager.android.data.UntrustedHostKeyException
 import com.passwordmanager.android.data.WorkspaceManager
+import com.passwordmanager.android.sync.SftpSettings
 import com.passwordmanager.android.sync.SyncManager
 import com.passwordmanager.config.StorageMode
 import com.passwordmanager.config.ThemeMode
@@ -104,7 +105,6 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun selectSshKey(keyId: String) {
-        configRepo.setSftpKeyId(keyId)
         _uiState.update { it.copy(selectedSshKeyId = keyId) }
     }
 
@@ -229,37 +229,47 @@ class SettingsViewModel @Inject constructor(
 
     // --- SFTP sync ---
 
-    /** À l'écran quitté : la synchro reprend si la connexion a changé. */
-    fun applySyncSettings() = syncManager.settingsApplied()
+    /** Ce qui est affiché, peut-être à moitié tapé. */
+    private fun shownSettings() = _uiState.value.run {
+        SftpSettings(
+            storageMode == StorageMode.REMOTE, sftpHost, sftpPort.toIntOrNull() ?: configRepo.getSftpPort(),
+            sftpUser, sftpKeyPath, selectedSshKeyId, sftpRemotePath
+        )
+    }
+
+    /**
+     * Écran quitté : enregistre les réglages, et la synchro reprend si la connexion a changé. Jamais
+     * avant : une saisie en cours enverrait le coffre à un hôte ou dans un dossier à moitié tapés.
+     * Un verrouillage pendant la saisie l'abandonne.
+     */
+    fun applySyncSettings() {
+        if (!sessionHolder.isUnlocked()) return
+        shownSettings().saveTo(configRepo)
+        syncManager.settingsApplied()
+    }
 
     fun setStorageMode(mode: StorageMode) {
-        configRepo.setStorageMode(mode)
         _uiState.update { it.copy(storageMode = mode) }
     }
 
     fun setSftpHost(host: String) {
-        configRepo.setSftpHost(host)
         _uiState.update { it.copy(sftpHost = host) }
     }
 
     fun setSftpPort(port: String) {
-        val portInt = port.toIntOrNull() ?: return
-        configRepo.setSftpPort(portInt)
+        if (port.toIntOrNull() == null) return
         _uiState.update { it.copy(sftpPort = port) }
     }
 
     fun setSftpUser(user: String) {
-        configRepo.setSftpUser(user)
         _uiState.update { it.copy(sftpUser = user) }
     }
 
     fun setSftpKeyPath(path: String) {
-        configRepo.setSftpKeyPath(path)
         _uiState.update { it.copy(sftpKeyPath = path) }
     }
 
     fun setSftpRemotePath(path: String) {
-        configRepo.setSftpRemotePath(path)
         _uiState.update { it.copy(sftpRemotePath = path) }
     }
 
@@ -269,7 +279,7 @@ class SettingsViewModel @Inject constructor(
         _uiState.update { it.copy(connectionTesting = true) }
 
         viewModelScope.launch(Dispatchers.IO) {
-            val test = syncManager.testConnection()
+            val test = syncManager.testConnection(shownSettings())
             val key = test?.error() as? UntrustedHostKeyException
             untrustedKey = key
             val result = when {

@@ -28,20 +28,20 @@ import kotlinx.coroutines.flow.update
 
 /** D'où viennent la connexion et les réglages de synchro. */
 interface SyncSource {
-    /** Vrai si l'utilisateur a choisi le serveur, même si les réglages sont incomplets. */
-    fun isEnabled(): Boolean
-
     /** Identifiant stable du dossier de travail. */
     fun workspaceId(): String
 
+    /** Réglages enregistrés, à figer au moment où ils s'appliquent. */
+    fun savedSettings(): SftpSettings
+
     /**
-     * Identifie la connexion configurée, contenu de la clé SSH compris (par son empreinte) : deux
+     * Identifie la connexion, contenu de la clé SSH compris (par son empreinte) : deux
      * valeurs égales, même connexion. Rapide, sans réseau.
      */
-    fun connectionId(vault: Vault): String
+    fun connectionId(settings: SftpSettings, vault: Vault): String
 
     /** Connexion neuve, ou `null` si les réglages sont incomplets. */
-    fun createRemote(vault: Vault): RemoteVaultRepository?
+    fun createRemote(settings: SftpSettings, vault: Vault): RemoteVaultRepository?
 }
 
 /**
@@ -113,9 +113,9 @@ class SyncManager(
         active?.scheduler?.recreateRemote()
     }
 
-    /** Écran des réglages quitté ; sans effet si la connexion est restée la même. */
+    /** Réglages enregistrés ; sans effet si la connexion est restée la même. */
     fun settingsApplied() {
-        active?.scheduler?.settingsApplied()
+        active?.applySettings()
     }
 
     /** L'utilisateur a accepté la clé d'hôte. */
@@ -124,21 +124,16 @@ class SyncManager(
     }
 
     /**
-     * Essaie les réglages en service : un refus suspend la synchro automatique (le serveur bannit
-     * l'adresse après quelques refus), une réussite la relance. Bloquante, réseau. `null` si les
-     * réglages sont incomplets.
+     * Essaie des réglages affichés, pas forcément appliqués. S'ils sont ceux en service, un refus
+     * suspend la synchro automatique (le serveur bannit l'adresse après quelques refus) et une
+     * réussite la relance ; sinon, un refus n'est retenu que si ces réglages sont ensuite appliqués.
+     * Bloquante, réseau. `null` si les réglages sont incomplets.
      */
-    fun testConnection(): ConnectionTest? {
+    fun testConnection(tried: SftpSettings): ConnectionTest? {
         val current = active ?: return null
-        val tried = source.connectionId(current.vault)
-        val result = ConnectionTest.run(source.createRemote(current.vault) ?: return null)
-        // Réglages retouchés pendant l'essai : il ne dit rien des nouveaux.
-        if (source.connectionId(current.vault) != tried) return result
-        when (result.failure()) {
-            null -> current.scheduler.connectionVerified()
-            RemoteException.Kind.AUTHENTICATION -> current.scheduler.connectionRefused()
-            else -> Unit
-        }
+        val connection = source.connectionId(tried, current.vault)
+        val result = ConnectionTest.run(source.createRemote(tried, current.vault) ?: return null)
+        current.tested(connection, result)
         return result
     }
 
@@ -182,16 +177,43 @@ class SyncManager(
         SyncStateStore(stateDirectory(), username, source.workspaceId())
 
     private inner class ActiveSync(val vault: Vault, session: VaultSession, username: String) {
+        /** Réglages en service, figés : ceux de l'écran peuvent être à moitié tapés. */
+        @Volatile
+        private var settings = source.savedSettings()
+
+        /** Connexion refusée par le serveur pendant un essai, avant d'être appliquée. */
+        @Volatile
+        private var refused: String? = null
+
         val engine = SyncEngine(
             vault, username, session, repository.vaultManager, stateStore(username),
-            { source.createRemote(vault) }, vaultThread, { _vaultChanges.update { it + 1 } }, { clock() }
+            { source.createRemote(settings, vault) }, vaultThread, { _vaultChanges.update { it + 1 } }, { clock() }
         )
-        val scheduler = SyncScheduler(engine, timer, { clock() }, { source.connectionId(vault) }, ::publish)
+        val scheduler = SyncScheduler(engine, timer, { clock() }, ::connectionId, ::publish)
+
+        private fun connectionId() = source.connectionId(settings, vault)
+
+        fun applySettings() {
+            settings = source.savedSettings()
+            // Déjà refusée à l'essai : ne pas représenter la même clé de soi-même.
+            if (refused != null && refused == connectionId()) scheduler.connectionRefused() else scheduler.settingsApplied()
+            refused = null
+        }
+
+        fun tested(connection: String, result: ConnectionTest) {
+            val inService = connection == connectionId()
+            when (result.failure()) {
+                null -> if (inService) scheduler.connectionVerified() else refused = null
+                RemoteException.Kind.AUTHENTICATION ->
+                    if (inService) scheduler.connectionRefused() else refused = connection
+                else -> Unit
+            }
+        }
 
         /** Reçoit chaque état dans l'ordre ; rapide, et ne prend aucun verrou. */
         private fun publish(status: SyncStatus) {
             val report = status.lastReport
-            _status.value = if (!source.isEnabled()) null else SyncInfo(
+            _status.value = if (!settings.remote) null else SyncInfo(
                 state = status.state,
                 cause = report?.cause ?: SyncCause.NONE,
                 lastSuccessMillis = status.lastSuccessMillis,

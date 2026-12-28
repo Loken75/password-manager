@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -48,8 +49,16 @@ fun SettingsScreen(
     // Refresh SSH key list when returning from SshKeyManagementScreen
     LifecycleResumeEffect(Unit) {
         viewModel.refreshSshKeys()
-        // Les réglages s'appliquent en quittant l'écran, pas à chaque frappe.
-        onPauseOrDispose { viewModel.applySyncSettings() }
+        onPauseOrDispose { }
+    }
+
+    // Les réglages s'appliquent en quittant l'écran : ni à chaque frappe, ni quand l'appli passe en
+    // arrière-plan ou que l'activité est recréée, la saisie pouvant alors être en cours.
+    DisposableEffect(Unit) {
+        onDispose {
+            val visible = (context as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED)
+            if (visible == true) viewModel.applySyncSettings()
+        }
     }
 
     val connectionText = state.connectionTestResult?.let { stringResource(connectionLabel(it)) }
