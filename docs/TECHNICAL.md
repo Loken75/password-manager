@@ -413,6 +413,7 @@ Les champs sensibles de la configuration (identifiants SFTP) sont chiffres au re
 | `EntryFilter` | Filtres combines explicitement types pour `PasswordEntry` (categorie, force, date, favoris, texte) |
 | `VaultStore` (package `vault.store`) | Interface d'abstraction du stockage des fichiers de coffre, decouplant `VaultManager` du systeme de fichiers. Primitives sur des noms de fichiers nus (`list`, `exists`, `size`, `read`, `writeAtomic`, `copy`, `delete`, `lastModified`, `pathOf`, `describe`) ; rejet du path traversal. Permet le « dossier de travail » (workspace) configurable |
 | `FileVaultStore` (package `vault.store`) | Implementation `java.nio.file` : ecriture atomique (temp + `ATOMIC_MOVE` avec repli), permissions owner-only via `FileSecurityUtils`. Utilisee par le desktop et par le stockage interne Android |
+| `VaultCipher` | Chiffrement et dechiffrement d'un coffre entre memoire et octets (format v2.0 et fichiers d'etat scelles de la synchro), sans acces au disque |
 | `VaultStoreMigrator` | Deplace les fichiers `vault_*` (coffre + sidecars `.bak`/`.sync_meta`/`.pending`) entre deux `VaultStore` (copie-puis-suppression, sans ecrasement). Partage desktop (changement de dossier) / Android (migration SAF). Retourne `Result(moved, skipped, failed)` |
 
 **VaultManager — details :**
@@ -557,6 +558,7 @@ L'orchestration de synchronisation et ses abstractions vivent desormais dans `:c
 |--------|--------|------|
 | `EntryMerger` | :core | Fusion bidirectionnelle generique : `merge<T extends VaultItem>(List<T> local, List<T> remote)`. Appliquee aux 3 types d'entrees sur les deux plateformes (desktop et Android) |
 | `SyncService` | :core | Orchestration de la synchronisation (comparaison de hash SHA-256 a trois voies, detection de conflit, mode hors-ligne). Constructeur a interfaces uniquement (`LocalSyncRepository`, `RemoteSyncRepository`, `StorageMode`) ; transport-agnostique |
+| `SyncEngine`, `SyncScheduler` | :core | Nouveau moteur commun et son ordonnanceur, destines a remplacer `SyncService` et la version en ligne d'Android (voir 8.0) |
 | `LocalSyncRepository` | :core | Interface du depot local (testabilite / mock) |
 | `RemoteSyncRepository` | :core | Interface du depot distant (testabilite / mock) |
 | `LocalRepository` | :core | Implementation locale : ecritures atomiques, prevention du path traversal, backups, meta de sync |
@@ -829,6 +831,77 @@ Hors de ces frontieres (edition/affichage/copie/import), les secrets restent en 
 ---
 
 ## 8. Synchronisation SFTP
+
+### 8.0. Moteur commun `SyncEngine` (`:core`)
+
+Moteur unique prévu pour les deux clients. Les sections 8.1 à 8.5 décrivent l'ancien moteur, encore branché
+tant que les clients n'ont pas basculé.
+
+| Classe | Rôle |
+|--------|------|
+| `SyncEngine` | Une synchro complète, les conflits (`getConflicts`, `resolve`) et le changement de mot de passe (`confirmRemotePassword`, `keepLocalPassword`, `unlockWithRemotePassword`) |
+| `SyncScheduler` | Quand synchroniser : déverrouillage, 3 s après un enregistrement (30 s au plus en rafale), toutes les 5 min, à la demande ; reprise de 10 s à 5 min hors ligne |
+| `ThreeWayMerger`, `EntryType` | Fusion pure base / local / distant, pour les trois types d'entrées |
+| `RemoteVaultRepository`, `RemoteException` | Dossier distant, en octets, avec des erreurs typées. Réalisé par `SFTPRepository` (PC) et `AndroidSftpRepository` |
+| `RemoteVaultWriter` | Verrou et remplacement atomique du fichier distant |
+| `SyncStateStore` | État privé à l'appareil, par utilisateur et dossier de travail |
+| `VaultThread` | Point d'injection du thread qui manipule le coffre vivant |
+| `SyncState`, `SyncCause`, `SyncReport`, `SyncStatus` | Résultats typés |
+
+**Un tour** (4 au plus si le distant change entre-temps) :
+
+1. Lire le distant (50 Mo au plus) et le déchiffrer avec la DEK de la session.
+2. Calculer la fusion sur une copie ; si elle change le local, en garder une copie de secours (10 au plus).
+3. Refaire la fusion sur le coffre vivant, sous son moniteur et sur son thread, puis enregistrer. Une saisie faite
+   pendant la lecture est donc prise en compte.
+4. Noter dans la base ce qui vient d'être reçu.
+5. S'il y a quelque chose à envoyer : prendre le verrou, envoyer sous un nom temporaire, relire, vérifier que le
+   distant et le verrou n'ont pas changé, renommer avec remplacement.
+6. Écrire la nouvelle base.
+
+**Fusion par entrée.** Le contenu est comparé, pas seulement les dates. Changée d'un seul côté : reprise sans
+question. Changée des deux côtés différemment, supprimée d'un côté et modifiée de l'autre, ou différente sans base :
+conflit. Un « changement » daté d'avant la base (serveur ou fichier local restauré) est aussi un conflit. Une entrée
+simplement absente n'est jamais prise pour une suppression : seule la marque de suppression compte. Les catégories
+fusionnent comme des ensembles. Les réglages fusionnent un par un ; changé des deux côtés, celui du serveur est gardé.
+
+**Conflit en attente.** Le coffre local garde la version locale, le fichier distant garde la version distante, et
+celle-ci est aussi conservée, chiffrée, dans l'état local. La base garde l'ancienne valeur : le conflit est donc
+retrouvé à chaque synchro et après un redémarrage. Tout le reste est synchronisé.
+
+**État local** (`sync_<utilisateur>_<clé>.*`, la clé étant déduite du dossier de travail) :
+
+| Fichier | Contenu |
+|---------|---------|
+| `.base` | Dernier état synchronisé, scellé avec la DEK |
+| `.conflicts` | Versions distantes en conflit, scellées avec la DEK |
+| `.inflight` | Envoi en cours de validation, pour reconnaître son propre fichier si la réponse se perd |
+| `.envelope` | Enveloppe d'un autre appareil, à confirmer |
+| `.blocked` | Cause qui interdit les essais automatiques |
+| `avant-synchro_….enc` | Copies de secours, au format d'un coffre (importables) |
+
+Ce dossier doit être privé à l'appareil. Dans le dossier de travail, un outil comme Syncthing mélangerait les bases.
+
+**Verrou.** Dossier `<coffre>.lock` contenant un jeton par prétendant : le verrou est à celui qui s'y trouve seul.
+Sans activité depuis 2 min, il est abandonné. L'âge est mesuré avec la seule horloge du serveur.
+
+**Distant douteux** (`REMOTE_SUSPECT`) : absent alors qu'une base existe, vide, tronqué, illisible ou trop gros. Rien
+n'est écrit. Seul `SSH_FX_NO_SUCH_FILE` vaut « absent », et recréer le fichier demande `SyncTrigger.RECREATE_REMOTE`.
+**Autre clé** (`KEY_MISMATCH`) : coffre créé à part, rien n'est écrit.
+
+**Mot de passe maître changé ailleurs.** Rien dans le fichier distant ne prouve qu'une enveloppe s'ouvre. L'appareil
+garde donc la sienne en local et laisse l'autre sur le serveur, jusqu'à ce que l'utilisateur saisisse le nouveau mot
+de passe. Un serveur malveillant ne peut ainsi pas rendre le coffre local inouvrable. Il peut encore effacer sa
+copie, la remplacer par une ancienne ou refuser le service.
+
+**Refus d'authentification ou clé d'hôte inconnue.** Le serveur bannit l'adresse après quelques refus. Plus aucun
+essai automatique, même après un redémarrage, jusqu'à un essai manuel réussi ou `settingsChanged()`. JSch est réglé
+pour ne présenter la clé qu'une fois par connexion.
+
+**Cohabitation avec la v1.6.4.** Le format du coffre est inchangé. Un client v1.6.4 ignore le verrou et écrit sur
+place : le contrôle avant renommage couvre presque toute la fenêtre, pas l'instant du renommage. Il peut aussi
+trancher seul un conflit d'application ou de clé SSH, et adopter une enveloppe sans contrôle. À n'utiliser que le
+temps de la mise à jour.
 
 ### 8.1. Architecture
 
