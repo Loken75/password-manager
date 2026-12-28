@@ -43,4 +43,13 @@ class DateUtilsTest {
     void parseTimestampNullThrows() {
         assertThrows(Exception.class, () -> DateUtils.parseTimestamp(null));
     }
+
+    @Test
+    void nextTimestampNeverGoesBack() {
+        assertEquals("2099-01-01T00:00:00Z", DateUtils.nextTimestamp("2099-01-01T00:00:00Z"));
+        assertTrue(DateUtils.nextTimestamp("2020-01-01T00:00:00Z").compareTo("2025-01-01T00:00:00Z") > 0);
+        assertNotNull(DateUtils.nextTimestamp(null));
+        assertEquals("b", DateUtils.laterOf(null, "b"));
+        assertEquals("b", DateUtils.laterOf("a", "b"));
+    }
 }

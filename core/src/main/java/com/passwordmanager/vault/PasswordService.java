@@ -188,7 +188,7 @@ public class PasswordService extends BaseVaultService<PasswordEntry> {
             for (PasswordEntry entry : getMutableList()) {
                 if (entryIds.contains(entry.getId())) {
                     entry.setCategory(newCategory);
-                    entry.setUpdatedAt(DateUtils.getCurrentTimestamp());
+                    entry.setUpdatedAt(DateUtils.nextTimestamp(entry.getUpdatedAt()));
                     count++;
                 }
             }

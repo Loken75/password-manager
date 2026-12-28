@@ -46,7 +46,7 @@ public abstract class BaseVaultService<T extends VaultItem> {
             for (int i = 0; i < list.size(); i++) {
                 if (list.get(i).getId().equals(updated.getId())) {
                     T old = list.get(i);
-                    updated.setUpdatedAt(DateUtils.getCurrentTimestamp());
+                    updated.setUpdatedAt(DateUtils.nextTimestamp(old.getUpdatedAt()));
                     list.set(i, updated);
                     if (old != updated) {
                         old.wipe();
@@ -153,7 +153,7 @@ public abstract class BaseVaultService<T extends VaultItem> {
             for (T entry : getMutableList()) {
                 if (entry.getId().equals(entryId)) {
                     entry.setFavorite(!entry.isFavorite());
-                    entry.setUpdatedAt(DateUtils.getCurrentTimestamp());
+                    entry.setUpdatedAt(DateUtils.nextTimestamp(entry.getUpdatedAt()));
                     vault.setUpdatedAt(DateUtils.getCurrentTimestamp());
                     return true;
                 }
@@ -169,7 +169,7 @@ public abstract class BaseVaultService<T extends VaultItem> {
             for (T entry : getMutableList()) {
                 if (idSet.contains(entry.getId())) {
                     entry.setFavorite(favorite);
-                    entry.setUpdatedAt(DateUtils.getCurrentTimestamp());
+                    entry.setUpdatedAt(DateUtils.nextTimestamp(entry.getUpdatedAt()));
                     count++;
                 }
             }

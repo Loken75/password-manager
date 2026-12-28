@@ -396,4 +396,22 @@ class VaultServiceTest {
         assertEquals(1, filtered.size());
         assertEquals("Gmail", filtered.get(0).getTitle());
     }
+
+    /** Modifier sur un appareil dont l'horloge retarde ne doit pas faire paraître l'entrée plus ancienne. */
+    @Test
+    void editingNeverMakesAnEntryOlder() {
+        Vault vault = new Vault("clock");
+        PasswordService passwords = new PasswordService(vault);
+        PasswordEntry entry = new PasswordEntry("T", "u", "p".toCharArray(), "", "", "", null);
+        passwords.addEntry(entry);
+        String future = "2099-01-01T00:00:00Z";
+        entry.setUpdatedAt(future);
+        passwords.toggleFavorite(entry.getId());
+        passwords.bulkSetFavorite(java.util.List.of(entry.getId()), true);
+        passwords.bulkChangeCategory(java.util.List.of(entry.getId()), "X");
+        PasswordEntry updated = new PasswordEntry("T2", "u", "p".toCharArray(), "", "", "", null);
+        updated.setId(entry.getId());
+        passwords.updateEntry(updated);
+        assertEquals(future, updated.getUpdatedAt());
+    }
 }
