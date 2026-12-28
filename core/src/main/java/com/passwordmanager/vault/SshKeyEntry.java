@@ -54,5 +54,7 @@ public class SshKeyEntry extends VaultItem {
         this.privateKey = null;
         this.publicKey = null;
         this.fingerprint = null;
+        this.title = null;
+        this.notes = null;
     }
 }

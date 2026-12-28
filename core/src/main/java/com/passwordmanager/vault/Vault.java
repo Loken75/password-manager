@@ -96,6 +96,9 @@ public class Vault {
     /**
      * Ensures all collection fields are non-null after Gson deserialization.
      * Call this after deserializing a Vault from JSON to guard against missing fields.
+     *
+     * <p>Nettoie aussi les clés SSH supprimées par une version antérieure, dont la marque gardait le
+     * nom et les notes. La fusion ne compare pas le contenu des marques : aucun conflit n'en vient.
      */
     public void ensureInitialized() {
         if (entries == null) entries = new ArrayList<>();
@@ -103,6 +106,9 @@ public class Vault {
         if (sshKeyEntries == null) sshKeyEntries = new ArrayList<>();
         if (categories == null) categories = new ArrayList<>();
         if (settings == null) settings = new HashMap<>();
+        for (SshKeyEntry entry : sshKeyEntries) {
+            if (entry.isDeleted()) entry.wipe();
+        }
     }
 
     public String getVersion() { return version; }
