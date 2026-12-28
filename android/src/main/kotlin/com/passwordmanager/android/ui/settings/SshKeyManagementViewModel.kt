@@ -42,6 +42,10 @@ class SshKeyManagementViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(SshKeyManagementUiState())
     val uiState: StateFlow<SshKeyManagementUiState> = _uiState.asStateFlow()
 
+    init {
+        viewModelScope.launch { sessionHolder.vaultChanges.collect { load() } }
+    }
+
     fun load() {
         val vault = sessionHolder.vault ?: return
         val metas = SshKeyService(vault).activeList.map { entry ->
@@ -53,7 +57,7 @@ class SshKeyManagementViewModel @Inject constructor(
                 createdAt = entry.createdAt ?: ""
             )
         }
-        _uiState.update { it.copy(keys = metas, error = null) }
+        _uiState.update { it.copy(keys = metas) }
     }
 
     fun generateKey(name: String, type: String) {

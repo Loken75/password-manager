@@ -83,13 +83,9 @@ class ChangeMasterPasswordViewModel @Inject constructor(
                     return@launch
                 }
 
-                // Change master password
-                val newSession = repo.changeMasterPassword(
-                    username, vault, currentSession, newPasswordChars
-                )
-
-                // Update session holder with new session
-                sessionHolder.unlock(vault, newSession, username)
+                // La session est mise à jour sur place : la synchro en cours reste valable.
+                repo.changeMasterPassword(username, vault, currentSession, newPasswordChars)
+                sessionHolder.notifySaved()
 
                 // Invalidate biometric data — the stored encrypted password is now stale
                 val account = workspaceManager.biometricAccount(username)

@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -29,7 +30,14 @@ class EntryDetailViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(EntryDetailUiState())
     val uiState: StateFlow<EntryDetailUiState> = _uiState.asStateFlow()
 
+    private var entryId: String? = null
+
+    init {
+        viewModelScope.launch { sessionHolder.vaultChanges.drop(1).collect { entryId?.let(::loadEntry) } }
+    }
+
     fun loadEntry(entryId: String) {
+        this.entryId = entryId
         val entry = sessionHolder.vaultService?.search("")
             ?.find { it.id == entryId }
         _uiState.value = _uiState.value.copy(

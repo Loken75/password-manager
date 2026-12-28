@@ -16,15 +16,27 @@ data class HostKeyPrompt(
     val changed: Boolean
 )
 
+/** Clé présentée par le serveur et refusée tant que l'utilisateur ne l'a pas approuvée. */
+sealed class UntrustedHostKeyException(message: String, val prompt: HostKeyPrompt, val blob: ByteArray) :
+    Exception(message) {
+
+    /** Épingle la clé présentée. À n'appeler qu'après l'accord explicite de l'utilisateur. */
+    fun approve(store: SshHostKeyStore) = store.pin(prompt.host, prompt.port, blob)
+}
+
 /** Thrown when the host presents a key with no existing pin (first use). */
-class UnknownHostKeyException(
-    val host: String, val port: Int, val fingerprint: String, val keyType: String, val blob: ByteArray
-) : Exception("Unknown host key for $host:$port")
+class UnknownHostKeyException(host: String, port: Int, blob: ByteArray) : UntrustedHostKeyException(
+    "Unknown host key for $host:$port", promptOf(host, port, blob, changed = false), blob
+)
 
 /** Thrown when the pinned key differs from the presented key (possible MITM). */
-class HostKeyChangedException(
-    val host: String, val port: Int, val fingerprint: String, val keyType: String, val blob: ByteArray
-) : Exception("Host key changed for $host:$port")
+class HostKeyChangedException(host: String, port: Int, blob: ByteArray) : UntrustedHostKeyException(
+    "Host key changed for $host:$port", promptOf(host, port, blob, changed = true), blob
+)
+
+private fun promptOf(host: String, port: Int, blob: ByteArray, changed: Boolean) = HostKeyPrompt(
+    host, port, SshHostKeyStore.fingerprint(blob), SshHostKeyStore.parseKeyType(blob), changed
+)
 
 /**
  * Connects a JSch session with strict host-key pinning backed by [SshHostKeyStore].
@@ -78,10 +90,8 @@ object SftpHostKeyVerifier {
             val blob = repo.lastKey
             if (blob != null) {
                 when (repo.lastVerdict) {
-                    HostKeyRepository.NOT_INCLUDED -> throw UnknownHostKeyException(
-                        host, port, SshHostKeyStore.fingerprint(blob), SshHostKeyStore.parseKeyType(blob), blob)
-                    HostKeyRepository.CHANGED -> throw HostKeyChangedException(
-                        host, port, SshHostKeyStore.fingerprint(blob), SshHostKeyStore.parseKeyType(blob), blob)
+                    HostKeyRepository.NOT_INCLUDED -> throw UnknownHostKeyException(host, port, blob)
+                    HostKeyRepository.CHANGED -> throw HostKeyChangedException(host, port, blob)
                 }
             }
             throw e

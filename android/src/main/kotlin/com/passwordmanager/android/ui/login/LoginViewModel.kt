@@ -11,8 +11,10 @@ import com.passwordmanager.android.data.ConfigRepository
 import com.passwordmanager.android.data.SessionHolder
 import com.passwordmanager.android.data.WorkspaceManager
 import com.passwordmanager.android.di.IoDispatcher
+import com.passwordmanager.android.sync.SyncManager
 import com.passwordmanager.crypto.VaultDecryptionException
 import com.passwordmanager.util.PasswordValidator
+import com.passwordmanager.vault.VaultLoadResult
 import com.passwordmanager.vault.VaultStoreMigrator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
@@ -56,6 +58,7 @@ class LoginViewModel @Inject constructor(
     private val biometricHelper: BiometricHelper,
     private val configRepo: ConfigRepository,
     private val workspaceManager: WorkspaceManager,
+    private val syncManager: SyncManager,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : ViewModel() {
 
@@ -201,7 +204,7 @@ class LoginViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val passwordChars = password.toCharArray()
             try {
-                val result = repository.loadVault(user, passwordChars)
+                val result = openVault(user, passwordChars)
                 failedAttempts.remove(user)
                 sessionHolder.unlock(result.vault, result.session, user)
                 _uiState.update { it.copy(isLoading = false, password = "") }
@@ -224,6 +227,25 @@ class LoginViewModel @Inject constructor(
             }
         }
     }
+
+    /**
+     * Ouvre le coffre local ; si le mot de passe ne va pas, essaie celui changé sur un autre
+     * appareil et reçu par la synchro. L'empreinte garde alors l'ancien mot de passe : on l'oublie,
+     * et l'appli propose de la réactiver comme à une première connexion.
+     */
+    private fun openVault(user: String, password: CharArray): VaultLoadResult =
+        try {
+            repository.loadVault(user, password)
+        } catch (e: VaultDecryptionException) {
+            val adopted = syncManager.unlockWithRemotePassword(user, password) ?: throw e
+            val account = bioAccount(user)
+            if (configRepo.isBiometricEnabled(account)) {
+                configRepo.clearBiometricData(account)
+                biometricHelper.deleteKey(account)
+                _uiState.update { it.copy(biometricEnabledForUser = false) }
+            }
+            adopted
+        }
 
     fun enrollBiometric(activity: FragmentActivity) {
         val user = _uiState.value.selectedUser ?: return

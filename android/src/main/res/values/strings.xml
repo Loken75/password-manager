@@ -234,13 +234,6 @@
     <string name="sftp_hostkey_trust_changed">Trust new key</string>
     <string name="settings_local_only">Local only</string>
     <string name="settings_remote_server">Remote server</string>
-    <string name="sync_now">Sync now</string>
-    <string name="sync_success">Sync successful</string>
-    <string name="sync_error">Sync error</string>
-    <string name="sync_conflict_title">Sync conflict</string>
-    <string name="sync_conflict_message">The remote vault has been modified since your last sync.</string>
-    <string name="sync_keep_local">Keep my local changes</string>
-    <string name="sync_keep_remote">Use server version</string>
 
     <!-- Category management -->
     <string name="settings_manage_categories">Manage categories</string>
@@ -333,6 +326,8 @@
     <string name="ssh_key_name">Key name</string>
     <string name="ssh_key_type">Key type</string>
     <string name="ssh_key_public_key">Public key</string>
+    <string name="ssh_key_share_public">Share public key</string>
+    <string name="ssh_key_public_hint">This line is not a secret. Give it to the server to allow this phone.</string>
     <string name="ssh_key_view_public">Public key</string>
     <string name="ssh_key_delete_confirm">Delete this SSH key?</string>
     <string name="ssh_key_name_required">Key name is required</string>
@@ -343,12 +338,6 @@
     <string name="ssh_key_manage">Manage SSH keys</string>
     <string name="ssh_key_none_available">No keys — add one first</string>
 
-    <!-- Sync Merge -->
-    <string name="sync_merge_conflicts">Merge conflicts detected</string>
-    <string name="sync_merge_local_version">Local version</string>
-    <string name="sync_merge_remote_version">Remote version</string>
-    <string name="sync_merge_resolve">Resolve conflicts</string>
-    <string name="sync_merge_auto_merged">Changes auto-merged successfully</string>
     <string name="filter_created_since">Created since</string>
     <string name="filter_modified_since">Modified since</string>
     <string name="filter_created_on">Created on</string>
@@ -360,9 +349,76 @@
     <string name="filter_favorites_only">Favorites</string>
     <string name="filter_show_results">View %1$d results</string>
 
-    <string name="ssh_key_share_public">Share public key</string>
-    <string name="ssh_key_public_hint">This line is not a secret. Give it to the server to allow this phone.</string>
-
+    <!-- Vault sync -->
+    <string name="settings_sftp_user_hint">A dedicated account on the server is recommended.</string>
+    <string name="settings_sftp_remote_path_hint">Folder on the server, for example /coffres</string>
+    <string name="sync_details">Show sync details</string>
+    <string name="sync_close">Close</string>
+    <string name="sync_later">Decide later</string>
+    <string name="sync_last_success">last sync at %1$s</string>
+    <string name="sync_never">No successful sync since the vault was unlocked.</string>
+    <string name="sync_state_disabled">Sync not set up</string>
+    <string name="sync_state_up_to_date">Vault up to date</string>
+    <string name="sync_state_pending">Waiting to sync</string>
+    <string name="sync_state_running">Syncing…</string>
+    <string name="sync_state_offline">Offline</string>
+    <string name="sync_state_conflicts">Choices to make</string>
+    <string name="sync_state_error">Sync error</string>
+    <string name="sync_state_key_mismatch">Different vault on the server</string>
+    <string name="sync_state_remote_suspect">Check the vault on the server</string>
+    <string name="sync_state_password">Master password changed on another device</string>
+    <string name="sync_cause_disabled">Host, user or SSH key is missing. Complete them in Settings.</string>
+    <string name="sync_cause_key_mismatch">The vault on the server was not created from this one: it has another encryption key. Nothing was changed. To start from the server vault, copy it to this device as a new vault, then import your entries.</string>
+    <string name="sync_cause_network">The server cannot be reached. Your changes are kept here and will be sent later.</string>
+    <string name="sync_cause_authentication">The server refused the SSH key. Automatic sync is paused, because repeated refusals can get your address banned. Check the user and that the public key is on the server, then try once.</string>
+    <string name="sync_cause_host_key">The identity of the server is not confirmed. Automatic sync is paused until you check it.</string>
+    <string name="sync_cause_access_denied">The server does not allow this account to use the folder.</string>
+    <string name="sync_cause_path_missing">The remote directory does not exist. Check it in Settings.</string>
+    <string name="sync_cause_refused">The server refused an operation. Nothing was lost.</string>
+    <string name="sync_cause_busy">Another device is syncing. A new attempt will follow.</string>
+    <string name="sync_cause_vault_missing">The vault has disappeared from the server. It is still complete on this device.</string>
+    <string name="sync_cause_vault_damaged">The vault on the server is empty or damaged. It was not used, and your vault here is intact.</string>
+    <string name="sync_cause_vault_too_large">The vault on the server is abnormally large. It was not used.</string>
+    <string name="sync_cause_local_storage">The vault could not be read or written on this device. Check the free space and the vault folder.</string>
+    <string name="sync_cause_internal">Unexpected error. Your vault here is intact.</string>
+    <string name="sync_action_host_key">Check the server identity</string>
+    <string name="sync_action_conflicts">Choose the versions to keep</string>
+    <string name="sync_action_password">Enter the new password</string>
+    <string name="sync_action_recreate">Put the vault back on the server</string>
+    <string name="sync_action_failed">The operation could not be completed. Nothing was lost; try again.</string>
+    <string name="sync_recreate_message">If you removed it on purpose, or if the server was reinstalled, the vault from this device will be sent. If another folder was configured by mistake, cancel and correct it in Settings.</string>
+    <string name="sync_recreate_confirm">Send</string>
+    <string name="sync_password_title">Master password changed</string>
+    <string name="sync_password_message">The master password was changed on another device. Enter the new one to use it here too.</string>
+    <string name="sync_password_field">New master password</string>
+    <string name="sync_password_wrong">This is not the new password.</string>
+    <string name="sync_password_confirm">Use it here</string>
+    <string name="sync_password_keep_message">Or keep the password of this device: it will replace the new one on the server and will be asked for on the other devices.</string>
+    <string name="sync_password_keep">Keep the password of this device</string>
+    <string name="sync_password_adopted">The new master password now opens the vault on this device.</string>
+    <string name="sync_password_biometric">Fingerprint unlock used the old password and was turned off. You can turn it back on in Settings.</string>
+    <string name="sync_conflicts_title">Versions to choose</string>
+    <string name="sync_conflicts_message">These entries were changed both here and on another device. Leaving this screen postpones the choice: both versions are kept.</string>
+    <string name="sync_conflicts_changed">This entry has changed in the meantime. Check the versions below and choose again.</string>
+    <string name="sync_version_local">On this device</string>
+    <string name="sync_version_remote">On the server</string>
+    <string name="sync_deleted_local">Deleted on this device</string>
+    <string name="sync_deleted_remote">Deleted on the server</string>
+    <string name="sync_choose_local">Keep the version of this device</string>
+    <string name="sync_choose_remote">Keep the server version</string>
+    <string name="sync_choose_both">Keep both</string>
+    <string name="sync_choose_delete">Delete it everywhere</string>
+    <string name="sync_type_password">Password</string>
+    <string name="sync_type_app">Application</string>
+    <string name="sync_type_ssh_key">SSH key</string>
+    <string name="sync_field_key_type">Key type</string>
+    <string name="sync_field_fingerprint">Fingerprint</string>
+    <string name="sync_secrets_show">Show secrets</string>
+    <string name="sync_secrets_hide">Hide secrets</string>
+    <string name="sync_private_key_hidden">Not displayed</string>
+    <string name="sync_value_yes">Yes</string>
+    <string name="sync_value_no">No</string>
+    <string name="sync_value_empty">(empty)</string>
     <string name="edit_received_title">Entry changed by sync</string>
     <string name="edit_received_modified">A newer version of this entry arrived from another device while you were editing it.</string>
     <string name="edit_received_deleted">This entry was deleted on another device while you were editing it.</string>
@@ -371,4 +427,8 @@
     <string name="edit_received_theirs">Use the received version</string>
     <string name="edit_received_recreate">Save as a new entry</string>
     <string name="edit_received_discard">Discard my changes</string>
+    <plurals name="sync_conflict_count">
+        <item quantity="one">%d choice to make</item>
+        <item quantity="other">%d choices to make</item>
+    </plurals>
 </resources>

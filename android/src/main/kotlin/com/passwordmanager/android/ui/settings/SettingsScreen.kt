@@ -25,6 +25,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.passwordmanager.android.R
 import com.passwordmanager.android.ui.components.ConfirmDialog
 import com.passwordmanager.android.ui.components.PasswordField
+import com.passwordmanager.android.ui.sync.HostKeyDialog
 import com.passwordmanager.config.StorageMode
 import com.passwordmanager.config.ThemeMode
 
@@ -45,15 +46,23 @@ fun SettingsScreen(
     // Refresh SSH key list when returning from SshKeyManagementScreen
     LifecycleResumeEffect(Unit) {
         viewModel.refreshSshKeys()
-        onPauseOrDispose {}
+        // Les réglages s'appliquent en quittant l'écran, pas à chaque frappe.
+        onPauseOrDispose { viewModel.applySyncSettings() }
     }
 
     val connectionOkStr = stringResource(R.string.settings_connection_ok)
     val connectionFailStr = stringResource(R.string.settings_connection_fail)
+    val connectionRefusedStr = stringResource(R.string.sync_cause_authentication)
+    val connectionOfflineStr = stringResource(R.string.sync_cause_network)
 
     LaunchedEffect(state.connectionTestResult) {
         state.connectionTestResult?.let { result ->
-            val text = if (result == "ok") connectionOkStr else connectionFailStr
+            val text = when (result) {
+                "ok" -> connectionOkStr
+                "refused" -> connectionRefusedStr
+                "offline" -> connectionOfflineStr
+                else -> connectionFailStr
+            }
             snackbarHostState.showSnackbar(text)
             viewModel.clearConnectionTestResult()
         }
@@ -61,20 +70,7 @@ fun SettingsScreen(
 
     // SFTP host-key confirmation (first use or changed key)
     state.hostKeyPrompt?.let { prompt ->
-        ConfirmDialog(
-            title = stringResource(
-                if (prompt.changed) R.string.sftp_hostkey_changed_title else R.string.sftp_hostkey_title
-            ),
-            message = stringResource(
-                if (prompt.changed) R.string.sftp_hostkey_changed_message else R.string.sftp_hostkey_message,
-                "${prompt.host}:${prompt.port}", prompt.keyType, prompt.fingerprint
-            ),
-            confirmText = stringResource(
-                if (prompt.changed) R.string.sftp_hostkey_trust_changed else R.string.sftp_hostkey_trust
-            ),
-            onConfirm = { viewModel.confirmHostKey() },
-            onDismiss = { viewModel.dismissHostKeyPrompt() }
-        )
+        HostKeyDialog(prompt, onApprove = viewModel::confirmHostKey, onDismiss = viewModel::dismissHostKeyPrompt)
     }
 
     Scaffold(
@@ -438,6 +434,7 @@ fun SettingsScreen(
                     value = state.sftpUser,
                     onValueChange = { viewModel.setSftpUser(it) },
                     label = { Text(stringResource(R.string.settings_sftp_user)) },
+                    supportingText = { Text(stringResource(R.string.settings_sftp_user_hint)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -495,6 +492,7 @@ fun SettingsScreen(
                     value = state.sftpRemotePath,
                     onValueChange = { viewModel.setSftpRemotePath(it) },
                     label = { Text(stringResource(R.string.settings_sftp_remote_path)) },
+                    supportingText = { Text(stringResource(R.string.settings_sftp_remote_path_hint)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -503,6 +501,7 @@ fun SettingsScreen(
 
                 OutlinedButton(
                     onClick = { viewModel.testConnection() },
+                    enabled = !state.connectionTesting,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(stringResource(R.string.settings_test_connection))

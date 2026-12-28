@@ -9,6 +9,7 @@ import com.passwordmanager.android.BuildConfig
 import com.passwordmanager.android.data.ConfigRepository
 import com.passwordmanager.android.data.DebugSampleData
 import com.passwordmanager.android.data.SessionHolder
+import com.passwordmanager.config.StorageMode
 import com.passwordmanager.vault.AppEntry
 import com.passwordmanager.vault.AppService
 import com.passwordmanager.vault.SortField
@@ -19,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -54,10 +56,14 @@ class AppListViewModel @Inject constructor(
     init {
         // Debug builds: ensure varied sample data is present (idempotent, shared with the
         // passwords page) so the Applications list is populated even if this VM inits first.
-        if (BuildConfig.DEBUG && DebugSampleData.ensureSamples(sessionHolder)) {
+        // Jamais avec un serveur : la synchro enverrait ces exemples aux autres appareils.
+        if (BuildConfig.DEBUG && configRepo.getStorageMode() == StorageMode.LOCAL &&
+            DebugSampleData.ensureSamples(sessionHolder)
+        ) {
             viewModelScope.launch(Dispatchers.IO) { sessionHolder.save() }
         }
         refreshEntries()
+        viewModelScope.launch { sessionHolder.vaultChanges.drop(1).collect { refreshEntries() } }
     }
 
     private fun getAppService(): AppService? =

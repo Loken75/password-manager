@@ -1,12 +1,14 @@
 package com.passwordmanager.android.ui.settings
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.passwordmanager.android.data.SessionHolder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class CategoryManagementUiState(
@@ -23,9 +25,18 @@ class CategoryManagementViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(CategoryManagementUiState())
     val uiState: StateFlow<CategoryManagementUiState> = _uiState.asStateFlow()
 
+    init {
+        viewModelScope.launch { sessionHolder.vaultChanges.collect { refresh() } }
+    }
+
     fun load() {
+        _uiState.value = CategoryManagementUiState()
+        refresh()
+    }
+
+    private fun refresh() {
         val vault = sessionHolder.vault ?: return
-        _uiState.value = CategoryManagementUiState(categories = vault.categories.sorted())
+        _uiState.update { it.copy(categories = vault.categories.sorted()) }
     }
 
     fun updateNewCategoryName(name: String) {
@@ -61,13 +72,9 @@ class CategoryManagementViewModel @Inject constructor(
 
     fun removeCategory(category: String) {
         val service = sessionHolder.vaultService ?: return
-        // Reassign entries in this category to uncategorized
-        val vault = sessionHolder.vault ?: return
-        for (entry in vault.entries) {
-            if (entry.category == category) {
-                entry.category = ""
-            }
-        }
+        // Reassign entries in this category to uncategorized. Par le service : l'entrée est datée,
+        // et la modification se fait sous le moniteur du coffre.
+        service.passwordService.bulkChangeCategory(service.getByCategory(category).map { it.id }, "")
         service.removeCategory(category)
         sessionHolder.save()
         _uiState.update {

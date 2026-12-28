@@ -39,10 +39,10 @@ import com.passwordmanager.util.SecureWiper
  */
 @Composable
 fun VaultActionsMenu(
-    viewModel: VaultListViewModel
+    viewModel: VaultListViewModel,
+    /** `null` si le coffre n'est pas synchronisé. */
+    onSyncNow: (() -> Unit)?
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-
     var menuExpanded by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
@@ -121,10 +121,10 @@ fun VaultActionsMenu(
             DropdownMenuItem(
                 leadingIcon = { Icon(Icons.Default.Sync, contentDescription = null) },
                 text = { Text(stringResource(R.string.menu_sync_now)) },
-                enabled = state.isSyncEnabled,
+                enabled = onSyncNow != null,
                 onClick = {
                     menuExpanded = false
-                    viewModel.syncNow()
+                    onSyncNow?.invoke()
                 }
             )
         }
@@ -155,7 +155,7 @@ fun VaultActionsMenu(
 }
 
 /**
- * Shows snackbar feedback for [VaultListViewModel] messages (import/export/sync results,
+ * Shows snackbar feedback for [VaultListViewModel] messages (import/export results,
  * password copied). Gated by [active] so that — since both vault pages observe the same
  * shared ViewModel via the HorizontalPager — only the currently visible page consumes and
  * clears each message (no duplicate snackbars). Keep this in the screen body (not the top
@@ -174,9 +174,7 @@ fun VaultActionsMessageEffect(
     val exportSuccessStr = stringResource(R.string.export_success)
     val exportErrorStr = stringResource(R.string.export_error)
     val passwordCopiedStr = stringResource(R.string.password_copied)
-    val syncSuccessStr = stringResource(R.string.sync_success)
-    val syncErrorStr = stringResource(R.string.sync_error)
-    val syncAutoMergedStr = stringResource(R.string.sync_merge_auto_merged)
+
 
     LaunchedEffect(state.message, active) {
         val msg = state.message
@@ -190,9 +188,7 @@ fun VaultActionsMessageEffect(
                 msg == "export_success" -> exportSuccessStr
                 msg == "export_error" -> exportErrorStr
                 msg == "password_copied" -> passwordCopiedStr
-                msg == "sync_success" -> syncSuccessStr
-                msg == "sync_error" -> syncErrorStr
-                msg == "sync_merge_auto" -> syncAutoMergedStr
+
                 else -> msg
             }
             snackbarHostState.showSnackbar(text)

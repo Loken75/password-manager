@@ -36,6 +36,7 @@ fun AppListScreen(
     onNewEntry: () -> Unit,
     onSelectPage: (Int) -> Unit = {},
     isCurrentPage: Boolean = true,
+    onSyncNow: (() -> Unit)? = null,
     viewModel: AppListViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -178,7 +179,7 @@ fun AppListScreen(
                         }
 
                         // Overflow menu (import/export/sync) — shared with Passwords
-                        VaultActionsMenu(viewModel = vaultActionsViewModel)
+                        VaultActionsMenu(viewModel = vaultActionsViewModel, onSyncNow = onSyncNow)
                     }
                 )
             }

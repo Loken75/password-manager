@@ -23,7 +23,7 @@ class AndroidSftpRepositoryTest {
     /** Témoin du bug : répondait « absent », et l'appelant écrasait alors le serveur. */
     @Test
     fun `une erreur ne vaut pas fichier absent`() {
-        val error = assertThrows(RemoteException::class.java) { repo.remoteFileExists("vault_alice.enc") }
+        val error = assertThrows(RemoteException::class.java) { repo.exists("vault_alice.enc") }
         assertEquals(Kind.OFFLINE, error.kind)
     }
 
@@ -41,8 +41,8 @@ class AndroidSftpRepositoryTest {
 
     @Test
     fun `refus de cle et cle hote se distinguent du reseau`() {
-        assertEquals(Kind.HOST_KEY, repo.classifyConnectError(UnknownHostKeyException("h", 22, "f", "t", ByteArray(0))))
-        assertEquals(Kind.HOST_KEY, repo.classifyConnectError(HostKeyChangedException("h", 22, "f", "t", ByteArray(0))))
+        assertEquals(Kind.HOST_KEY, repo.classifyConnectError(UnknownHostKeyException("h", 22, ByteArray(0))))
+        assertEquals(Kind.HOST_KEY, repo.classifyConnectError(HostKeyChangedException("h", 22, ByteArray(0))))
         assertEquals(Kind.AUTHENTICATION, repo.classifyConnectError(JSchException("Auth fail for methods 'publickey'")))
         assertEquals(Kind.AUTHENTICATION, repo.classifyConnectError(IllegalStateException("No SSH key configured")))
         assertEquals(Kind.OFFLINE, repo.classifyConnectError(JSchException("refused", ConnectException())))

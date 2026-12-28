@@ -7,14 +7,16 @@ import androidx.lifecycle.viewModelScope
 import com.passwordmanager.android.data.AndroidSftpRepository
 import com.passwordmanager.android.data.BiometricHelper
 import com.passwordmanager.android.data.ConfigRepository
-import com.passwordmanager.android.data.HostKeyChangedException
+
 import com.passwordmanager.android.data.HostKeyPrompt
 import com.passwordmanager.android.data.SessionHolder
 import com.passwordmanager.android.data.SshHostKeyStore
-import com.passwordmanager.android.data.UnknownHostKeyException
+import com.passwordmanager.android.data.UntrustedHostKeyException
 import com.passwordmanager.android.data.WorkspaceManager
+import com.passwordmanager.android.sync.SyncManager
 import com.passwordmanager.config.StorageMode
 import com.passwordmanager.config.ThemeMode
+import com.passwordmanager.sync.RemoteException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import android.util.Log
+
 import javax.inject.Inject
 
 data class SshKeyOption(val id: String, val name: String)
@@ -48,6 +50,7 @@ data class SettingsUiState(
     val sshKeys: List<SshKeyOption> = emptyList(),
     val selectedSshKeyId: String = "",
     val connectionTestResult: String? = null,
+    val connectionTesting: Boolean = false,
     /** Non-null when a host key needs user confirmation (first use or changed). */
     val hostKeyPrompt: HostKeyPrompt? = null
 )
@@ -58,7 +61,8 @@ class SettingsViewModel @Inject constructor(
     private val biometricHelper: BiometricHelper,
     private val sessionHolder: SessionHolder,
     private val hostKeyStore: SshHostKeyStore,
-    private val workspaceManager: WorkspaceManager
+    private val workspaceManager: WorkspaceManager,
+    private val syncManager: SyncManager
 ) : ViewModel() {
 
     /** Biometric enrollment is namespaced per workspace so same-named users don't collide. */
@@ -88,12 +92,13 @@ class SettingsViewModel @Inject constructor(
 
     fun refreshSshKeys() {
         val vault = sessionHolder.vault ?: return
-        val keys = vault.sshKeyEntries.map { SshKeyOption(it.id, it.title ?: "") }
+        val keys = vault.sshKeyEntries.filter { !it.isDeleted }.map { SshKeyOption(it.id, it.title ?: "") }
         _uiState.update { it.copy(sshKeys = keys) }
     }
 
     fun selectSshKey(keyId: String) {
         configRepo.setSftpKeyId(keyId)
+        syncSettingsChanged = true
         _uiState.update { it.copy(selectedSshKeyId = keyId) }
     }
 
@@ -220,79 +225,83 @@ class SettingsViewModel @Inject constructor(
 
     // --- SFTP sync ---
 
+    /** Réglages modifiés depuis le dernier essai ou la dernière application. */
+    @Volatile
+    private var syncSettingsChanged = false
+
+    /** À l'écran quitté : la synchro reprend avec les nouveaux réglages. */
+    fun applySyncSettings() {
+        if (!syncSettingsChanged) return
+        syncSettingsChanged = false
+        syncManager.settingsChanged()
+    }
+
     fun setStorageMode(mode: StorageMode) {
+        syncSettingsChanged = true
         configRepo.setStorageMode(mode)
         _uiState.update { it.copy(storageMode = mode) }
     }
 
     fun setSftpHost(host: String) {
+        syncSettingsChanged = true
         configRepo.setSftpHost(host)
         _uiState.update { it.copy(sftpHost = host) }
     }
 
     fun setSftpPort(port: String) {
         val portInt = port.toIntOrNull() ?: return
+        syncSettingsChanged = true
         configRepo.setSftpPort(portInt)
         _uiState.update { it.copy(sftpPort = port) }
     }
 
     fun setSftpUser(user: String) {
+        syncSettingsChanged = true
         configRepo.setSftpUser(user)
         _uiState.update { it.copy(sftpUser = user) }
     }
 
     fun setSftpKeyPath(path: String) {
+        syncSettingsChanged = true
         configRepo.setSftpKeyPath(path)
         _uiState.update { it.copy(sftpKeyPath = path) }
     }
 
     fun setSftpRemotePath(path: String) {
+        syncSettingsChanged = true
         configRepo.setSftpRemotePath(path)
         _uiState.update { it.copy(sftpRemotePath = path) }
     }
 
+    /** Un seul essai par appui : chaque clé refusée rapproche d'un bannissement par le serveur. */
     fun testConnection() {
-        val state = _uiState.value
-        if (state.sftpHost.isBlank() || state.sftpUser.isBlank()) {
-            _uiState.update { it.copy(connectionTestResult = "fail") }
-            return
-        }
-
-        // Load private key bytes from vault
-        val vault = sessionHolder.vault
-        val keyEntry = vault?.sshKeyEntries?.find { it.id == state.selectedSshKeyId }
-        val keyPath = state.sftpKeyPath
-
-        if (keyEntry == null && keyPath.isBlank()) {
-            _uiState.update { it.copy(connectionTestResult = "fail") }
-            return
-        }
+        if (_uiState.value.connectionTesting) return
+        _uiState.update { it.copy(connectionTesting = true) }
+        syncSettingsChanged = false
 
         viewModelScope.launch(Dispatchers.IO) {
             val repo = AndroidSftpRepository.fromConfig(
                 configRepo, sessionHolder.vault, hostKeyStore, connectTimeoutMs = 10_000
             )
-            if (repo == null) {
-                _uiState.update { it.copy(connectionTestResult = "fail") }
-                return@launch
-            }
-            try {
-                val ok = repo.testConnection()
-                _uiState.update { it.copy(connectionTestResult = if (ok) "ok" else "fail") }
-            } catch (e: UnknownHostKeyException) {
-                stashPendingHostKey(e.host, e.port, e.blob)
-                _uiState.update {
-                    it.copy(hostKeyPrompt = HostKeyPrompt(e.host, e.port, e.fingerprint, e.keyType, changed = false))
-                }
-            } catch (e: HostKeyChangedException) {
-                stashPendingHostKey(e.host, e.port, e.blob)
-                _uiState.update {
-                    it.copy(hostKeyPrompt = HostKeyPrompt(e.host, e.port, e.fingerprint, e.keyType, changed = true))
-                }
+            val result = try {
+                if (repo?.testConnection() == true) "ok" else "fail"
+            } catch (e: UntrustedHostKeyException) {
+                untrustedKey = e
+                _uiState.update { it.copy(hostKeyPrompt = e.prompt) }
+                null
             } catch (e: Exception) {
-                Log.e(TAG, "SFTP connection test failed", e)
-                _uiState.update { it.copy(connectionTestResult = "fail") }
+                when (repo?.classifyConnectError(e)) {
+                    RemoteException.Kind.AUTHENTICATION -> "refused"
+                    RemoteException.Kind.OFFLINE -> "offline"
+                    else -> "fail"
+                }
             }
+            when (result) {
+                "refused" -> syncManager.connectionRefused()
+                null -> syncSettingsChanged = true // clé d'hôte en attente d'accord
+                else -> syncManager.settingsChanged()
+            }
+            _uiState.update { it.copy(connectionTesting = false, connectionTestResult = result) }
         }
     }
 
@@ -302,53 +311,27 @@ class SettingsViewModel @Inject constructor(
 
     // Host key awaiting user confirmation (raw bytes kept out of UI state).
     @Volatile
-    private var pendingHostKeyBlob: ByteArray? = null
-    @Volatile
-    private var pendingHostKeyHost: String? = null
-    @Volatile
-    private var pendingHostKeyPort: Int = 22
-
-    private fun stashPendingHostKey(host: String, port: Int, blob: ByteArray) {
-        pendingHostKeyHost = host
-        pendingHostKeyPort = port
-        pendingHostKeyBlob = blob
-    }
+    private var untrustedKey: UntrustedHostKeyException? = null
 
     /** User confirmed the presented host key: pin it and retry the connection test. */
     fun confirmHostKey() {
-        val blob = pendingHostKeyBlob
-        val host = pendingHostKeyHost
-        if (blob == null || host == null) {
-            dismissHostKeyPrompt()
-            return
-        }
-        val port = pendingHostKeyPort
-        clearPendingHostKey()
-        _uiState.update { it.copy(hostKeyPrompt = null) }
+        val key = untrustedKey
+        dismissHostKeyPrompt()
+        if (key == null) return
         viewModelScope.launch(Dispatchers.IO) {
-            hostKeyStore.pin(host, port, blob)
+            key.approve(hostKeyStore)
             testConnection()
         }
     }
 
     /** User declined the host key: abort without pinning. */
     fun dismissHostKeyPrompt() {
-        clearPendingHostKey()
+        untrustedKey = null
         _uiState.update { it.copy(hostKeyPrompt = null) }
-    }
-
-    private fun clearPendingHostKey() {
-        pendingHostKeyBlob = null
-        pendingHostKeyHost = null
-        pendingHostKeyPort = 22
     }
 
     override fun onCleared() {
         super.onCleared()
         _uiState.update { it.copy(biometricPasswordInput = "") }
-    }
-
-    companion object {
-        private const val TAG = "SettingsViewModel"
     }
 }
