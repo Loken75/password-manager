@@ -5,6 +5,7 @@ import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.auth.pubkey.AcceptAllPublickeyAuthenticator;
+import org.apache.sshd.server.auth.pubkey.PublickeyAuthenticator;
 import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider;
 import org.apache.sshd.sftp.server.SftpSubsystemFactory;
 
@@ -33,6 +34,11 @@ final class SftpTestServer implements AutoCloseable {
     }
 
     static SftpTestServer start(Path rootDir) throws Exception {
+        return start(rootDir, AcceptAllPublickeyAuthenticator.INSTANCE);
+    }
+
+    /** Variante qui laisse le test décider des clés acceptées, et compter les tentatives. */
+    static SftpTestServer start(Path rootDir, PublickeyAuthenticator authenticator) throws Exception {
         SshServer sshd = SshServer.setUpDefaultServer();
         sshd.setHost("127.0.0.1");
         sshd.setPort(0); // ephemeral
@@ -40,7 +46,7 @@ final class SftpTestServer implements AutoCloseable {
         hostKeys.setAlgorithm("RSA");
         hostKeys.setKeySize(2048);
         sshd.setKeyPairProvider(hostKeys);
-        sshd.setPublickeyAuthenticator(AcceptAllPublickeyAuthenticator.INSTANCE);
+        sshd.setPublickeyAuthenticator(authenticator);
         sshd.setSubsystemFactories(Collections.singletonList(new SftpSubsystemFactory()));
         sshd.setFileSystemFactory(new VirtualFileSystemFactory(rootDir));
         sshd.start();
