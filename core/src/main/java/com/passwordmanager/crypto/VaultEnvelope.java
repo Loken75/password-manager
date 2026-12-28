@@ -1,8 +1,8 @@
 package com.passwordmanager.crypto;
 
+import com.passwordmanager.util.Sha256;
+
 import java.nio.ByteBuffer;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 
 /**
  * Instantané immuable de l'enveloppe d'un coffre : le matériel dérivé du mot de passe maître
@@ -29,18 +29,8 @@ public final class VaultEnvelope {
 
     /** Empreinte SHA-256 (hexadécimal) qui identifie cette enveloppe. */
     public String fingerprint() {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            for (byte[] part : new byte[][] {salt, kekIv, encryptedDek}) {
-                digest.update(ByteBuffer.allocate(4).putInt(part.length).array());
-                digest.update(part);
-            }
-            digest.update(ByteBuffer.allocate(4).putInt(kdfIterations).array());
-            StringBuilder hex = new StringBuilder();
-            for (byte b : digest.digest()) hex.append(String.format("%02x", b));
-            return hex.toString();
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
+        ByteBuffer parts = ByteBuffer.allocate(16 + salt.length + kekIv.length + encryptedDek.length);
+        for (byte[] part : new byte[][] {salt, kekIv, encryptedDek}) parts.putInt(part.length).put(part);
+        return Sha256.hex(parts.putInt(kdfIterations).array());
     }
 }

@@ -2,6 +2,7 @@ package com.passwordmanager.vault;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.passwordmanager.crypto.VaultDecryptionException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -44,6 +45,46 @@ class VaultManagerCorruptionTest {
 
     private void writeEnvelope(JsonObject obj) throws Exception {
         Files.write(vaultFile(), obj.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Ce que voient les appelants : mot de passe faux d'un côté, fichier abîmé de l'autre. */
+    @Test
+    void wrongPasswordAndDamagedFileStayDistinct() throws Exception {
+        for (boolean imported : new boolean[] {false, true}) {
+            assertThrows(VaultDecryptionException.class, () -> open("Autre@Passe#99".toCharArray(), imported));
+        }
+        String intact = Files.readString(vaultFile());
+        for (String field : new String[] {"salt", "kek_iv", "encrypted_dek", "data_iv", "encrypted_data"}) {
+            // Un champ absent, mal codé ou de mauvaise taille est un fichier abîmé.
+            assertFails(IOException.class, intact, field, null);
+            assertFails(IOException.class, intact, field, "***");
+            boolean envelope = !field.startsWith("data") && !field.equals("encrypted_data");
+            assertFails(envelope ? IOException.class : VaultDecryptionException.class, intact, field, "AAAA");
+            // Un octet changé ne se distingue pas d'un mot de passe faux.
+            byte[] value = Base64.getDecoder().decode(
+                JsonParser.parseString(intact).getAsJsonObject().get(field).getAsString());
+            value[0] ^= 1;
+            assertFails(VaultDecryptionException.class, intact, field, Base64.getEncoder().encodeToString(value));
+        }
+    }
+
+    private void assertFails(Class<? extends Exception> expected, String intact, String field, String value)
+            throws Exception {
+        JsonObject env = JsonParser.parseString(intact).getAsJsonObject();
+        env.remove(field);
+        if (value != null) env.addProperty(field, value);
+        writeEnvelope(env);
+        for (boolean imported : new boolean[] {false, true}) {
+            assertThrows(expected, () -> open(password.clone(), imported), field + "=" + value);
+        }
+    }
+
+    private void open(char[] tried, boolean imported) throws Exception {
+        if (imported) {
+            manager.importEncryptedVault(tried, vaultFile().toString());
+        } else {
+            manager.loadVault("alice", tried);
+        }
     }
 
     /** Baseline: the freshly created (untampered) vault loads fine. */

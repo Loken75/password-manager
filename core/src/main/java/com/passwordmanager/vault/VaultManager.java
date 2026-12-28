@@ -7,12 +7,10 @@ import com.google.gson.stream.JsonWriter;
 import com.passwordmanager.crypto.*;
 import com.passwordmanager.util.DateUtils;
 import com.passwordmanager.util.FileSecurityUtils;
-import com.passwordmanager.util.SecureWiper;
 import com.passwordmanager.vault.store.FileVaultStore;
 import com.passwordmanager.vault.store.VaultStore;
 
 import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 
@@ -21,9 +19,6 @@ import java.util.*;
  * Import/export is delegated to VaultImporter/VaultExporter.
  */
 public class VaultManager {
-    private static final String VAULT_VERSION = "2.0";
-    /** AAD binds the vault version to the GCM ciphertext, preventing parameter substitution. */
-    private static final byte[] VAULT_AAD = VAULT_VERSION.getBytes(StandardCharsets.UTF_8);
     /** Filename scheme for vault files: {@code vault_<username>.enc} (+ {@code .bak}/{@code .sync_meta}/{@code .pending} sidecars). */
     public static final String VAULT_FILE_PREFIX = "vault_";
     public static final String VAULT_FILE_SUFFIX = ".enc";
@@ -133,9 +128,6 @@ public class VaultManager {
         return new VaultLoadResult(vault, session);
     }
 
-    /**
-     * Loads a vault, auto-migrating v1.0 format to v2.0 DEK/KEK format.
-     */
     /** Maximum vault file size: 50 MB. */
     public static final long MAX_VAULT_FILE_SIZE = 50L * 1024 * 1024;
 
@@ -149,73 +141,37 @@ public class VaultManager {
      */
     private static final int MAX_KDF_ITERATIONS = 10_000_000;
 
+    /**
+     * Loads a vault, auto-migrating v1.0 format to v2.0 DEK/KEK format.
+     *
+     * @throws VaultDecryptionException wrong master password (or tampered ciphertext)
+     * @throws IOException              missing, damaged or oversized file
+     */
     public VaultLoadResult loadVault(String username, char[] masterPassword)
             throws VaultDecryptionException, VaultEncryptionException, IOException {
         String name = vaultFilename(username);
-        long fileSize = store.size(name);
-        if (fileSize > MAX_VAULT_FILE_SIZE) {
-            throw new IOException("Vault file exceeds maximum size (" + MAX_VAULT_FILE_SIZE / (1024 * 1024) + " MB)");
-        }
+        checkFileSize(store.size(name));
         byte[] fileBytes = store.read(name);
-        String fileContent;
-        try {
-            fileContent = new String(fileBytes, StandardCharsets.UTF_8);
-        } finally {
-            SecureWiper.wipe(fileBytes);
+        JsonObject json = VaultCipher.parse(fileBytes);
+        if (!isLegacy(json)) {
+            return cipher.openWith(VaultCipher.readEnvelope(fileBytes), fileBytes, masterPassword);
         }
-        JsonObject json = JsonParser.parseString(fileContent).getAsJsonObject();
-        String version = json.has("version") ? json.get("version").getAsString() : "1.0";
-
-        VaultSession session;
-        byte[] vaultJsonBytes;
-
-        if ("2.0".equals(version)) {
-            requireJsonField(json, "salt", "kek_iv", "encrypted_dek", "kdf_iterations", "data_iv", "encrypted_data");
-            byte[] salt = Base64.getDecoder().decode(json.get("salt").getAsString());
-            byte[] kekIv = Base64.getDecoder().decode(json.get("kek_iv").getAsString());
-            byte[] encryptedDek = Base64.getDecoder().decode(json.get("encrypted_dek").getAsString());
-            int iterations = readKdfIterations(json);
-            byte[] dataIv = Base64.getDecoder().decode(json.get("data_iv").getAsString());
-            byte[] ciphertext = Base64.getDecoder().decode(json.get("encrypted_data").getAsString());
-
-            session = cryptoService.openSession(salt, kekIv, encryptedDek, iterations, masterPassword);
-            // Try with AAD first (v2.0+), fall back to without AAD for pre-AAD vaults
-            try {
-                vaultJsonBytes = cryptoService.decryptData(dataIv, ciphertext, session.getDataKey(), VAULT_AAD);
-            } catch (VaultDecryptionException e) {
-                vaultJsonBytes = cryptoService.decryptData(dataIv, ciphertext, session.getDataKey());
-            }
-        } else {
-            // Legacy v1.0: password directly derives the data key
-            requireJsonField(json, "salt", "iv", "encrypted_data");
-            byte[] salt = Base64.getDecoder().decode(json.get("salt").getAsString());
-            byte[] iv = Base64.getDecoder().decode(json.get("iv").getAsString());
-            byte[] ciphertext = Base64.getDecoder().decode(json.get("encrypted_data").getAsString());
-
-            vaultJsonBytes = cryptoService.decryptLegacy(salt, iv, ciphertext, masterPassword);
-            // Auto-migrate: create new DEK/KEK session
-            session = cryptoService.createSession(masterPassword);
-        }
-
-        char[] vaultChars = decodeUtf8(vaultJsonBytes);
-        SecureWiper.wipe(vaultJsonBytes);
-        Vault vault;
-        try {
-            vault = VaultJsonCodec.decode(vaultChars);
-        } finally {
-            SecureWiper.wipe(vaultChars);
-        }
-        if (vault == null) {
-            throw new IOException("Corrupted vault file: deserialization returned null");
-        }
-        vault.ensureInitialized();
-
-        // If migrated from v1.0, save in v2.0 format immediately
-        if (!"2.0".equals(version)) {
-            saveVault(vault, username, session);
-        }
-
+        // Auto-migrate: new DEK/KEK session, saved in v2.0 format immediately.
+        Vault vault = decryptLegacy(json, masterPassword);
+        VaultSession session = cryptoService.createSession(masterPassword);
+        saveVault(vault, username, session);
         return new VaultLoadResult(vault, session);
+    }
+
+    private static boolean isLegacy(JsonObject json) {
+        return !json.has("version") || !json.get("version").isJsonPrimitive()
+            || !VaultCipher.VAULT_VERSION.equals(json.get("version").getAsString());
+    }
+
+    /** Legacy v1.0: the password directly derives the data key. */
+    private Vault decryptLegacy(JsonObject json, char[] password) throws VaultDecryptionException, IOException {
+        return VaultCipher.decodeAndWipe(cryptoService.decryptLegacy(VaultCipher.field(json, "salt"),
+            VaultCipher.field(json, "iv"), VaultCipher.field(json, "encrypted_data"), password));
     }
 
     /**
@@ -358,55 +314,12 @@ public class VaultManager {
         Path filePath = Paths.get(encFilePath);
         checkFileSize(Files.size(filePath));
         byte[] fileBytes = Files.readAllBytes(filePath);
-        String fileContent;
-        try {
-            fileContent = new String(fileBytes, StandardCharsets.UTF_8);
-        } finally {
-            SecureWiper.wipe(fileBytes);
-        }
-        JsonObject json = JsonParser.parseString(fileContent).getAsJsonObject();
-        String version = json.has("version") ? json.get("version").getAsString() : "1.0";
-
-        byte[] vaultJsonBytes;
-
-        if ("2.0".equals(version)) {
-            requireJsonField(json, "salt", "kek_iv", "encrypted_dek", "kdf_iterations", "data_iv", "encrypted_data");
-            byte[] salt = Base64.getDecoder().decode(json.get("salt").getAsString());
-            byte[] kekIv = Base64.getDecoder().decode(json.get("kek_iv").getAsString());
-            byte[] encryptedDek = Base64.getDecoder().decode(json.get("encrypted_dek").getAsString());
-            int iterations = readKdfIterations(json);
-            byte[] dataIv = Base64.getDecoder().decode(json.get("data_iv").getAsString());
-            byte[] ciphertext = Base64.getDecoder().decode(json.get("encrypted_data").getAsString());
-
-            VaultSession session = cryptoService.openSession(salt, kekIv, encryptedDek, iterations, sourcePassword);
-            try {
-                vaultJsonBytes = cryptoService.decryptData(dataIv, ciphertext, session.getDataKey(), VAULT_AAD);
-            } catch (VaultDecryptionException e) {
-                vaultJsonBytes = cryptoService.decryptData(dataIv, ciphertext, session.getDataKey());
-            }
-            session.destroy();
-        } else {
-            requireJsonField(json, "salt", "iv", "encrypted_data");
-            byte[] salt = Base64.getDecoder().decode(json.get("salt").getAsString());
-            byte[] iv = Base64.getDecoder().decode(json.get("iv").getAsString());
-            byte[] ciphertext = Base64.getDecoder().decode(json.get("encrypted_data").getAsString());
-            vaultJsonBytes = cryptoService.decryptLegacy(salt, iv, ciphertext, sourcePassword);
-        }
-
-        char[] vaultChars = decodeUtf8(vaultJsonBytes);
-        SecureWiper.wipe(vaultJsonBytes);
-        Vault sourceVault;
-        try {
-            sourceVault = VaultJsonCodec.decode(vaultChars);
-        } finally {
-            SecureWiper.wipe(vaultChars);
-        }
-
-        if (sourceVault == null) {
-            return new Vault("import");
-        }
-        sourceVault.ensureInitialized();
-        return sourceVault;
+        JsonObject json = VaultCipher.parse(fileBytes);
+        if (isLegacy(json)) return decryptLegacy(json, sourcePassword);
+        VaultLoadResult source =
+            cipher.openWith(VaultCipher.readEnvelope(fileBytes), fileBytes, sourcePassword);
+        source.getSession().destroy();
+        return source.getVault();
     }
 
     /**
@@ -464,14 +377,6 @@ public class VaultManager {
         } catch (IOException e) {
             // best-effort cleanup; ignore
         }
-    }
-
-    /**
-     * UTF-8 decodes a byte[] to a char[] without creating a String. Wipes the
-     * transient decoder buffer (which held the secret characters).
-     */
-    private static char[] decodeUtf8(byte[] bytes) {
-        return com.passwordmanager.util.SecureCharsets.toChars(bytes);
     }
 
     /**

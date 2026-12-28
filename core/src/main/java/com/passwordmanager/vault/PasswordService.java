@@ -2,12 +2,11 @@ package com.passwordmanager.vault;
 
 import com.passwordmanager.util.DateUtils;
 import com.passwordmanager.util.SecureWiper;
+import com.passwordmanager.util.Sha256;
 
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.*;
 
 /**
@@ -152,11 +151,7 @@ public class PasswordService extends BaseVaultService<PasswordEntry> {
         byte[] bytes = new byte[bb.remaining()];
         bb.get(bytes);
         try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] hash = md.digest(bytes);
-            return Base64.getEncoder().encodeToString(hash);
-        } catch (NoSuchAlgorithmException e) {
-            throw new RuntimeException(e);
+            return Sha256.hex(bytes);
         } finally {
             SecureWiper.wipe(bytes);
             if (bb.hasArray()) {

@@ -6,14 +6,13 @@ import com.passwordmanager.crypto.VaultDecryptionException;
 import com.passwordmanager.crypto.VaultEncryptionException;
 import com.passwordmanager.crypto.VaultEnvelope;
 import com.passwordmanager.crypto.VaultSession;
+import com.passwordmanager.util.Sha256;
 import com.passwordmanager.vault.Vault;
 import com.passwordmanager.vault.VaultCipher;
 import com.passwordmanager.vault.store.VaultStore;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -55,7 +54,7 @@ public final class SyncStateStore {
         }
         this.store = store;
         this.username = username;
-        String key = sha256(workspaceId.getBytes(StandardCharsets.UTF_8)).substring(0, 16);
+        String key = Sha256.hex(workspaceId.getBytes(StandardCharsets.UTF_8)).substring(0, 16);
         this.prefix = "sync_" + username + "_" + key;
         this.backupPrefix = "avant-synchro_" + username + "_" + key + "_";
     }
@@ -139,7 +138,7 @@ public final class SyncStateStore {
      */
     void writeInFlight(byte[] uploaded, byte[] sealedBase) throws IOException {
         JsonObject json = new JsonObject();
-        json.addProperty("sha256", sha256(uploaded));
+        json.addProperty("sha256", Sha256.hex(uploaded));
         json.addProperty("base", Base64.getEncoder().encodeToString(sealedBase));
         store.writeAtomic(prefix + ".inflight", json.toString().getBytes(StandardCharsets.UTF_8));
     }
@@ -150,7 +149,7 @@ public final class SyncStateStore {
         if (!store.exists(name)) return;
         try {
             JsonObject json = parse(store.read(name));
-            if (json.get("sha256").getAsString().equals(sha256(remoteBytes))) {
+            if (json.get("sha256").getAsString().equals(Sha256.hex(remoteBytes))) {
                 writeBase(Base64.getDecoder().decode(json.get("base").getAsString()));
             }
         } catch (RuntimeException e) {
@@ -166,14 +165,7 @@ public final class SyncStateStore {
     // --- Mot de passe changé ailleurs ---
 
     void writePendingEnvelope(VaultEnvelope envelope) throws IOException {
-        JsonObject json = new JsonObject();
-        Base64.Encoder encoder = Base64.getEncoder();
-        json.addProperty("salt", encoder.encodeToString(envelope.getSalt()));
-        json.addProperty("kek_iv", encoder.encodeToString(envelope.getKekIv()));
-        json.addProperty("encrypted_dek", encoder.encodeToString(envelope.getEncryptedDek()));
-        json.addProperty("kdf_iterations", envelope.getKdfIterations());
-        json.addProperty("version", "2.0");
-        store.writeAtomic(prefix + ".envelope", json.toString().getBytes(StandardCharsets.UTF_8));
+        store.writeAtomic(prefix + ".envelope", VaultCipher.writeEnvelope(envelope));
     }
 
     /** Enveloppe d'un autre appareil en attente de confirmation, ou {@code null}. */
@@ -245,13 +237,4 @@ public final class SyncStateStore {
         return JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
     }
 
-    static String sha256(byte[] data) {
-        try {
-            StringBuilder hex = new StringBuilder();
-            for (byte b : MessageDigest.getInstance("SHA-256").digest(data)) hex.append(String.format("%02x", b));
-            return hex.toString();
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
-    }
 }

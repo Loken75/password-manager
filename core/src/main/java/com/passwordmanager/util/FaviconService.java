@@ -8,7 +8,6 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 
 /**
  * Service for fetching and caching website favicons.
@@ -202,19 +201,8 @@ public class FaviconService {
     /**
      * Generates a SHA-256 hashed filename for the given domain.
      */
-    private String hashFilename(String domain) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] hash = md.digest(domain.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder(hash.length * 2);
-            for (byte b : hash) {
-                sb.append(String.format("%02x", b & 0xFF));
-            }
-            return sb.toString();
-        } catch (Exception e) {
-            // Fallback: use domain directly (sanitized)
-            return domain.replaceAll("[^a-zA-Z0-9.-]", "_");
-        }
+    private static String hashFilename(String domain) {
+        return Sha256.hex(domain.getBytes(StandardCharsets.UTF_8));
     }
 
     /**

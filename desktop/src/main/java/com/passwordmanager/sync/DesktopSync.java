@@ -4,6 +4,7 @@ import com.passwordmanager.config.AppConfig;
 import com.passwordmanager.crypto.VaultSession;
 import com.passwordmanager.util.SecureCharsets;
 import com.passwordmanager.util.SecureWiper;
+import com.passwordmanager.util.Sha256;
 import com.passwordmanager.vault.SshKeyEntry;
 import com.passwordmanager.vault.Vault;
 import com.passwordmanager.vault.VaultManager;
@@ -185,7 +186,7 @@ public final class DesktopSync {
         String keyDigest = "";
         if (current.remote() && current.usesVaultKey()) {
             byte[] key = vaultKey(current.vaultKeyId());
-            keyDigest = key == null ? "absente" : SyncStateStore.sha256(key);
+            keyDigest = key == null ? "absente" : Sha256.hex(key);
             SecureWiper.wipe(key);
         }
         return current + keyDigest;

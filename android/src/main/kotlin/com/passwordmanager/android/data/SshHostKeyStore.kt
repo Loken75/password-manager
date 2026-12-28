@@ -1,7 +1,7 @@
 package com.passwordmanager.android.data
 
+import com.passwordmanager.util.Sha256
 import java.io.File
-import java.security.MessageDigest
 import java.util.Base64
 
 /**
@@ -11,7 +11,7 @@ import java.util.Base64
  * `filesDir`) is sufficient -- the security property we need is that other apps
  * cannot tamper with it, which the app sandbox already guarantees.
  *
- * Pure java.io / java.security so the logic is unit-testable on the local JVM.
+ * Pure java.io so the logic is unit-testable on the local JVM.
  */
 class SshHostKeyStore(private val file: File) {
 
@@ -85,7 +85,7 @@ class SshHostKeyStore(private val file: File) {
     companion object {
         /** OpenSSH-style SHA-256 fingerprint: "SHA256:" + base64(sha256(blob)) without padding. */
         fun fingerprint(blob: ByteArray): String {
-            val digest = MessageDigest.getInstance("SHA-256").digest(blob)
+            val digest = Sha256.digest(blob)
             return "SHA256:" + Base64.getEncoder().withoutPadding().encodeToString(digest)
         }
 

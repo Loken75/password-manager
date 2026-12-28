@@ -1,9 +1,8 @@
 package com.passwordmanager.sync;
 
 import com.jcraft.jsch.JSchException;
+import com.passwordmanager.util.Sha256;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 
 /**
@@ -43,11 +42,6 @@ public final class HostKeyException extends JSchException {
     String getEncodedKey() { return encodedKey; }
 
     private static String fingerprintOf(byte[] publicKey) {
-        try {
-            return "SHA256:" + Base64.getEncoder().withoutPadding()
-                .encodeToString(MessageDigest.getInstance("SHA-256").digest(publicKey));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 unavailable", e);
-        }
+        return "SHA256:" + Base64.getEncoder().withoutPadding().encodeToString(Sha256.digest(publicKey));
     }
 }

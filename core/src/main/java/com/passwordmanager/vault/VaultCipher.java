@@ -67,13 +67,7 @@ public final class VaultCipher {
 
     byte[] encryptAndWipe(char[] vaultChars, VaultSession session, VaultEnvelope envelope)
             throws VaultEncryptionException {
-        JsonObject json = new JsonObject();
-        json.addProperty("version", VAULT_VERSION);
-        json.addProperty("kdf", "PBKDF2WithHmacSHA256");
-        json.addProperty("kdf_iterations", envelope.getKdfIterations());
-        json.addProperty("salt", base64(envelope.getSalt()));
-        json.addProperty("kek_iv", base64(envelope.getKekIv()));
-        json.addProperty("encrypted_dek", base64(envelope.getEncryptedDek()));
+        JsonObject json = envelopeFields(envelope);
         addPayload(json, vaultChars, session, VAULT_AAD);
         return json.toString().getBytes(StandardCharsets.UTF_8);
     }
@@ -108,7 +102,7 @@ public final class VaultCipher {
         return decodeAndWipe(plain);
     }
 
-    private static Vault decodeAndWipe(byte[] plain) throws IOException {
+    static Vault decodeAndWipe(byte[] plain) throws IOException {
         char[] chars = null;
         try {
             chars = SecureCharsets.toChars(plain);
@@ -122,6 +116,22 @@ public final class VaultCipher {
             SecureWiper.wipe(plain);
             SecureWiper.wipe(chars);
         }
+    }
+
+    /** L'enveloppe seule, dans les mêmes champs qu'un fichier de coffre ; relue par {@link #readEnvelope}. */
+    public static byte[] writeEnvelope(VaultEnvelope envelope) {
+        return envelopeFields(envelope).toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static JsonObject envelopeFields(VaultEnvelope envelope) {
+        JsonObject json = new JsonObject();
+        json.addProperty("version", VAULT_VERSION);
+        json.addProperty("kdf", "PBKDF2WithHmacSHA256");
+        json.addProperty("kdf_iterations", envelope.getKdfIterations());
+        json.addProperty("salt", base64(envelope.getSalt()));
+        json.addProperty("kek_iv", base64(envelope.getKekIv()));
+        json.addProperty("encrypted_dek", base64(envelope.getEncryptedDek()));
+        return json;
     }
 
     /** Lit et contrôle l'enveloppe d'un fichier de coffre v2.0 (source non fiable). */
@@ -209,7 +219,7 @@ public final class VaultCipher {
         return (SEAL_PREFIX + context).getBytes(StandardCharsets.UTF_8);
     }
 
-    private static JsonObject parse(byte[] fileBytes) throws IOException {
+    static JsonObject parse(byte[] fileBytes) throws IOException {
         try {
             return JsonParser.parseString(new String(fileBytes, StandardCharsets.UTF_8)).getAsJsonObject();
         } catch (RuntimeException e) {
@@ -217,7 +227,7 @@ public final class VaultCipher {
         }
     }
 
-    private static byte[] field(JsonObject json, String name) throws IOException {
+    static byte[] field(JsonObject json, String name) throws IOException {
         VaultManager.requireJsonField(json, name);
         try {
             return Base64.getDecoder().decode(json.get(name).getAsString());
