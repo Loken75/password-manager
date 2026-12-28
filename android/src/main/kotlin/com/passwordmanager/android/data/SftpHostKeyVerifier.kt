@@ -52,6 +52,19 @@ object SftpHostKeyVerifier {
         // Strict: an unknown or changed key makes connect() fail; we surface the
         // recorded key to the caller for an explicit user decision.
         session.setConfig("StrictHostKeyChecking", "yes")
+        // Une connexion ne doit compter que pour un échec côté serveur (fail2ban) : JSch
+        // présenterait sinon une clé RSA refusée une fois par algorithme, puis d'autres méthodes.
+        session.setConfig("PreferredAuthentications", "publickey")
+        session.setConfig("MaxAuthTries", "1")
+        // Un seul algorithme RSA, le plus fort (OpenSSH 7.2 ou plus récent).
+        session.setConfig(
+            "PubkeyAcceptedAlgorithms",
+            JSch.getConfig("PubkeyAcceptedAlgorithms").split(",")
+                .filter { it != "rsa-sha2-256" && it != "ssh-rsa" }.joinToString(",")
+        )
+        // Sans cela, une liaison morte laisserait une lecture attendre indéfiniment.
+        session.setServerAliveInterval(15_000)
+        session.serverAliveCountMax = 2
         try {
             session.connect(timeoutMs)
             return session
