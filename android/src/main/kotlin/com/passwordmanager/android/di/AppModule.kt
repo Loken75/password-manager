@@ -1,13 +1,16 @@
 package com.passwordmanager.android.di
 
 import android.content.Context
+import android.os.PowerManager
 import android.os.SystemClock
 import com.passwordmanager.android.data.AndroidConfigRepository
+import com.passwordmanager.android.data.AndroidSystemClipboard
 import com.passwordmanager.android.data.AndroidVaultRepository
 import com.passwordmanager.android.data.BiometricHelper
 import com.passwordmanager.android.data.ConfigRepository
 import com.passwordmanager.android.data.FaviconRepository
 import com.passwordmanager.android.data.AndroidWorkspaceManager
+import com.passwordmanager.android.data.SecretClipboard
 import com.passwordmanager.android.data.SessionHolder
 import com.passwordmanager.android.data.WorkspaceManager
 import com.passwordmanager.android.sync.DispatcherVaultThread
@@ -95,11 +98,22 @@ object AppModule {
     fun provideSessionGuard(
         sessionHolder: SessionHolder,
         syncManager: SyncManager,
-        configRepository: ConfigRepository
-    ): SessionGuard = SessionGuard(
-        sessionHolder, syncManager, configRepository::getAutoLockMinutes,
-        CoroutineScope(SupervisorJob() + Dispatchers.Main), SystemClock::elapsedRealtime
-    )
+        configRepository: ConfigRepository,
+        secretClipboard: SecretClipboard,
+        @ApplicationContext context: Context
+    ): SessionGuard {
+        val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        return SessionGuard(
+            sessionHolder, syncManager, configRepository::getAutoLockMinutes,
+            CoroutineScope(SupervisorJob() + Dispatchers.Main), SystemClock::elapsedRealtime,
+            secretClipboard, power::isInteractive
+        ).also { sessionHolder.listener = it }
+    }
+
+    @Provides
+    @Singleton
+    fun provideSecretClipboard(@ApplicationContext context: Context): SecretClipboard =
+        SecretClipboard(AndroidSystemClipboard(context), CoroutineScope(SupervisorJob() + Dispatchers.Main))
 
     @Provides
     @Singleton

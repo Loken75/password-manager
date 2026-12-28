@@ -1,5 +1,6 @@
 package com.passwordmanager.android.sync
 
+import com.passwordmanager.android.data.SecretClipboard
 import com.passwordmanager.android.data.SessionHolder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -9,7 +10,7 @@ import kotlinx.coroutines.launch
 /**
  * Verrouillage automatique et synchro quand l'appli passe en arrière-plan ou en revient. Lié à
  * l'appli, pas à l'activité : celle-ci peut être détruite pendant que le coffre reste ouvert.
- * À appeler sur le thread de l'écran.
+ * À appeler sur le thread de l'écran, sauf les avis de [SessionHolder.Listener].
  */
 class SessionGuard(
     private val sessionHolder: SessionHolder,
@@ -17,16 +18,28 @@ class SessionGuard(
     private val autoLockMinutes: () -> Int,
     private val scope: CoroutineScope,
     /** Horloge qui avance aussi pendant la veille, en millisecondes. */
-    private val clock: () -> Long
-) {
+    private val clock: () -> Long,
+    private val clipboard: SecretClipboard,
+    private val screenOn: () -> Boolean
+) : SessionHolder.Listener {
     private var lockJob: Job? = null
     private var deadline: Long? = null
+    private var foreground = false
+
+    override fun onUnlocked() = Unit
+
+    override fun onLocked() = clipboard.clearOwn()
 
     fun onBackground() {
+        foreground = false
         if (!sessionHolder.isUnlocked()) return
         syncManager.onBackground()
+        armLock(clock())
+    }
+
+    private fun armLock(since: Long) {
         val delayMillis = autoLockMinutes() * 60_000L
-        deadline = clock() + delayMillis
+        deadline = since + delayMillis
         lockJob?.cancel()
         lockJob = scope.launch {
             delay(delayMillis)
@@ -35,6 +48,7 @@ class SessionGuard(
     }
 
     fun onForeground() {
+        foreground = true
         lockJob?.cancel()
         lockJob = null
         // Le système peut geler l'appli : le délai a pu passer sans que la minuterie tourne.

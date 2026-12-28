@@ -1,7 +1,5 @@
 package com.passwordmanager.android.ui.vault
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -13,6 +11,7 @@ import com.passwordmanager.android.data.DebugSampleData
 import com.passwordmanager.android.data.FaviconCache
 import com.passwordmanager.android.data.FaviconRepository
 import com.passwordmanager.android.data.SessionHolder
+import com.passwordmanager.android.data.copySecret
 import com.passwordmanager.config.StorageMode
 import com.passwordmanager.sync.EntryImporter
 import com.passwordmanager.util.SecureWiper
@@ -22,7 +21,6 @@ import com.passwordmanager.vault.Vault
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -290,21 +288,8 @@ class VaultListViewModel @Inject constructor(
         val entry = _uiState.value.entries.find { it.id == entryId } ?: return
         val password = entry.password ?: return
 
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = ClipData.newPlainText("", String(password))
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            clip.description.extras = android.os.PersistableBundle().apply {
-                putBoolean("android.content.extra.IS_SENSITIVE", true)
-            }
-        }
-        clipboard.setPrimaryClip(clip)
+        context.copySecret(String(password), configRepo.getClipboardClearSeconds())
         _uiState.update { it.copy(message = "password_copied") }
-
-        val clearDelay = configRepo.getClipboardClearSeconds() * 1000L
-        viewModelScope.launch {
-            delay(clearDelay)
-            clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
-        }
     }
 
     fun importCsv(uri: Uri) {

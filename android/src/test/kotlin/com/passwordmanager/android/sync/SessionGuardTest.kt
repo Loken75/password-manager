@@ -1,6 +1,8 @@
 package com.passwordmanager.android.sync
 
+import com.passwordmanager.android.data.SecretClipboard
 import com.passwordmanager.android.data.SessionHolder
+import com.passwordmanager.android.test.FakeSystemClipboard
 import com.passwordmanager.android.test.SyncFixture
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -19,13 +21,24 @@ class SessionGuardTest {
     private val fixture = SyncFixture()
     private val scope = TestScope()
     private var now = 0L
-    private val guard = SessionGuard(SessionHolder, fixture.manager, { 15 }, scope, { now })
+    private var screenOn = true
+    private val system = FakeSystemClipboard()
+    private val clipboard = SecretClipboard(system, scope)
+    private val guard = SessionGuard(SessionHolder, fixture.manager, { 15 }, scope, { now }, clipboard, { screenOn })
 
     @BeforeEach
-    fun setUp() { fixture.unlockAndSync() }
+    fun setUp() {
+        SessionHolder.listener = guard
+        guard.onForeground()
+        fixture.unlockAndSync()
+        scope.runCurrent()
+    }
 
     @AfterEach
-    fun tearDown() = SessionHolder.lock()
+    fun tearDown() {
+        SessionHolder.lock()
+        SessionHolder.listener = null
+    }
 
     private fun elapse(minutes: Int) {
         now += minutes * 60_000L
@@ -41,6 +54,19 @@ class SessionGuardTest {
         assertTrue(SessionHolder.isUnlocked())
         elapse(1)
         assertFalse(SessionHolder.isUnlocked())
+    }
+
+    @Test
+    fun `deverrouillage au premier plan, aucune echeance`() {
+        elapse(60)
+        assertTrue(SessionHolder.isUnlocked())
+    }
+
+    @Test
+    fun `tout verrouillage efface le secret copie`() {
+        clipboard.copy("secret", 30)
+        SessionHolder.lock()
+        assertEquals("", system.content)
     }
 
     @Test

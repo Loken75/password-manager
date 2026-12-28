@@ -1,8 +1,5 @@
 package com.passwordmanager.android.ui.generator
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -19,11 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.passwordmanager.android.R
+import com.passwordmanager.android.data.copySecret
 import com.passwordmanager.android.ui.components.PasswordStrengthBar
-import androidx.lifecycle.ProcessLifecycleOwner
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -125,7 +119,7 @@ fun GeneratorScreen(
                 }
 
                 OutlinedButton(
-                    onClick = { copyToClipboard(context, state.password) },
+                    onClick = { context.copySecret(String(state.password)) },
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.ContentCopy, contentDescription = null)
@@ -156,21 +150,5 @@ private fun SwitchRow(label: String, checked: Boolean, onToggle: () -> Unit) {
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge)
         Switch(checked = checked, onCheckedChange = { onToggle() })
-    }
-}
-
-private fun copyToClipboard(context: Context, password: CharArray, clearAfterSeconds: Int = 30) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    val clip = ClipData.newPlainText("", String(password))
-    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-        clip.description.extras = android.os.PersistableBundle().apply {
-            putBoolean("android.content.extra.IS_SENSITIVE", true)
-        }
-    }
-    clipboard.setPrimaryClip(clip)
-
-    ProcessLifecycleOwner.get().lifecycleScope.launch {
-        delay(clearAfterSeconds * 1000L)
-        clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
     }
 }

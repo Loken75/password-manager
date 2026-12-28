@@ -1,8 +1,5 @@
 package com.passwordmanager.android.ui.vault
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -23,13 +20,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.passwordmanager.android.R
+import com.passwordmanager.android.data.copySecret
 import com.passwordmanager.android.ui.components.ConfirmDialog
 import com.passwordmanager.android.ui.theme.appColors
 import com.passwordmanager.util.SecureWiper
-import androidx.lifecycle.ProcessLifecycleOwner
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,7 +105,7 @@ fun AppDetailScreen(
                     icon = Icons.Default.Person,
                     label = stringResource(R.string.entry_username),
                     value = entry.username,
-                    onCopy = { copyToClipboardSecure(context, entry.username, 30) }
+                    onCopy = { context.copySecret(entry.username) }
                 )
                 Spacer(modifier = Modifier.height(16.dp))
             }
@@ -143,7 +137,7 @@ fun AppDetailScreen(
                     entry.pin?.let { pin ->
                         val text = String(pin)
                         SecureWiper.wipe(pin)
-                        copyToClipboardSecure(context, text, 30)
+                        context.copySecret(text)
                     }
                 },
                 trailing = {
@@ -165,7 +159,7 @@ fun AppDetailScreen(
                     icon = Icons.AutoMirrored.Filled.Notes,
                     label = stringResource(R.string.entry_notes),
                     value = entry.notes,
-                    onCopy = { copyToClipboardSecure(context, entry.notes, 30) }
+                    onCopy = { context.copySecret(entry.notes) }
                 )
                 Spacer(modifier = Modifier.height(16.dp))
             }
@@ -256,21 +250,5 @@ private fun AppDetailRow(
                 )
             }
         }
-    }
-}
-
-private fun copyToClipboardSecure(context: Context, text: String, clearAfterSeconds: Int) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    val clip = ClipData.newPlainText("", text)
-    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-        clip.description.extras = android.os.PersistableBundle().apply {
-            putBoolean("android.content.extra.IS_SENSITIVE", true)
-        }
-    }
-    clipboard.setPrimaryClip(clip)
-
-    ProcessLifecycleOwner.get().lifecycleScope.launch {
-        delay(clearAfterSeconds * 1000L)
-        clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
     }
 }

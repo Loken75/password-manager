@@ -32,6 +32,15 @@ object SessionHolder {
     @Volatile
     private var observer: SessionObserver? = null
 
+    /** Prévenu hors de tout verrou, sur le thread qui ouvre ou verrouille. */
+    interface Listener {
+        fun onUnlocked()
+        fun onLocked()
+    }
+
+    @Volatile
+    var listener: Listener? = null
+
     private val _isUnlocked = MutableStateFlow(false)
     val isUnlockedFlow: StateFlow<Boolean> = _isUnlocked.asStateFlow()
 
@@ -63,19 +72,26 @@ object SessionHolder {
 
     fun getRepository(): AndroidVaultRepository = repository
 
-    @Synchronized
     fun unlock(vault: Vault, session: VaultSession, username: String) {
-        if (this.vault != null && this.vault !== vault) lock()
-        this.vault = vault
-        this.session = session
-        this.vaultService = VaultService(vault)
-        this.username = username
-        _isUnlocked.value = true
-        observer?.onUnlocked(vault, session, username)
+        synchronized(this) {
+            if (this.vault != null && this.vault !== vault) close()
+            this.vault = vault
+            this.session = session
+            this.vaultService = VaultService(vault)
+            this.username = username
+            _isUnlocked.value = true
+            observer?.onUnlocked(vault, session, username)
+        }
+        listener?.onUnlocked()
+    }
+
+    fun lock() {
+        close()
+        listener?.onLocked()
     }
 
     @Synchronized
-    fun lock() {
+    private fun close() {
         // La synchro s'arrête avant que le coffre et la clé soient effacés, quel que soit le
         // chemin qui verrouille (délai, écran éteint, bouton, changement de dossier).
         if (vault != null) observer?.onLocking()
