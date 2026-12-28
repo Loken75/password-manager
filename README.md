@@ -36,6 +36,7 @@ Gestionnaire de mots de passe multiplateforme securise. Stocke, organise et prot
 - **Android** : service d'auto-remplissage (Autofill API 26+) — s'applique aux mots de passe uniquement
 - **Android** : deverrouillage biometrique (empreinte digitale) — activable dans les parametres, desactive par defaut
 - **Android** : verrouillage automatique a l'extinction de l'ecran
+- **Android** : synchronisation automatique (deverrouillage, enregistrement, retour dans l'application), etat affiche sous les listes ; en cas de conflit, l'application demande toujours
 
 ---
 
@@ -245,6 +246,8 @@ Disponible sur **desktop** et **Android**.
 - Authentification par cle SSH uniquement (fichier ou cle du coffre-fort sur desktop)
 - `StrictHostKeyChecking` active (`yes` avec known_hosts, ou `accept-new` pour la premiere connexion)
 
+**Android** utilise le moteur commun `SyncEngine` : fusion a trois voies par entree, sans rien trancher seul. Une entree changee ou supprimee des deux cotes attend le choix de l'utilisateur (version de l'appareil, du serveur, ou les deux). La cle du serveur est epinglee apres verification de son empreinte. Exemple de reglages : port `22`, utilisateur dedie, repertoire distant `/coffres`, cle ED25519 generee dans l'application (Parametres > Gerer les cles SSH > Partager la cle publique).
+
 ---
 
 ## Parametres
@@ -313,7 +316,7 @@ DEK (Data Encryption Key) -- AES-256, 32 octets aleatoires
 | Masquage temporaire | Mot de passe re-masque automatiquement apres 30 secondes |
 | Validation JSON vault | Null-checks sur les champs obligatoires du fichier `.enc` (corruption detectee) |
 | Nettoyage ViewModel | `onCleared()` efface les donnees sensibles dans `EntryEditViewModel`, `EntryDetailViewModel`, `AppDetailViewModel`, `ChangeMasterPasswordViewModel`, `SettingsViewModel` |
-| Thread safety | `VaultService` : toutes les methodes publiques `synchronized` ; `SessionHolder` : `@Volatile` + `@Synchronized` ; `AutoLockManager.lastActivity` : `volatile` ; `VaultListViewModel.pendingPasswordConflicts` : `@Volatile` |
+| Thread safety | `VaultService` : toutes les methodes publiques `synchronized` ; `SessionHolder` : `@Volatile` + `@Synchronized` ; `AutoLockManager.lastActivity` : `volatile` |
 | Collections non-modifiables | `Vault.getEntries()`/`getCategories()`/`getSettings()` retournent des vues non-modifiables ; `*Mutable()` pour l'acces en mutation |
 | Post-deserialisation | `Vault.ensureInitialized()` garantit les collections non-null apres deserialisation Gson |
 | Biometrie sans String | `BiometricHelper` utilise `CharBuffer`/`ByteBuffer` pour chiffrer/dechiffrer le mot de passe sans intermediaire `String` |
@@ -385,7 +388,7 @@ password-manager/
 
 ### Tests
 
-**~534 tests** unitaires et d'integration dans `:core` (376), `:desktop` (52) et `:android` (106) — dont des tests d'integration SFTP reels via un serveur embarque :
+**~534 tests** unitaires et d'integration dans `:core` (376), `:desktop` (52) et `:android` (145) — dont des tests d'integration SFTP reels via un serveur embarque :
 
 | Module | Classe de test | Tests | Description |
 |---|---|:---:|---|
@@ -429,7 +432,8 @@ password-manager/
 | **android** | `SshHostKeyStoreTest` | 10 | Epinglage host-key SFTP : empreinte SHA-256, Match/Unknown/Changed, persistance (C2) |
 | **android** | `AutofillDomainMatcherTest` | 6 | Matching autofill : exact/sous-domaine, rejet parent et look-alike (R10) |
 | **android** | `PinningHostKeyRepositoryTest` | 4 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
-| android+desktop | `ConflictApplyTest` | 4+4 | Application de fusion sans doublon d'id (R1) |
+| **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest` | 25 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage |
+| **desktop** | `ConflictApplyTest` | 4 | Application de fusion sans doublon d'id (R1) |
 | **desktop** | `SFTPRepositoryIntegrationTest` | 3 | SFTP reel (MINA) : round-trip, host-key strict |
 | **desktop** | `DesktopSyncFactoryTest` | 2 | Construction du SyncService depuis AppConfig |
 | **desktop** | `MasterPasswordSyncIntegrationTest` | 2 | Propagation du mot de passe maitre, 2 appareils (R4) |

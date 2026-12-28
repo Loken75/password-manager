@@ -201,11 +201,12 @@ Affiche en bas de la fenetre :
 
 Apres connexion, l'interface Android se compose de :
 
-- **TopAppBar** avec un **selecteur de page deroulant** (**Mots de passe** / **Applications**), icone de recherche, tri, filtres et menu overflow (importer..., exporter..., synchroniser (desactive en mode local)) — le menu overflow est disponible sur les **deux** pages
+- **TopAppBar** avec un **selecteur de page deroulant** (**Mots de passe** / **Applications**), icone de recherche, tri, filtres et menu overflow (importer..., exporter..., synchroniser maintenant (desactive en mode local)) — le menu overflow est disponible sur les **deux** pages
 - **HorizontalPager** : on bascule entre **Mots de passe** et **Applications** par swipe horizontal ou via le selecteur de page de la TopAppBar
 - **Filtres** (feuille du bas, appliques en direct) : **multi-selection** par type — favoris, categories (page Mots de passe), force (page Mots de passe) — plus des filtres de dates. Aucun chip selectionne = tout est affiche ; il n'y a plus d'option "Toutes les categories"
 - **Liste scrollable** (LazyColumn) des entrees adaptee a l'onglet actif, avec favicon (ou avatar lettre), titre, et champs specifiques au type d'entree
 - **Selection multiple** : appui long sur une entree pour activer le mode selection, checkbox sur chaque entree, menu "Actions..." (changement de categorie pour les mots de passe, ajout/retrait des favoris, suppression en masse avec confirmation)
+- **Etat de la synchronisation** sous les listes, si un serveur est configure (voir [14.6](#146-android--synchronisation-automatique))
 - **FAB** (bouton flottant) pour creer une nouvelle entree du type correspondant a l'onglet actif
 - **Barre de navigation du bas** : Coffre, Generateur, Audit, Parametres, et **Quitter** (deconnexion : verrouille la session et renvoie a l'ecran de connexion)
 - **Navigation** par ecrans : detail, edition, generateur, parametres, changement de mot de passe maitre, audit
@@ -650,6 +651,8 @@ Importe un fichier JSON au format d'export de l'application. Le format JSON supp
 
 Importe les entrees depuis un fichier coffre chiffre (`.enc`) provenant d'un autre utilisateur ou d'une sauvegarde. Un champ de mot de passe (masque par defaut, avec case a cocher **Afficher**) permet de saisir le mot de passe maitre du vault source. Les entrees dechiffrees (mots de passe, applications et cles SSH) sont **ajoutees par fusion** au coffre courant (les entrees existantes ne sont pas ecrasees).
 
+Sur Android, une entree deja presente a l'identique est ignoree ; si son contenu differe, la version importee est ajoutee a cote. Les entrees ajoutees prennent la date du jour, pour etre envoyees aux autres appareils.
+
 ### 13.4. Export CSV
 
 Exporte les entrees mots de passe et applications avec une colonne `type` indiquant le type d'entree (`PASSWORD`, `APP`). Les colonnes exportees sont : `type`, `title`, `username`, `email`, `password`, `url`, `notes`, `category`, `tags`, `favorite`, `pin`. Les champs non applicables a un type donne sont laisses vides. Les cles SSH ne sont pas incluses dans l'export CSV (utiliser JSON ou .enc).
@@ -741,6 +744,38 @@ Lorsque le coffre a ete modifie a la fois localement et sur le serveur, le syste
 | **Garder mes modifications locales** | Le coffre local ecrase la version distante |
 | **Utiliser la version du serveur** | Le coffre distant remplace la version locale |
 | **Sauvegarder les deux versions** | Une copie de sauvegarde locale horodatee est creee, puis la version distante est appliquee |
+
+### 14.6. Android : synchronisation automatique
+
+Sur Android, les sections 14.3 a 14.5 sont remplacees par ce qui suit.
+
+**Mise en place**
+
+1. Parametres > Gerer les cles SSH : generer une cle ED25519, puis **Partager la cle publique** et l'autoriser sur le serveur. La cle privee reste dans le coffre.
+2. Parametres > Synchronisation > **Serveur distant** : hote, port `22`, un utilisateur dedie, la cle, et le repertoire distant (par exemple `/coffres`).
+3. **Tester la connexion** : comparer l'empreinte affichee a celle du serveur avant d'approuver. Un appui ne fait qu'un seul essai.
+
+Le telephone et l'ordinateur doivent partir du **meme** coffre (copie du fichier `.enc`), sinon l'etat « Coffre different sur le serveur » s'affiche et rien n'est modifie.
+
+**Quand** : au deverrouillage, quelques secondes apres chaque enregistrement, toutes les 5 minutes, au retour dans l'application, et a la demande. En passant en arriere-plan, une modification pas encore envoyee part tout de suite, sans retarder le verrouillage. Rien ne tourne quand le coffre est verrouille.
+
+**Etat affiche sous les listes** (toucher pour l'explication, la derniere synchro et les actions) :
+
+| Etat | Que faire |
+|------|-----------|
+| Coffre a jour, en attente, en cours, hors ligne | Rien : les modifications sont gardees et partiront seules |
+| Choix a faire | Choisir la version a garder pour chaque entree |
+| Mot de passe maitre change sur un autre appareil | Saisir le nouveau, ou garder celui de cet appareil |
+| Erreur de synchro | Lire la cause. Si la cle SSH ou l'identite du serveur est en cause, plus aucun essai automatique n'est fait |
+| Coffre du serveur a verifier | Le coffre distant est absent, vide ou abime : il n'est ni utilise ni remplace sans confirmation |
+
+Une synchronisation automatique n'ouvre jamais de fenetre.
+
+**Conflits** : une entree changee des deux cotes, ou supprimee d'un cote et modifiee de l'autre, attend un choix : version de cet appareil, version du serveur, ou les deux. Cela vaut pour les trois types. Quitter l'ecran reporte le choix ; les deux versions sont conservees. Les secrets sont masques par defaut et une cle privee n'est jamais affichee.
+
+**Entree ouverte en modification** : si une nouvelle version arrive pendant la saisie, l'application le signale a l'enregistrement et demande laquelle garder.
+
+**Mot de passe maitre change ailleurs** : l'ancien ouvre encore le coffre sur ce telephone tant que le nouveau n'a pas ete saisi. Une fois adopte, le deverrouillage par empreinte est desactive et peut etre reactive dans les parametres.
 
 ---
 
@@ -994,7 +1029,7 @@ Alternativement, utilisez la **synchronisation SFTP** (desktop et Android) pour 
 | Verrouillage ecran eteint | Non | Oui (BroadcastReceiver ACTION_SCREEN_OFF) |
 | Presse-papiers securise | SecureClipboard (char[], wipe on lostOwnership) | EXTRA_IS_SENSITIVE + clear on screen-off |
 | Anti brute-force | Oui | Oui |
-| Synchronisation SFTP bidirectionnelle | Oui (tous types, EntryMerger + ConflictResolutionDialog) | Oui (tous types) |
+| Synchronisation SFTP bidirectionnelle | Oui (tous types, EntryMerger + ConflictResolutionDialog) | Oui (tous types, automatique, moteur `SyncEngine`) |
 | Verification de la cle d'hote SFTP | known_hosts (StrictHostKeyChecking) | Epinglage + confirmation 1re connexion / alerte MITM |
 | Dossier de travail configurable (workspace) | Oui (dossier libre + recents, selecteur au login et parametres) | Oui (via SAF, visible dans les fichiers, persistant apres desinstallation) |
 | Service d'auto-remplissage (Autofill) | Non | Oui (API 26+, entrees mot de passe uniquement) |

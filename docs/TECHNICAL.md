@@ -178,14 +178,15 @@ AppModule (@Module @InstallIn(SingletonComponent))
   +-- @Provides @Singleton WorkspaceManager (-> AndroidWorkspaceManager)
   +-- @Provides @Singleton AndroidVaultRepository (wraps VaultManager(workspaceManager.currentStore()))
   +-- @Provides @Singleton ConfigRepository (-> AndroidConfigRepository)
-  +-- @Provides @Singleton SessionHolder (init + return)
+  +-- @Provides @Singleton SessionHolder (init avec SyncManager + return)
+  +-- @Provides @Singleton SyncManager, SessionGuard (synchro et verrouillage, portee application)
   +-- @Provides @Singleton BiometricHelper
   +-- @Provides @Singleton SshHostKeyStore (epinglage host-key SFTP)
   +-- @Provides @Singleton FaviconService + FaviconRepository
 
 @AndroidEntryPoint
 MainActivity (extends AppCompatActivity, single Activity)
-  +-- @Inject ConfigRepository, SessionHolder
+  +-- @Inject ConfigRepository
   +-- Applique la locale sauvegardee au demarrage via AppCompatDelegate.setApplicationLocales()
   +-- AppNavigation (NavHost)
         |-- LoginScreen / @HiltViewModel LoginViewModel
@@ -552,7 +553,7 @@ Les **modeles** de configuration sont dans `:core` ; la **persistance** (`Config
 
 | Classe | Role |
 |--------|------|
-L'orchestration de synchronisation et ses abstractions vivent desormais dans `:core` (depuis le refactor « Lot E.1a »), ce qui les rend partageables et testables hors UI. Seul le client SFTP concret (`SFTPRepository`, JSch) et la fabrique de configuration (`DesktopSyncFactory`) restent dans `:desktop`. Cote Android, le **transport SFTP** a ete extrait dans `AndroidSftpRepository` (module `:android`), qui implemente l'interface `:core` `RemoteSyncRepository` (auparavant duplique inline dans `VaultListViewModel` et `SettingsViewModel`). Seule **l'orchestration** Android (comparaison de hash a trois voies) reste inline dans `VaultListViewModel` (migration vers `SyncService` planifiee).
+L'orchestration de synchronisation et ses abstractions vivent desormais dans `:core` (depuis le refactor « Lot E.1a »), ce qui les rend partageables et testables hors UI. Seul le client SFTP concret (`SFTPRepository`, JSch) et la fabrique de configuration (`DesktopSyncFactory`) restent dans `:desktop`. Cote Android, le moteur est `SyncEngine` (voir 8.6), avec le client SFTP `AndroidSftpRepository`.
 
 | Classe | Module | Role |
 |--------|--------|------|
@@ -766,7 +767,7 @@ Emplacement : `~/.password-manager/data/.config_key`
 | Biometrie AndroidKeyStore | Cle AES-256-GCM par utilisateur, `setUserAuthenticationRequired(true)`, `setInvalidatedByBiometricEnrollment(true)`. Le mot de passe maitre est chiffre/dechiffre via `CharBuffer`/`ByteBuffer` (sans intermediaire `String`) et stocke dans `EncryptedSharedPreferences`. L'inscription efface le `char[]` du mot de passe apres chiffrement |
 | Invalidation biometrique | Changement de mot de passe maitre → `configRepo.clearBiometricData()` + `biometricHelper.deleteKey()`. Changement d'empreinte → `KeyPermanentlyInvalidatedException` interceptee |
 | Thread safety SessionHolder | Champs `@Volatile` (`vault`, `session`, `vaultService`, `username`) + `@Synchronized` sur `unlock()`, `lock()`, `save()` |
-| Thread safety VaultListViewModel | `pendingPasswordConflicts` marque `@Volatile` ; `syncJob` suivi et annule dans `onCleared()` ; cache favicon borne (`MAX_FAVICONS=50`) |
+| Thread safety VaultListViewModel | la synchro vit dans `SyncManager` ; cache favicon borne (`MAX_FAVICONS=50`) |
 | Auto-masquage | Le mot de passe affiche se re-masque automatiquement apres 30 secondes |
 
 **Frontieres `String` residuelles assumees.** Certaines API plateforme n'acceptent qu'un `String`, qui ne peut etre efface et subsiste en memoire jusqu'au GC. Ces expositions sont assumees comme limite connue (pertinentes seulement face a un attaquant capable de lire la memoire du processus : device roote, dump de tas) :
@@ -913,20 +914,9 @@ MainFrame
             +-- SFTPRepository (JSch, authentification par cle)
 ```
 
-**Android :**
-```
-VaultListViewModel
-    +-- syncNow() (coroutine Dispatchers.IO)
-            |-- AndroidSftpRepository (implemente RemoteSyncRepository :core ;
-            |     JSch + host-key epingle via SftpHostKeyVerifier)
-            |-- Comparaison SHA-256 local vs distant
-            |-- EntryMerger (fusion bidirectionnelle pour les 3 types)
-            +-- Resolution de conflits interactive (ConflictResolutionScreen)
-```
+**Android** : moteur commun, voir 8.6. Les sections 8.2 a 8.5 ne le concernent plus.
 
-Le **transport SFTP** Android est centralise dans `AndroidSftpRepository` (`AndroidSftpRepository.fromConfig(...)`), qui implemente l'interface `:core` `RemoteSyncRepository` (connexion, transfert, verification de la cle d'hote) — il n'est plus duplique inline dans `VaultListViewModel`/`SettingsViewModel`. En revanche, **l'orchestration** (comparaison a trois voies) reste implementee directement dans `VaultListViewModel`, fonctionnellement equivalente au moteur `:core` (meme `EntryMerger`, dechiffrement du vrai distant via `decryptVaultFile`, adoption d'enveloppe). La duplication de cette orchestration entre `SyncService` (`:core`) et la sync inline Android est une dette assumee (non bloquante).
-
-### 8.2. Algorithme de synchronisation
+### 8.2. Algorithme de synchronisation (desktop)
 
 ```
 1. Si mode LOCAL -> retour immediat
@@ -974,6 +964,26 @@ Quand le serveur est injoignable, un fichier `.pending` est cree. Au prochain sy
 | `conflict` | Conflit detecte, intervention requise |
 | `offline` | Serveur injoignable, modifications en attente |
 | `error` | Erreur de synchronisation |
+
+### 8.6. Integration Android du moteur commun
+
+| Classe (`android/sync/`, `android/ui/sync/`) | Role |
+|--------|------|
+| `SyncManager` | Singleton. Cree un `SyncEngine` et un `SyncScheduler` par session. Expose `status`, `vaultChanges` (les ecrans se relisent) et `requestedReports` (synchros demandees seulement) |
+| `SessionObserver` | Ce que `SessionHolder` signale : `onUnlocked`, `onSaved` (enregistrements de l'utilisateur, jamais une fusion), `onLocking` (avant tout effacement) |
+| `SessionGuard` | Delai de verrouillage et synchro au passage en arriere-plan et au retour. Lie a l'application, pas a l'activite. L'echeance est aussi verifiee au retour, car le systeme peut geler l'application |
+| `SftpSyncSource` | Reglages SFTP, cle prise dans le coffre ouvert, identifiant du dossier de travail (`currentSpec()`) |
+| `DispatcherVaultThread` | Execute la fusion sur le thread principal et attend sa fin |
+| `SyncViewModel`, `SyncStatusBar`, `SyncDialogs`, `ConflictResolutionScreen` | Etat et decisions. Un dialogue ne s'ouvre qu'apres un geste de l'utilisateur |
+
+- **Verrous** : moniteur de `SessionHolder`, puis enregistrement (`VaultManager`), puis moniteur du coffre. Le moteur ne prend jamais le premier. Le thread principal n'attend jamais le moteur : seules `resolve`, `getConflicts`, `confirmRemotePassword` et `keepLocalPassword` attendent, et elles sont appelees sur `Dispatchers.IO`.
+- **Verrouillage** : `SessionHolder.lock()` appelle `stop()` avant d'effacer le coffre et la session, sur tous les chemins.
+- **Etat** : `filesDir/sync`, exclu de la sauvegarde et du transfert entre appareils (`data_extraction_rules.xml`), jamais dans le dossier SAF.
+- **Refus de la cle SSH** : un refus lors de « Tester la connexion » est aussi enregistre par le moteur comme un blocage, sans nouvelle connexion.
+- **ED25519** : `SshCrypto` fournit a JSch les classes que l'Android n'a pas, avec Tink. L'echange de cles `curve25519` reste indisponible : le serveur doit aussi accepter `ecdh-sha2-nistp256`.
+- **Cle d'hote** : le type deja epingle est demande en premier.
+- **Dossier SAF** : l'ecriture n'y est pas atomique ; le fichier `.bak` sert de filet.
+- **Saisie concurrente** : `EntryEditViewModel` et `AppEditViewModel` comparent l'entree a son etat d'ouverture, sous le moniteur du coffre.
 
 ---
 
@@ -1075,7 +1085,7 @@ Un `Runtime.addShutdownHook` efface le coffre (`vault.wipe()`), detruit la sessi
 | Mot de passe | `ChangeMasterPasswordScreen` | `ChangeMasterPasswordViewModel` | Ancien/nouveau/confirmer, invalidation biometrique |
 | Cles SSH | `SshKeyManagementScreen` | `SshKeyManagementViewModel` | CRUD cles SSH (titre, cle privee, cle publique, type, empreinte) |
 | Audit | `SecurityAuditScreen` | `SecurityAuditViewModel` | Page en sections thematiques : **Vue d'ensemble** (cartes Score /20, A corriger, Forts), **A risque** (callouts repliables Faibles, Reutilises, Anciens, Compromis HIBP — bouton "Verifier" qui lance l'analyse et deplie), **Points forts** (liste forts + % uniques), **Composition** (categories, favoris), **Completude** (sans URL, sans email), **Activite** (ajoutes/modifies 30 j, plus ancien). `runAudit()` fait une seule passe de force (effacement securise des clones) et calcule toutes les stats |
-| Conflits | `ConflictResolutionScreen` | — | Resolution de conflits sync (vue cote-a-cote local/distant, tous types VaultItem) |
+| Synchro | `SyncStatusBar`, `SyncDialogs`, `ConflictResolutionScreen` | `SyncViewModel` | Etat sous les listes, explications, conflits (tous types, suppressions comprises), nouveau mot de passe maitre, cle d'hote |
 
 #### Composants reutilisables (`ui/components/`)
 
@@ -1102,7 +1112,7 @@ Le mot de passe genere est passe de `GeneratorScreen` a `EntryEditScreen` via `G
 
 #### Auto-lock (Android)
 
-- `ProcessLifecycleOwner` detecte `ON_STOP` (app en arriere-plan)
+- `PasswordManagerApp` observe `ProcessLifecycleOwner` et l'extinction de l'ecran ; `SessionGuard` tient le delai (voir 8.6)
 - Countdown configurable -> `SessionHolder.lock()` -> retour a l'ecran de connexion via `isUnlockedFlow` (StateFlow)
 
 #### Injection de dependances (Hilt)
@@ -1115,7 +1125,8 @@ Le module `AppModule` (`@Module @InstallIn(SingletonComponent)`) fournit :
 | `provideWorkspaceManager` | `@Singleton WorkspaceManager` | Retourne `AndroidWorkspaceManager(context, configRepository)` (resout le `VaultStore` du dossier de travail courant) |
 | `provideVaultRepository` | `@Singleton AndroidVaultRepository` | Cree avec le `VaultStore` du workspace courant : `AndroidVaultRepository(workspaceManager.currentStore())` |
 | `provideConfigRepository` | `@Singleton ConfigRepository` | Retourne `AndroidConfigRepository` (implementation de l'interface `ConfigRepository`) |
-| `provideSessionHolder` | `@Singleton SessionHolder` | Appelle `SessionHolder.init(repository)` puis retourne l'objet singleton |
+| `provideSessionHolder` | `@Singleton SessionHolder` | Appelle `SessionHolder.init(repository, syncManager)` puis retourne l'objet singleton |
+| `provideSyncManager` / `provideSessionGuard` | `@Singleton` | Synchro de la session, verrouillage automatique |
 | `provideBiometricHelper` | `@Singleton BiometricHelper` | Chiffrement biometrique via AndroidKeyStore |
 | `provideSshHostKeyStore` | `@Singleton SshHostKeyStore` | Magasin d'epinglage des cles d'hote SFTP |
 | `provideFaviconService` / `provideFaviconRepository` | `@Singleton` | Recuperation des favicons (cache disque `:core` + cache memoire reactif) |
@@ -1129,7 +1140,9 @@ L'interface `ConfigRepository` abstrait les operations de configuration (theme, 
 | `AndroidVaultRepository` | Encapsule `VaultManager(store)` ou `store` est un `VaultStore` ; le store est interchangeable a l'execution via `useStore(...)` (hors session) pour changer de dossier de travail |
 | `WorkspaceManager` / `AndroidWorkspaceManager` | Resout et persiste le dossier de travail actif (specs opaques : stockage interne, dossier File, futur `saf:<treeUri>`) ; expose `currentStore(): VaultStore` et cloisonne le nommage des cles biometriques par workspace (`biometricAccount`) |
 | `SafVaultStore` | `VaultStore` adosse a un arbre de documents SAF (`content://` via `DocumentFile`/`ContentResolver`) : pas de `pathOf`, pas de permissions POSIX, `.bak` comme filet de securite |
-| `AndroidSftpRepository` | Client SFTP (JSch) implementant l'interface `:core` `RemoteSyncRepository` ; centralise connexion/transfert et verification host-key (`fromConfig(...)`) |
+| `SshCrypto` | JSch avec ED25519 (classes fournies par Tink) |
+| `EntryContent.kt` | Champs differents entre deux versions d'une entree, import `.enc` sans ecrasement |
+| `AndroidSftpRepository` | Client SFTP (JSch) implementant l'interface `:core` `RemoteVaultRepository` ; centralise connexion/transfert et verification host-key (`fromConfig(...)`) |
 | `ConfigRepository` | Interface de configuration (theme, langue, auto-lock, clipboard, SFTP, favicons, dossier de travail) |
 | `AndroidConfigRepository` | Implementation via `EncryptedSharedPreferences` (MasterKey AES256-GCM). Inclut les parametres SFTP (host, port, user, key path, remote path, storage mode), le dossier de travail (`vault_workspace`) et l'activation des favicons (`favicons_enabled`) |
 | `FaviconCache` | Cache favicon en memoire, reactif (`StateFlow`), `@Singleton`, partage entre la liste et `EntryEditViewModel` |
@@ -1224,7 +1237,7 @@ update.enabled=true
 |---|---|---|
 | `:core` | 376 | JUnit 5 (Java) |
 | `:desktop` | 52 | JUnit 5 (Java, dont tests d'integration SFTP reels) |
-| `:android` | 106 | JUnit 5 (Kotlin, JVM local) |
+| `:android` | 145 | JUnit 5 (Kotlin, JVM local) |
 
 > Note : les tests d'orchestration de sync (`SyncServiceTest`, `LocalRepositoryTest`) ont migre de `:desktop` vers `:core` avec le moteur (Lot E.1a). La matrice detaillee ci-dessous est **indicative** et peut etre legerement en retard sur les compteurs reels par classe.
 
@@ -1276,7 +1289,7 @@ update.enabled=true
 | crypto/util | `SshHostKeyStoreTest` (android) | 10 | Empreinte SHA-256, parseKeyType, Match/Unknown/Changed, persistance, isolation hote:port (C2) |
 | **android** | `AutofillDomainMatcherTest` | 6 | Matching autofill : exact, sous-domaine, rejet parent/look-alike (R10) |
 | **android** | `PinningHostKeyRepositoryTest` | 4 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
-| **android** | `ConflictApplyTest` | 4 | Application de fusion sans doublon d'id (R1) |
+| **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest` | 25 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage |
 | **desktop** | `ConflictApplyTest` | 4 | Application de fusion sans doublon d'id (R1) |
 | **desktop** | `SFTPRepositoryIntegrationTest` | 3 | SFTP reel (MINA) : upload/exists/download, host-key strict |
 | **desktop** | `DesktopSyncFactoryTest` | 2 | Construction du SyncService depuis AppConfig (sans connexion) |
@@ -1295,6 +1308,7 @@ Les tests Android s'executent sur la JVM locale (pas d'emulateur) :
 | `FakeBiometricHelper` | Test double de `BiometricHelper` (JVM, pas de KeyStore Android) |
 | `FakeWorkspaceManager` | Test double de `WorkspaceManager` (store en memoire/`@TempDir`, pas de SAF) |
 | `TestSessionHelper` | Cree un vault reel sur un `@TempDir` et deverrouille `SessionHolder` |
+| `SyncFixture` | Deux appareils et un serveur en memoire, dossier sans chemin (comme SAF), minuterie avancee a la main |
 
 Tous les tests utilisant `SessionHolder` ont un `@AfterEach` qui appelle `SessionHolder.lock()` pour garantir l'isolation entre tests.
 
@@ -1351,6 +1365,7 @@ Un serveur SFTP **in-process** (Apache MINA SSHD, scope test du module `:desktop
 | Navigation Compose | 2.8.5 | Routage entre ecrans |
 | Lifecycle ViewModel Compose | 2.8.7 | ViewModel + collectAsStateWithLifecycle |
 | Security Crypto | 1.1.0-alpha06 | EncryptedSharedPreferences |
+| Tink Android | 1.8.0 | Signature ED25519 pour SSH (version deja embarquee par Security Crypto) |
 | Biometric | 1.1.0 | BiometricPrompt, BiometricManager |
 | Coroutines Android | 1.9.0 | Concurrence Kotlin |
 | Desugar JDK Libs | 2.1.4 | Backport List.of() etc. |
@@ -1445,13 +1460,14 @@ password-manager/
         |   |   |-- values/themes.xml
         |   |   +-- xml/autofill_service_config.xml  # Configuration Autofill Service
         |   +-- kotlin/com/passwordmanager/android/
-        |       |-- PasswordManagerApp.kt   # @HiltAndroidApp
-        |       |-- MainActivity.kt         # @AndroidEntryPoint, AppCompatActivity, locale init, ACTION_SCREEN_OFF lock
+        |       |-- PasswordManagerApp.kt   # @HiltAndroidApp, verrouillage (arriere-plan, ecran eteint)
+        |       |-- sync/                   # SyncManager, SessionGuard, SftpSyncSource, DispatcherVaultThread
+        |       |-- MainActivity.kt         # @AndroidEntryPoint, AppCompatActivity, locale init
         |       |-- autofill/              # PasswordManagerAutofillService (Android Autofill API 26+)
         |       |-- data/                   # AndroidVaultRepository, AndroidConfigRepository,
         |       |                           # ConfigRepository (interface), SessionHolder (@Volatile/@Synchronized),
         |       |                           # WorkspaceManager/AndroidWorkspaceManager + SafVaultStore (dossier de travail, SAF),
-        |       |                           # AndroidSftpRepository (RemoteSyncRepository :core),
+        |       |                           # AndroidSftpRepository (RemoteVaultRepository :core),
         |       |                           # FaviconRepository/FaviconCache, BiometricHelper (AndroidKeyStore),
         |       |                           # SshHostKeyStore + SftpHostKeyVerifier (epinglage host-key SFTP, C2)
         |       |-- di/                     # AppModule (@Module @InstallIn @Provides @Singleton)
@@ -1461,16 +1477,16 @@ password-manager/
         |           |-- navigation/         # AppNavigation.kt (VaultTabHost, BottomNavTab, Routes)
         |           |-- login/              # LoginScreen, @HiltViewModel LoginViewModel
         |           |-- vault/              # VaultListScreen/VM (VaultTabHost, HorizontalPager, multi-select,
-        |           |                       # SFTP sync, filtres), EntryDetailScreen/VM, EntryEditScreen/VM,
+        |           |                       # filtres), EntryDetailScreen/VM, EntryEditScreen/VM,
         |           |                       # AppListScreen/VM, AppDetailScreen/VM, AppEditScreen/VM
         |           |-- generator/          # GeneratorScreen, @HiltViewModel GeneratorViewModel
         |           |-- settings/           # SettingsScreen/VM, ChangeMasterPasswordScreen/VM,
         |           |                       # CategoryManagementScreen/VM, SshKeyManagementScreen/VM
         |           |-- audit/              # SecurityAuditScreen, @HiltViewModel SecurityAuditViewModel (HIBP)
-        |           |-- sync/              # ConflictResolutionScreen (resolution bidirectionnelle, tous types VaultItem)
+        |           |-- sync/              # SyncViewModel, SyncStatusBar, SyncDialogs, ConflictResolutionScreen
         |           +-- components/         # PasswordStrengthBar, PasswordField, EntryCard, AppEntryCard,
         |                                   # ConfirmDialog, ImportExportDialog
-        +-- test/kotlin/com/passwordmanager/android/  # 106 tests (ViewModels + data : SshHostKeyStore, AutofillDomainMatcher, ... + helpers)
+        +-- test/kotlin/com/passwordmanager/android/  # 145 tests (ViewModels + data : SshHostKeyStore, AutofillDomainMatcher, ... + helpers)
             |-- test/                       # MainDispatcherExtension, FakeConfigRepository,
             |                               # FakeBiometricHelper, FakeWorkspaceManager, TestSessionHelper
             +-- ui/                         # LoginVM, GeneratorVM, EntryDetailVM, EntryEditVM,
