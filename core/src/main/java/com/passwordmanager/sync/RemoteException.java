@@ -16,6 +16,8 @@ public class RemoteException extends IOException {
         NOT_FOUND,
         /** Clé SSH refusée ou inutilisable. */
         AUTHENTICATION,
+        /** La clé choisie n'est plus dans le coffre : rien n'a été envoyé au serveur. */
+        KEY_MISSING,
         /** Clé d'hôte inconnue ou changée. */
         HOST_KEY,
         /** Droits insuffisants sur le serveur. */

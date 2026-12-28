@@ -51,7 +51,7 @@ class AndroidSftpRepositoryTest {
         assertEquals(Kind.HOST_KEY, repo.classifyConnectError(UnknownHostKeyException("h", 22, ByteArray(0))))
         assertEquals(Kind.HOST_KEY, repo.classifyConnectError(HostKeyChangedException("h", 22, ByteArray(0))))
         assertEquals(Kind.AUTHENTICATION, repo.classifyConnectError(JSchException("Auth fail for methods 'publickey'")))
-        assertEquals(Kind.AUTHENTICATION, repo.classifyConnectError(IllegalStateException("No SSH key configured")))
+        assertEquals(Kind.AUTHENTICATION, repo.classifyConnectError(JSchException("invalid privatekey")))
         assertEquals(Kind.OFFLINE, repo.classifyConnectError(JSchException("refused", ConnectException())))
         assertEquals(Kind.OFFLINE,
             repo.classifyConnectError(JSchException("auth.exemple", UnknownHostException("auth.exemple"))))
@@ -85,7 +85,7 @@ class AndroidSftpRepositoryTest {
         }
         val vault = Vault("alice")
         val repository = AndroidSftpRepository.fromConfig(config, vault, SshHostKeyStore(File("inexistant/known_hosts")))!!
-        val error = assertThrows(IllegalStateException::class.java) { repository.connect() }
-        assertEquals(Kind.AUTHENTICATION, repository.classifyConnectError(error))
+        val error = assertThrows(RemoteException::class.java) { repository.connect() }
+        assertEquals(Kind.KEY_MISSING, repository.classifyConnectError(error))
     }
 }

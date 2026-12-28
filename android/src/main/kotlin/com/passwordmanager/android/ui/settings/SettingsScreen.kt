@@ -511,6 +511,7 @@ internal fun connectionLabel(result: ConnectionResult): Int = when (result) {
     ConnectionResult.Incomplete -> R.string.sync_cause_disabled
     is ConnectionResult.Failed -> when (result.kind) {
         RemoteException.Kind.AUTHENTICATION -> R.string.sync_cause_authentication
+        RemoteException.Kind.KEY_MISSING -> R.string.sync_cause_key_missing
         RemoteException.Kind.OFFLINE -> R.string.sync_cause_network
         RemoteException.Kind.HOST_KEY -> R.string.sync_cause_host_key
         RemoteException.Kind.NOT_FOUND -> R.string.sync_cause_path_missing

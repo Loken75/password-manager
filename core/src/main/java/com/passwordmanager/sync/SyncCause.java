@@ -6,6 +6,11 @@ public enum SyncCause {
     NETWORK,
     /** Clé SSH refusée : bloque les essais automatiques. */
     AUTHENTICATION,
+    /**
+     * La clé SSH choisie n'est plus dans le coffre. Sans danger à réessayer : la connexion échoue
+     * avant de joindre le serveur.
+     */
+    KEY_MISSING,
     /** Clé d'hôte inconnue ou changée : bloque les essais automatiques. */
     HOST_KEY,
     REMOTE_ACCESS_DENIED,

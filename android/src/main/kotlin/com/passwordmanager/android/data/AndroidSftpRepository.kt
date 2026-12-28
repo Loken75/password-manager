@@ -60,7 +60,8 @@ class AndroidSftpRepository(
         when {
             bytes != null -> j.addIdentity("vault_key", bytes, null, null)
             !keyPath.isNullOrBlank() -> j.addIdentity(keyPath)
-            else -> throw IllegalStateException("No SSH key configured")
+            // Choisie dans le coffre, qui ne l'a plus : rien n'est présenté au serveur.
+            else -> throw RemoteException(Kind.KEY_MISSING, "Selected key is no longer in the vault")
         }
         val s = newSession(j).also { session = it }
         s.setSocketFactory(AbortableSocketFactory(socket, connectTimeoutMs))
@@ -96,6 +97,7 @@ class AndroidSftpRepository(
     // --- RemoteVaultRepository (moteur SyncEngine) ---
 
     override fun classifyConnectError(error: Exception): Kind {
+        if (error is RemoteException) return error.kind
         // D'abord : le message d'une erreur réseau contient le nom d'hôte, qui peut tromper.
         if (generateSequence<Throwable>(error) { it.cause }.any {
                 it is java.net.SocketException || it is java.net.SocketTimeoutException ||
@@ -112,7 +114,7 @@ class AndroidSftpRepository(
                 // Refus du serveur, clé illisible ou fichier de clé introuvable.
                 t is FileNotFoundException || t is java.nio.file.NoSuchFileException ||
                     "auth" in message || "privatekey" in message ||
-                    "private key" in message || "no ssh key" in message ->
+                    "private key" in message ->
                     return Kind.AUTHENTICATION
             }
             t = t.cause

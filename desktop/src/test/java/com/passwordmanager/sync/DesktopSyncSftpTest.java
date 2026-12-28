@@ -337,10 +337,75 @@ class DesktopSyncSftpTest {
         a.config.setSftpVaultKeyId(SyncSettings.NO_VAULT_KEY);
         onEdt(() -> { a.sync.settingsApplied(a.config); return null; });
         SyncReport report = a.syncAndWait();
-        assertEquals(SyncCause.AUTHENTICATION, report.getCause());
-        assertEquals(RemoteException.Kind.AUTHENTICATION,
+        assertEquals(SyncCause.KEY_MISSING, report.getCause());
+        assertEquals(RemoteException.Kind.KEY_MISSING,
             a.sync.testConnection(SyncSettings.of(a.config)).failure());
         assertEquals(0, keyOffers.get());
+    }
+
+    /** Ce n'est pas un refus du serveur : rien ne lui est envoyé, et rien n'est suspendu. */
+    @Test
+    void deletedVaultKeyIsNamedAndItsReplacementResumes() throws Exception {
+        Device a = new Device("a");
+        SshKeyService keys = new SshKeyService(a.vault);
+        SshKeyEntry key = SshKeys.generate("PC", "RSA");
+        a.edit(() -> { keys.addEntry(key); return null; });
+        a.config.setSftpVaultKeyId(key.getId());
+        onEdt(() -> { a.sync.settingsApplied(a.config); return null; });
+        assertEquals(SyncState.UP_TO_DATE, a.syncAndWait().getState());
+        int offers = keyOffers.get();
+
+        a.edit(() -> keys.deleteEntry(key.getId()));
+        assertEquals(SyncCause.KEY_MISSING, a.syncAndWait().getCause());
+        assertEquals(offers, keyOffers.get());
+
+        a.config.setSftpVaultKeyId("");
+        onEdt(() -> { a.sync.settingsApplied(a.config); return null; });
+        waitFor("reprise", () -> a.sync.getStatus().getState() == SyncState.UP_TO_DATE);
+    }
+
+    /** JSch garde sa propre copie de la clé : elle doit partir aussi, que la connexion ait abouti ou non. */
+    @Test
+    void theKeyLeavesMemoryHoweverTheConnectionEnds() throws Exception {
+        char[] pem = SshKeys.generate("PC", "RSA").getPrivateKey();
+        int closedPort;
+        try (java.net.ServerSocket free = new java.net.ServerSocket(0)) { closedPort = free.getLocalPort(); }
+        for (int port : new int[] {server.port(), closedPort}) {
+            byte[] key = new String(pem).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            SFTPRepository repository = new SFTPRepository("127.0.0.1", port, "coffre", key, "/coffres");
+            if (port == closedPort) {
+                assertThrows(com.jcraft.jsch.JSchException.class, repository::connect);
+            } else {
+                repository.connect();
+            }
+            assertEquals(1, repository.jsch.getIdentityNames().size());
+            repository.disconnect();
+            assertTrue(repository.jsch.getIdentityNames().isEmpty());
+            assertArrayEquals(new byte[key.length], key);
+        }
+    }
+
+    @Test
+    void theKeyLeavesMemoryWhenTheConnectionIsCut() throws Exception {
+        byte[] key = new String(SshKeys.generate("PC", "RSA").getPrivateKey())
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.ServerSocket silent = new java.net.ServerSocket(0)) {
+            SFTPRepository repository =
+                new SFTPRepository("127.0.0.1", silent.getLocalPort(), "coffre", key, "/coffres");
+            Thread cutter = new Thread(() -> {
+                try {
+                    silent.accept();
+                } catch (java.io.IOException ignored) {
+                    // le test échouera de lui-même
+                }
+                repository.abort();
+            });
+            cutter.start();
+            assertThrows(com.jcraft.jsch.JSchException.class, repository::connect);
+            repository.disconnect();
+            cutter.join();
+            assertTrue(repository.jsch.getIdentityNames().isEmpty());
+        }
     }
 
     /** Un serveur qui accepte la connexion et se tait : verrouiller ne doit pas l'attendre. */

@@ -372,6 +372,7 @@
     <string name="sync_cause_key_mismatch">Le coffre du serveur ne vient pas de celui-ci : sa clé de chiffrement est différente. Rien n\'a été modifié. Pour partir du coffre du serveur, copiez-le sur cet appareil comme nouveau coffre, puis importez vos entrées.</string>
     <string name="sync_cause_network">Le serveur est injoignable. Vos modifications sont gardées ici et seront envoyées plus tard.</string>
     <string name="sync_cause_authentication">Le serveur a refusé la clé SSH. La synchro automatique est suspendue, car des refus répétés peuvent faire bannir votre adresse. Vérifiez l\'utilisateur et la présence de la clé publique sur le serveur, puis essayez une fois.</string>
+    <string name="sync_cause_key_missing">La clé SSH choisie n\'est plus dans le coffre, ou aucune n\'est choisie. Rien n\'a été envoyé au serveur. Choisissez une clé dans les réglages.</string>
     <string name="sync_cause_host_key">L\'identité du serveur n\'est pas confirmée. La synchro automatique est suspendue jusqu\'à votre vérification.</string>
     <string name="sync_cause_access_denied">Le serveur n\'autorise pas ce compte à utiliser le dossier.</string>
     <string name="sync_cause_path_missing">Le répertoire distant n\'existe pas. Vérifiez-le dans les réglages.</string>

@@ -199,6 +199,7 @@ public final class SyncEngine implements SyncJob {
         switch (kind) {
             case OFFLINE:        return SyncReport.of(SyncState.OFFLINE, SyncCause.NETWORK, error);
             case AUTHENTICATION: return SyncReport.of(SyncState.ERROR, SyncCause.AUTHENTICATION, error);
+            case KEY_MISSING:    return SyncReport.of(SyncState.ERROR, SyncCause.KEY_MISSING, error);
             case HOST_KEY:       return SyncReport.of(SyncState.ERROR, SyncCause.HOST_KEY, error);
             case ACCESS_DENIED:  return SyncReport.of(SyncState.ERROR, SyncCause.REMOTE_ACCESS_DENIED, error);
             case NOT_FOUND:      return SyncReport.of(SyncState.ERROR, SyncCause.REMOTE_PATH_MISSING, error);

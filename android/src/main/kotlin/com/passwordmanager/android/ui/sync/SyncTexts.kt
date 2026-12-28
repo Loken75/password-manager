@@ -30,6 +30,7 @@ fun causeText(state: SyncState, cause: SyncCause): Int? = when (state) {
         SyncCause.NONE, SyncCause.CANCELLED -> null
         SyncCause.NETWORK -> R.string.sync_cause_network
         SyncCause.AUTHENTICATION -> R.string.sync_cause_authentication
+        SyncCause.KEY_MISSING -> R.string.sync_cause_key_missing
         SyncCause.HOST_KEY -> R.string.sync_cause_host_key
         SyncCause.REMOTE_ACCESS_DENIED -> R.string.sync_cause_access_denied
         SyncCause.REMOTE_PATH_MISSING -> R.string.sync_cause_path_missing

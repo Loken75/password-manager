@@ -1458,6 +1458,20 @@ class SyncEngineTest {
         syncAll(a);
     }
 
+    /** Le serveur n'a rien vu : rien à suspendre. */
+    @Test
+    void missingVaultKeyIsReportedWithoutBlocking() throws Exception {
+        a.hook = new Hook() {
+            @Override public void before(String op, String name) throws IOException {
+                if (op.equals("connect")) throw new RemoteException(Kind.KEY_MISSING, "absente");
+            }
+        };
+        assertCause(SyncState.ERROR, SyncCause.KEY_MISSING, a.sync());
+        assertNull(a.state.readBlock());
+        a.hook = new Hook() {};
+        syncAll(a);
+    }
+
     @Test
     void networkFailureDoesNotBlock() throws Exception {
         a.hook = new CutAt(0, false);

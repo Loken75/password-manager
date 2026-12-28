@@ -26,6 +26,8 @@ public class SFTPRepository implements RemoteVaultRepository {
     private static final int CONNECT_TIMEOUT_MILLIS = 30_000;
     private static final String POSIX_RENAME = "posix-rename@openssh.com";
     private final AbortableSocket socket = new AbortableSocket();
+    /** Garde sa propre copie de la clé : à vider avec la connexion. Visible des tests. */
+    JSch jsch;
     private Session session;
     private ChannelSftp sftpChannel;
     private final String host;
@@ -33,31 +35,42 @@ public class SFTPRepository implements RemoteVaultRepository {
     private final String user;
     private final String privateKeyPath;
     private final byte[] privateKeyBytes;
+    private final boolean keyFromVault;
     private final String remotePath;
 
     public SFTPRepository(String host, int port, String user, String privateKeyPath, String remotePath) {
-        this(host, port, user, privateKeyPath, null, remotePath);
+        this(host, port, user, privateKeyPath, null, false, remotePath);
     }
 
-    /** @param privateKeyBytes clé gardée dans le coffre ; cette instance en devient propriétaire et l'efface */
+    /**
+     * @param privateKeyBytes clé gardée dans le coffre ; cette instance en devient propriétaire et
+     *                        l'efface. {@code null} si elle n'y est plus : la connexion échouera
+     */
     public SFTPRepository(String host, int port, String user, byte[] privateKeyBytes, String remotePath) {
-        this(host, port, user, null, privateKeyBytes, remotePath);
+        this(host, port, user, null, privateKeyBytes, true, remotePath);
     }
 
     private SFTPRepository(String host, int port, String user, String privateKeyPath,
-                           byte[] privateKeyBytes, String remotePath) {
+                           byte[] privateKeyBytes, boolean keyFromVault, String remotePath) {
         this.host = host;
         this.port = port;
         this.user = user;
         this.privateKeyPath = privateKeyPath;
         this.privateKeyBytes = privateKeyBytes;
+        this.keyFromVault = keyFromVault;
         this.remotePath = remotePath;
     }
 
-    /** @throws HostKeyException si l'identité du serveur est inconnue ou a changé */
+    /**
+     * @throws HostKeyException si l'identité du serveur est inconnue ou a changé
+     * @throws RemoteException  si la clé choisie n'est plus dans le coffre ; le serveur n'est pas joint
+     */
     @Override
-    public void connect() throws JSchException {
-        JSch jsch = new JSch();
+    public void connect() throws JSchException, RemoteException {
+        if (keyFromVault && privateKeyBytes == null) {
+            throw new RemoteException(Kind.KEY_MISSING, "Selected key is no longer in the vault");
+        }
+        jsch = new JSch();
         if (privateKeyBytes != null) {
             jsch.addIdentity("vault-key", privateKeyBytes, null, null);
         } else if (privateKeyPath != null && !privateKeyPath.isBlank()) {
@@ -142,6 +155,13 @@ public class SFTPRepository implements RemoteVaultRepository {
     public void disconnect() {
         if (sftpChannel != null && sftpChannel.isConnected()) sftpChannel.disconnect();
         if (session != null && session.isConnected()) session.disconnect();
+        // Même si connect() a échoué. Sans course avec abort(), qui ne fait que fermer la socket : la
+        // clé ne sert qu'à l'authentification, faite sur le thread qui appelle aussi disconnect().
+        try {
+            if (jsch != null) jsch.removeAllIdentity();
+        } catch (JSchException e) {
+            // Déjà vidé.
+        }
         SecureWiper.wipe(privateKeyBytes);
     }
 
@@ -151,6 +171,7 @@ public class SFTPRepository implements RemoteVaultRepository {
 
     @Override
     public Kind classifyConnectError(Exception error) {
+        if (error instanceof RemoteException) return ((RemoteException) error).getKind();
         for (Throwable t = error; t != null; t = t.getCause()) {
             // D'abord : le message d'une erreur réseau contient le nom d'hôte, qui peut tromper.
             if (t instanceof java.net.SocketException || t instanceof java.net.SocketTimeoutException
