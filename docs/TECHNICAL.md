@@ -463,7 +463,7 @@ Les champs sensibles de la configuration (identifiants SFTP) sont chiffres au re
 - Les methodes historiques (CRUD, recherche, tri) sont conservees pour compatibilite et deleguent a `PasswordService`
 
 **BaseVaultService\<T extends VaultItem\> — details :**
-- CRUD generique : `addEntry(T)`, `updateEntry(T)`, `deleteEntry(String)` (soft-delete par tombstone), `purgeTombstones(int maxAgeDays)`
+- CRUD generique : `addEntry(T)`, `updateEntry(T)`, `deleteEntry(String)` (soft-delete par tombstone)
 - Accesseurs de lecture : `getActiveList()` (hors tombstones), `getReadOnlyList()`, `search(String)`
 - Recherche insensible a la casse sur titre et notes
 - `toggleFavorite(String entryId)` / `bulkSetFavorite(List<String>, boolean)` : bascule et operations en masse sur les favoris
