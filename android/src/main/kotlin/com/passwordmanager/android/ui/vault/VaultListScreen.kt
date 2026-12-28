@@ -29,7 +29,7 @@ import com.passwordmanager.android.ui.components.EntryCard
 import com.passwordmanager.android.ui.components.FilterSection
 import com.passwordmanager.android.ui.components.FilterSheet
 import com.passwordmanager.android.ui.components.VaultPageSelector
-import com.passwordmanager.android.ui.sync.ConflictResolutionScreen
+
 import com.passwordmanager.vault.SortField
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -39,6 +39,7 @@ fun VaultListScreen(
     onNewEntry: () -> Unit,
     onSelectPage: (Int) -> Unit = {},
     isCurrentPage: Boolean = true,
+    onSyncNow: (() -> Unit)? = null,
     viewModel: VaultListViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -172,7 +173,7 @@ fun VaultListScreen(
                         }
 
                         // Overflow menu (import/export/sync) — shared with Applications
-                        VaultActionsMenu(viewModel = viewModel)
+                        VaultActionsMenu(viewModel = viewModel, onSyncNow = onSyncNow)
                     }
                 )
             }
@@ -361,32 +362,6 @@ fun VaultListScreen(
         )
     }
 
-    // Sync merge conflict resolution (full-screen dialog)
-    if (state.passwordConflicts.isNotEmpty()) {
-        ConflictResolutionScreen(
-            conflicts = state.passwordConflicts,
-            onResolve = { resolutions -> viewModel.resolvePasswordConflicts(resolutions) },
-            onBack = { viewModel.dismissConflicts() }
-        )
-    }
-
-    // SFTP host-key confirmation (first use or changed key)
-    state.hostKeyPrompt?.let { prompt ->
-        ConfirmDialog(
-            title = stringResource(
-                if (prompt.changed) R.string.sftp_hostkey_changed_title else R.string.sftp_hostkey_title
-            ),
-            message = stringResource(
-                if (prompt.changed) R.string.sftp_hostkey_changed_message else R.string.sftp_hostkey_message,
-                "${prompt.host}:${prompt.port}", prompt.keyType, prompt.fingerprint
-            ),
-            confirmText = stringResource(
-                if (prompt.changed) R.string.sftp_hostkey_trust_changed else R.string.sftp_hostkey_trust
-            ),
-            onConfirm = { viewModel.confirmHostKey() },
-            onDismiss = { viewModel.dismissHostKeyPrompt() }
-        )
-    }
 
     // Filters bottom sheet — applied live; the CTA reflects the running result count
     if (showFilterSheet) {

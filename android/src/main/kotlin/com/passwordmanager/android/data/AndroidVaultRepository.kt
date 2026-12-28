@@ -17,6 +17,9 @@ class AndroidVaultRepository(initialStore: VaultStore) {
     @Volatile
     private var manager: VaultManager = VaultManager(initialStore)
 
+    /** Gestionnaire du dossier de travail courant, pour la synchro. */
+    val vaultManager: VaultManager get() = manager
+
     /** Convenience for a plain filesystem directory (used by tests and the default workspace). */
     constructor(vaultDirectory: String) : this(FileVaultStore(vaultDirectory))
 
@@ -33,14 +36,6 @@ class AndroidVaultRepository(initialStore: VaultStore) {
     /** Raw encrypted bytes of the user's vault file — SAF-safe (no filesystem path assumption). */
     fun readVaultBytes(username: String): ByteArray = manager.readVaultBytes(username)
 
-    /** Decrypts a vault from an arbitrary (already-materialized) file, e.g. a synced temp copy. */
-    fun decryptVaultFile(encFilePath: String, session: VaultSession): Vault =
-        manager.decryptVaultFile(encFilePath, session)
-
-    /** Adopts the password-derived envelope from an external vault file into the session. */
-    fun adoptEnvelopeFromFile(session: VaultSession, encFilePath: String) {
-        manager.adoptEnvelopeFromFile(session, encFilePath)
-    }
 
     /** Imports entries from an encrypted vault file using its own master password. */
     fun importEncryptedVault(sourcePassword: CharArray, encFilePath: String): Vault =
@@ -61,12 +56,15 @@ class AndroidVaultRepository(initialStore: VaultStore) {
         manager.saveVault(vault, username, session)
     }
 
+    /** Change l'enveloppe de [currentSession] sur place et enregistre le coffre. */
     fun changeMasterPassword(
         username: String,
         vault: Vault,
         currentSession: VaultSession,
         newPassword: CharArray
-    ): VaultSession = manager.changeMasterPassword(username, vault, currentSession, newPassword)
+    ) {
+        manager.changeMasterPassword(username, vault, currentSession, newPassword)
+    }
 
     fun exportAsJson(vault: Vault): CharArray = manager.exportAsJson(vault)
 

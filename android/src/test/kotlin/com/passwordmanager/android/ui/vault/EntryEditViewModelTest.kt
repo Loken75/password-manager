@@ -135,4 +135,59 @@ class EntryEditViewModelTest {
         viewModel.toggleFavorite()
         assertFalse(viewModel.uiState.value.favorite)
     }
+
+    // --- Synchro pendant la saisie ---
+
+    private fun openGmail(): PasswordEntry {
+        val entry = PasswordEntry("Gmail", "user", "pass123".toCharArray(), "", "notes", "Email", listOf("tag1"))
+        SessionHolder.vaultService!!.addEntry(entry)
+        viewModel.loadEntry(entry.id)
+        viewModel.updateNotes("ma saisie")
+        return entry
+    }
+
+    @Test
+    fun `version recue pendant la saisie, rien n'est ecrase sans demander`() {
+        val entry = openGmail()
+        entry.password = "recu".toCharArray()
+
+        assertFalse(viewModel.save())
+        assertEquals(ReceivedChange.MODIFIED, viewModel.uiState.value.received)
+        assertEquals("notes", entry.notes)
+
+        // Encore une version : la réponse portait sur la précédente, on redemande.
+        entry.username = "recu aussi"
+        assertFalse(viewModel.keepMine())
+        assertEquals(ReceivedChange.MODIFIED, viewModel.uiState.value.received)
+        assertTrue(viewModel.keepMine())
+        assertEquals("ma saisie", entry.notes)
+        assertEquals("pass123", String(entry.password))
+    }
+
+    @Test
+    fun `garder les deux, ou prendre la version recue`() {
+        val entry = openGmail()
+        entry.title = "Recu"
+        assertFalse(viewModel.save())
+        assertTrue(viewModel.useReceived())
+        assertEquals("Recu", viewModel.uiState.value.title)
+        assertEquals("notes", viewModel.uiState.value.notes)
+
+        viewModel.updateNotes("autre saisie")
+        entry.title = "Recu 2"
+        assertFalse(viewModel.save())
+        assertTrue(viewModel.keepBoth())
+        assertEquals(listOf("Recu", "Recu 2"), vault.entries.map { it.title }.sorted())
+        assertEquals("notes", entry.notes)
+    }
+
+    @Test
+    fun `entree supprimee ailleurs pendant la saisie`() {
+        val entry = openGmail()
+        SessionHolder.vaultService!!.passwordService.deleteEntry(entry.id)
+        assertFalse(viewModel.save())
+        assertEquals(ReceivedChange.DELETED, viewModel.uiState.value.received)
+        assertTrue(viewModel.keepBoth())
+        assertEquals("ma saisie", vault.entries.single { !it.isDeleted }.notes)
+    }
 }

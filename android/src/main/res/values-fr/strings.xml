@@ -234,13 +234,6 @@
     <string name="sftp_hostkey_trust_changed">Approuver la nouvelle clé</string>
     <string name="settings_local_only">Local uniquement</string>
     <string name="settings_remote_server">Serveur distant</string>
-    <string name="sync_now">Synchroniser maintenant</string>
-    <string name="sync_success">Synchronisation réussie</string>
-    <string name="sync_error">Erreur de synchronisation</string>
-    <string name="sync_conflict_title">Conflit de synchronisation</string>
-    <string name="sync_conflict_message">Le coffre distant a été modifié depuis votre dernière synchronisation.</string>
-    <string name="sync_keep_local">Garder mes modifications locales</string>
-    <string name="sync_keep_remote">Utiliser la version du serveur</string>
 
     <!-- Category management -->
     <string name="settings_manage_categories">Gérer les catégories</string>
@@ -333,6 +326,8 @@
     <string name="ssh_key_name">Nom de la clé</string>
     <string name="ssh_key_type">Type de clé</string>
     <string name="ssh_key_public_key">Clé publique</string>
+    <string name="ssh_key_share_public">Partager la clé publique</string>
+    <string name="ssh_key_public_hint">Cette ligne n\'est pas un secret. Donnez-la au serveur pour autoriser ce téléphone.</string>
     <string name="ssh_key_view_public">Clé publique</string>
     <string name="ssh_key_delete_confirm">Supprimer cette clé SSH ?</string>
     <string name="ssh_key_name_required">Le nom de la clé est requis</string>
@@ -343,12 +338,6 @@
     <string name="ssh_key_manage">Gérer les clés SSH</string>
     <string name="ssh_key_none_available">Aucune clé — ajoutez-en une d\'abord</string>
 
-    <!-- Fusion de synchronisation -->
-    <string name="sync_merge_conflicts">Conflits de fusion détectés</string>
-    <string name="sync_merge_local_version">Version locale</string>
-    <string name="sync_merge_remote_version">Version distante</string>
-    <string name="sync_merge_resolve">Résoudre les conflits</string>
-    <string name="sync_merge_auto_merged">Modifications fusionnées avec succès</string>
     <string name="filter_created_since">Créé depuis</string>
     <string name="filter_modified_since">Modifié depuis</string>
     <string name="filter_created_on">Créé le</string>
@@ -359,4 +348,88 @@
     <string name="filter_dates">Dates</string>
     <string name="filter_favorites_only">Favoris</string>
     <string name="filter_show_results">Voir %1$d résultats</string>
+
+    <!-- Synchro du coffre -->
+    <string name="settings_sftp_user_hint">Un compte dédié sur le serveur est conseillé.</string>
+    <string name="settings_sftp_remote_path_hint">Dossier sur le serveur, par exemple /coffres</string>
+    <string name="sync_details">Voir le détail de la synchro</string>
+    <string name="sync_close">Fermer</string>
+    <string name="sync_later">Décider plus tard</string>
+    <string name="sync_last_success">dernière synchro à %1$s</string>
+    <string name="sync_never">Aucune synchro réussie depuis le déverrouillage du coffre.</string>
+    <string name="sync_state_disabled">Synchro à configurer</string>
+    <string name="sync_state_up_to_date">Coffre à jour</string>
+    <string name="sync_state_pending">Synchro en attente</string>
+    <string name="sync_state_running">Synchro en cours…</string>
+    <string name="sync_state_offline">Hors ligne</string>
+    <string name="sync_state_conflicts">Choix à faire</string>
+    <string name="sync_state_error">Erreur de synchro</string>
+    <string name="sync_state_key_mismatch">Coffre différent sur le serveur</string>
+    <string name="sync_state_remote_suspect">Coffre du serveur à vérifier</string>
+    <string name="sync_state_password">Mot de passe maître changé sur un autre appareil</string>
+    <string name="sync_cause_disabled">Il manque l\'hôte, l\'utilisateur ou la clé SSH. Complétez-les dans les réglages.</string>
+    <string name="sync_cause_key_mismatch">Le coffre du serveur ne vient pas de celui-ci : sa clé de chiffrement est différente. Rien n\'a été modifié. Pour partir du coffre du serveur, copiez-le sur cet appareil comme nouveau coffre, puis importez vos entrées.</string>
+    <string name="sync_cause_network">Le serveur est injoignable. Vos modifications sont gardées ici et seront envoyées plus tard.</string>
+    <string name="sync_cause_authentication">Le serveur a refusé la clé SSH. La synchro automatique est suspendue, car des refus répétés peuvent faire bannir votre adresse. Vérifiez l\'utilisateur et la présence de la clé publique sur le serveur, puis essayez une fois.</string>
+    <string name="sync_cause_host_key">L\'identité du serveur n\'est pas confirmée. La synchro automatique est suspendue jusqu\'à votre vérification.</string>
+    <string name="sync_cause_access_denied">Le serveur n\'autorise pas ce compte à utiliser le dossier.</string>
+    <string name="sync_cause_path_missing">Le répertoire distant n\'existe pas. Vérifiez-le dans les réglages.</string>
+    <string name="sync_cause_refused">Le serveur a refusé une opération. Rien n\'est perdu.</string>
+    <string name="sync_cause_busy">Un autre appareil est en train de synchroniser. Un nouvel essai suivra.</string>
+    <string name="sync_cause_vault_missing">Le coffre a disparu du serveur. Il est toujours complet sur cet appareil.</string>
+    <string name="sync_cause_vault_damaged">Le coffre du serveur est vide ou abîmé. Il n\'a pas été utilisé, et votre coffre d\'ici est intact.</string>
+    <string name="sync_cause_vault_too_large">Le coffre du serveur est anormalement gros. Il n\'a pas été utilisé.</string>
+    <string name="sync_cause_local_storage">Impossible de lire ou d\'écrire le coffre sur cet appareil. Vérifiez l\'espace libre et le dossier du coffre.</string>
+    <string name="sync_cause_internal">Erreur inattendue. Votre coffre d\'ici est intact.</string>
+    <string name="sync_action_host_key">Vérifier l\'identité du serveur</string>
+    <string name="sync_action_conflicts">Choisir les versions à garder</string>
+    <string name="sync_action_password">Saisir le nouveau mot de passe</string>
+    <string name="sync_action_recreate">Remettre le coffre sur le serveur</string>
+    <string name="sync_action_failed">L\'opération n\'a pas pu aboutir. Rien n\'est perdu ; réessayez.</string>
+    <string name="sync_recreate_message">Si vous l\'avez retiré exprès, ou si le serveur a été réinstallé, le coffre de cet appareil sera envoyé. Si le dossier configuré n\'est pas le bon, annulez et corrigez-le dans les réglages.</string>
+    <string name="sync_recreate_confirm">Envoyer</string>
+    <string name="sync_password_title">Mot de passe maître changé</string>
+    <string name="sync_password_message">Le mot de passe maître a été changé sur un autre appareil. Saisissez le nouveau pour l\'utiliser ici aussi.</string>
+    <string name="sync_password_field">Nouveau mot de passe maître</string>
+    <string name="sync_password_wrong">Ce n\'est pas le nouveau mot de passe.</string>
+    <string name="sync_password_confirm">L\'utiliser ici</string>
+    <string name="sync_password_keep_message">Ou gardez le mot de passe de cet appareil : il remplacera le nouveau sur le serveur et sera demandé sur les autres appareils.</string>
+    <string name="sync_password_keep">Garder le mot de passe d\'ici</string>
+    <string name="sync_password_adopted">Le nouveau mot de passe maître ouvre maintenant le coffre sur cet appareil.</string>
+    <string name="sync_password_biometric">Le déverrouillage par empreinte utilisait l\'ancien mot de passe et a été désactivé. Vous pouvez le réactiver dans les réglages.</string>
+    <string name="sync_conflicts_title">Versions à choisir</string>
+    <string name="sync_conflicts_message">Ces entrées ont changé ici et sur un autre appareil. Quitter cet écran reporte le choix : les deux versions sont conservées.</string>
+    <string name="sync_conflicts_changed">Cette entrée a changé entre-temps. Relisez les versions ci-dessous et choisissez de nouveau.</string>
+    <string name="sync_version_local">Sur cet appareil</string>
+    <string name="sync_version_remote">Sur le serveur</string>
+    <string name="sync_deleted_local">Supprimée sur cet appareil</string>
+    <string name="sync_deleted_remote">Supprimée sur le serveur</string>
+    <string name="sync_choose_local">Garder la version de cet appareil</string>
+    <string name="sync_choose_remote">Garder la version du serveur</string>
+    <string name="sync_choose_both">Garder les deux</string>
+    <string name="sync_choose_delete">La supprimer partout</string>
+    <string name="sync_type_password">Mot de passe</string>
+    <string name="sync_type_app">Application</string>
+    <string name="sync_type_ssh_key">Clé SSH</string>
+    <string name="sync_field_key_type">Type de clé</string>
+    <string name="sync_field_fingerprint">Empreinte</string>
+    <string name="sync_secrets_show">Afficher les secrets</string>
+    <string name="sync_secrets_hide">Masquer les secrets</string>
+    <string name="sync_private_key_hidden">Non affichée</string>
+    <string name="sync_value_yes">Oui</string>
+    <string name="sync_value_no">Non</string>
+    <string name="sync_value_empty">(vide)</string>
+    <string name="edit_received_title">Entrée changée par la synchro</string>
+    <string name="edit_received_modified">Une nouvelle version de cette entrée est arrivée d\'un autre appareil pendant votre saisie.</string>
+    <string name="edit_received_deleted">Cette entrée a été supprimée sur un autre appareil pendant votre saisie.</string>
+    <string name="edit_received_mine">Enregistrer la mienne</string>
+    <string name="edit_received_both">Garder les deux</string>
+    <string name="edit_received_theirs">Prendre la version reçue</string>
+    <string name="edit_received_recreate">Enregistrer comme nouvelle entrée</string>
+    <string name="edit_received_discard">Abandonner ma saisie</string>
+    <plurals name="sync_conflict_count">
+        <item quantity="one">%d choix à faire</item>
+        <item quantity="many">%d choix à faire</item>
+        <item quantity="other">%d choix à faire</item>
+    </plurals>
 </resources>

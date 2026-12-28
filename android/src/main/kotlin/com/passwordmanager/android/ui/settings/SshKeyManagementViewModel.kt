@@ -2,12 +2,13 @@ package com.passwordmanager.android.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.jcraft.jsch.JSch
 import com.jcraft.jsch.KeyPair
 import com.passwordmanager.android.data.SessionHolder
+import com.passwordmanager.android.data.SshCrypto
 import com.passwordmanager.util.SecureCharsets
 import com.passwordmanager.util.SecureWiper
 import com.passwordmanager.vault.SshKeyEntry
+import com.passwordmanager.vault.SshKeyService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,9 +42,13 @@ class SshKeyManagementViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(SshKeyManagementUiState())
     val uiState: StateFlow<SshKeyManagementUiState> = _uiState.asStateFlow()
 
+    init {
+        viewModelScope.launch { sessionHolder.vaultChanges.collect { load() } }
+    }
+
     fun load() {
         val vault = sessionHolder.vault ?: return
-        val metas = vault.sshKeyEntries.map { entry ->
+        val metas = SshKeyService(vault).activeList.map { entry ->
             SshKeyMeta(
                 id = entry.id,
                 name = entry.title ?: "",
@@ -52,7 +57,7 @@ class SshKeyManagementViewModel @Inject constructor(
                 createdAt = entry.createdAt ?: ""
             )
         }
-        _uiState.update { it.copy(keys = metas, error = null) }
+        _uiState.update { it.copy(keys = metas) }
     }
 
     fun generateKey(name: String, type: String) {
@@ -62,14 +67,16 @@ class SshKeyManagementViewModel @Inject constructor(
         }
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val jsch = JSch()
+                val jsch = SshCrypto.newJsch()
                 val keyType = if (type == "RSA") KeyPair.RSA else KeyPair.ED25519
                 val keySize = if (type == "RSA") 4096 else 0
                 val kpair = KeyPair.genKeyPair(jsch, keyType, keySize)
 
                 val privOut = ByteArrayOutputStream()
                 val pubOut = ByteArrayOutputStream()
-                kpair.writePrivateKey(privOut)
+                // JSch ne sait écrire une clé ED25519 que dans ce format, qu'il sait relire.
+                if (keyType == KeyPair.ED25519) kpair.writeOpenSSHv1PrivateKey(privOut, null)
+                else kpair.writePrivateKey(privOut)
                 kpair.writePublicKey(pubOut, name)
                 val fingerprint = kpair.getFingerPrint()
                 kpair.dispose()
@@ -100,10 +107,21 @@ class SshKeyManagementViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Import from raw bytes (e.g. file picker). Validates with JSch, stores in vault.
-     */
-    fun importKeyFromBytes(name: String, pemBytes: ByteArray) {
+    /** Import from raw bytes (e.g. file picker). Validates with JSch, stores in vault. */
+    fun importKeyFromBytes(name: String, pemBytes: ByteArray) =
+        importKey(name, pemBytes, errorKey = "ssh_key_invalid")
+
+    /** Import from pasted text content. Validates with JSch, stores in vault. */
+    fun importKeyFromContent(name: String, content: String) {
+        if (content.isBlank()) return
+        // Normalize pasted content: strip trailing whitespace per line, normalize line endings
+        val normalized = content.split(Regex("\\r?\\n"))
+            .joinToString("\n") { it.trimEnd() }
+            .trim() + "\n"
+        importKey(name, normalized.toByteArray(Charsets.UTF_8), errorKey = "ssh_key_import_content_error")
+    }
+
+    private fun importKey(name: String, pemBytes: ByteArray, errorKey: String) {
         if (name.isBlank()) {
             pemBytes.fill(0)
             _uiState.update { it.copy(error = "ssh_key_name_required") }
@@ -111,8 +129,7 @@ class SshKeyManagementViewModel @Inject constructor(
         }
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val jsch = JSch()
-                val kpair = KeyPair.load(jsch, pemBytes, null)
+                val kpair = KeyPair.load(SshCrypto.newJsch(), pemBytes, null)
 
                 val pubOut = ByteArrayOutputStream()
                 kpair.writePublicKey(pubOut, name)
@@ -126,8 +143,6 @@ class SshKeyManagementViewModel @Inject constructor(
                 kpair.dispose()
 
                 val privChars = SecureCharsets.toChars(pemBytes)
-                pemBytes.fill(0)
-
                 val entry = SshKeyEntry(name, privChars, pubOut.toString(Charsets.UTF_8), type, fingerprint)
                 SecureWiper.wipe(privChars)
 
@@ -136,64 +151,17 @@ class SshKeyManagementViewModel @Inject constructor(
                 sessionHolder.save()
                 load()
             } catch (e: Exception) {
+                _uiState.update { it.copy(error = errorKey) }
+            } finally {
                 pemBytes.fill(0)
-                _uiState.update { it.copy(error = "ssh_key_invalid") }
-            }
-        }
-    }
-
-    /**
-     * Import from pasted text content. Validates with JSch, stores in vault.
-     */
-    fun importKeyFromContent(name: String, content: String) {
-        if (name.isBlank()) {
-            _uiState.update { it.copy(error = "ssh_key_name_required") }
-            return
-        }
-        if (content.isBlank()) return
-        // Normalize pasted content: strip trailing whitespace per line, normalize line endings
-        val normalized = content.split(Regex("\\r?\\n"))
-            .joinToString("\n") { it.trimEnd() }
-            .trim() + "\n"
-        val pemBytes = normalized.toByteArray(Charsets.UTF_8)
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val jsch = JSch()
-                val kpair = KeyPair.load(jsch, pemBytes, null)
-
-                val pubOut = ByteArrayOutputStream()
-                kpair.writePublicKey(pubOut, name)
-                val fingerprint = kpair.getFingerPrint()
-                val type = when (kpair.keyType) {
-                    KeyPair.RSA -> "RSA"
-                    KeyPair.ED25519 -> "ED25519"
-                    KeyPair.ECDSA -> "ECDSA"
-                    else -> "UNKNOWN"
-                }
-                kpair.dispose()
-
-                val privChars = SecureCharsets.toChars(pemBytes)
-                pemBytes.fill(0)
-
-                val entry = SshKeyEntry(name, privChars, pubOut.toString(Charsets.UTF_8), type, fingerprint)
-                SecureWiper.wipe(privChars)
-
-                val vault = sessionHolder.vault ?: return@launch
-                vault.addSshKeyEntry(entry)
-                sessionHolder.save()
-                load()
-            } catch (e: Exception) {
-                pemBytes.fill(0)
-                _uiState.update { it.copy(error = "ssh_key_import_content_error") }
             }
         }
     }
 
     fun deleteKey(keyId: String) {
         val vault = sessionHolder.vault ?: return
-        val entry = vault.sshKeyEntriesMutable.find { it.id == keyId } ?: return
-        entry.wipe()
-        vault.sshKeyEntriesMutable.remove(entry)
+        // Marque de suppression, pas un retrait : sinon la synchro ferait revenir la clé.
+        if (!SshKeyService(vault).deleteEntry(keyId)) return
         viewModelScope.launch(Dispatchers.IO) { sessionHolder.save() }
         load()
     }

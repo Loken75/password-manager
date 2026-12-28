@@ -3,6 +3,7 @@ package com.passwordmanager.android.ui.navigation
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -18,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -35,6 +37,9 @@ import com.passwordmanager.android.ui.login.LoginScreen
 import com.passwordmanager.android.ui.settings.CategoryManagementScreen
 import com.passwordmanager.android.ui.settings.ChangeMasterPasswordScreen
 import com.passwordmanager.android.ui.settings.SettingsScreen
+import com.passwordmanager.android.ui.sync.SyncDialogs
+import com.passwordmanager.android.ui.sync.SyncStatusBar
+import com.passwordmanager.android.ui.sync.SyncViewModel
 import com.passwordmanager.android.ui.settings.SshKeyManagementScreen
 import com.passwordmanager.android.ui.vault.*
 
@@ -416,23 +421,33 @@ private fun VaultTabHost(
         coroutineScope.launch { pagerState.animateScrollToPage(index) }
     }
 
-    HorizontalPager(
-        state = pagerState,
-        modifier = Modifier.fillMaxSize()
-    ) { page ->
-        when (page) {
-            0 -> VaultListScreen(
-                onEntryClick = onPasswordEntryClick,
-                onNewEntry = onNewPasswordEntry,
-                onSelectPage = onSelectPage,
-                isCurrentPage = pagerState.currentPage == 0
-            )
-            1 -> AppListScreen(
-                onEntryClick = onAppEntryClick,
-                onNewEntry = onNewAppEntry,
-                onSelectPage = onSelectPage,
-                isCurrentPage = pagerState.currentPage == 1
-            )
+    val syncViewModel: SyncViewModel = hiltViewModel()
+    val syncInfo by syncViewModel.info.collectAsStateWithLifecycle()
+    val onSyncNow: (() -> Unit)? = if (syncInfo != null) syncViewModel::syncNow else null
+    SyncDialogs(syncViewModel)
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.weight(1f)
+        ) { page ->
+            when (page) {
+                0 -> VaultListScreen(
+                    onEntryClick = onPasswordEntryClick,
+                    onNewEntry = onNewPasswordEntry,
+                    onSelectPage = onSelectPage,
+                    isCurrentPage = pagerState.currentPage == 0,
+                    onSyncNow = onSyncNow
+                )
+                1 -> AppListScreen(
+                    onEntryClick = onAppEntryClick,
+                    onNewEntry = onNewAppEntry,
+                    onSelectPage = onSelectPage,
+                    isCurrentPage = pagerState.currentPage == 1,
+                    onSyncNow = onSyncNow
+                )
+            }
         }
+        syncInfo?.let { SyncStatusBar(it, onClick = syncViewModel::openDetails) }
     }
 }

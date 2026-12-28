@@ -8,6 +8,7 @@ import com.passwordmanager.android.test.FakeBiometricHelper
 import com.passwordmanager.android.test.FakeConfigRepository
 import com.passwordmanager.android.test.FakeWorkspaceManager
 import com.passwordmanager.android.test.MainDispatcherExtension
+import com.passwordmanager.android.test.SyncFixture
 import com.passwordmanager.android.test.TestSessionHelper
 import com.passwordmanager.config.ThemeMode
 import org.junit.jupiter.api.AfterEach
@@ -27,6 +28,7 @@ class SettingsViewModelTest {
     @TempDir
     lateinit var tempDir: Path
 
+    private val syncFixture = SyncFixture()
     private lateinit var configRepo: FakeConfigRepository
     private lateinit var biometricHelper: FakeBiometricHelper
     private lateinit var hostKeyStore: SshHostKeyStore
@@ -38,7 +40,7 @@ class SettingsViewModelTest {
         TestSessionHelper.unlockWithEmptyVault(tempDir)
         biometricHelper = FakeBiometricHelper()
         hostKeyStore = SshHostKeyStore(File(tempDir.toFile(), "ssh_known_hosts"))
-        viewModel = SettingsViewModel(configRepo, biometricHelper, SessionHolder, hostKeyStore, FakeWorkspaceManager(tempDir.toString()))
+        viewModel = SettingsViewModel(configRepo, biometricHelper, SessionHolder, hostKeyStore, FakeWorkspaceManager(tempDir.toString()), syncFixture.manager)
     }
 
     @AfterEach
@@ -104,14 +106,14 @@ class SettingsViewModelTest {
     @Test
     fun `biometric unavailable hides toggle`() {
         biometricHelper.available = false
-        viewModel = SettingsViewModel(configRepo, biometricHelper, SessionHolder, hostKeyStore, FakeWorkspaceManager(tempDir.toString()))
+        viewModel = SettingsViewModel(configRepo, biometricHelper, SessionHolder, hostKeyStore, FakeWorkspaceManager(tempDir.toString()), syncFixture.manager)
         assertFalse(viewModel.uiState.value.biometricAvailable)
     }
 
     @Test
     fun `biometric available shows toggle`() {
         biometricHelper.available = true
-        viewModel = SettingsViewModel(configRepo, biometricHelper, SessionHolder, hostKeyStore, FakeWorkspaceManager(tempDir.toString()))
+        viewModel = SettingsViewModel(configRepo, biometricHelper, SessionHolder, hostKeyStore, FakeWorkspaceManager(tempDir.toString()), syncFixture.manager)
         assertTrue(viewModel.uiState.value.biometricAvailable)
     }
 
@@ -123,7 +125,7 @@ class SettingsViewModelTest {
     @Test
     fun `biometric enabled reflects config state`() {
         configRepo.setBiometricEnabled("testuser", true)
-        viewModel = SettingsViewModel(configRepo, biometricHelper, SessionHolder, hostKeyStore, FakeWorkspaceManager(tempDir.toString()))
+        viewModel = SettingsViewModel(configRepo, biometricHelper, SessionHolder, hostKeyStore, FakeWorkspaceManager(tempDir.toString()), syncFixture.manager)
         assertTrue(viewModel.uiState.value.biometricEnabled)
     }
 
@@ -133,7 +135,7 @@ class SettingsViewModelTest {
         configRepo.setBiometricEncryptedPassword("testuser", byteArrayOf(1, 2, 3))
         configRepo.setBiometricIv("testuser", byteArrayOf(4, 5, 6))
 
-        viewModel = SettingsViewModel(configRepo, biometricHelper, SessionHolder, hostKeyStore, FakeWorkspaceManager(tempDir.toString()))
+        viewModel = SettingsViewModel(configRepo, biometricHelper, SessionHolder, hostKeyStore, FakeWorkspaceManager(tempDir.toString()), syncFixture.manager)
         viewModel.disableBiometric()
 
         assertFalse(viewModel.uiState.value.biometricEnabled)
@@ -163,5 +165,19 @@ class SettingsViewModelTest {
         viewModel.showBiometricPasswordPrompt()
         viewModel.updateBiometricPasswordInput("mypassword")
         assertEquals("mypassword", viewModel.uiState.value.biometricPasswordInput)
+    }
+
+    @Test
+    fun `les reglages de synchro s'appliquent en quittant l'ecran, une seule fois`() {
+        SessionHolder.init(syncFixture.repository, syncFixture.manager)
+        syncFixture.unlockAndSync()
+        val before = syncFixture.server.connections
+        "serveur".indices.forEach { viewModel.setSftpHost("serveur".take(it + 1)) }
+        syncFixture.timer.runNow()
+        assertEquals(before, syncFixture.server.connections)
+        viewModel.applySyncSettings()
+        viewModel.applySyncSettings()
+        syncFixture.timer.runNow()
+        assertEquals(before + 1, syncFixture.server.connections)
     }
 }

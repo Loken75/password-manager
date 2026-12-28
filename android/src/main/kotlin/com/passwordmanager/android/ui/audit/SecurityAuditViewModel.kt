@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -60,6 +61,7 @@ class SecurityAuditViewModel @Inject constructor(
 
     init {
         runAudit()
+        viewModelScope.launch { sessionHolder.vaultChanges.drop(1).collect { runAudit() } }
     }
 
     fun runAudit() {

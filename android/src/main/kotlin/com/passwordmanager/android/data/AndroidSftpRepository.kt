@@ -9,7 +9,7 @@ import com.jcraft.jsch.SftpException
 import com.passwordmanager.sync.RemoteException
 import com.passwordmanager.sync.RemoteException.Kind
 import com.passwordmanager.sync.RemoteFile
-import com.passwordmanager.sync.RemoteSyncRepository
+
 import com.passwordmanager.sync.RemoteVaultRepository
 import com.passwordmanager.util.SecureCharsets
 import com.passwordmanager.util.SecureWiper
@@ -20,10 +20,8 @@ import java.io.FileNotFoundException
 import java.io.IOException
 
 /**
- * Android SFTP implementation of the shared [RemoteSyncRepository] (JSch + pinned
- * host-key verification via [SftpHostKeyVerifier]). Centralises the connection and
- * transfer logic that was previously duplicated inline in VaultListViewModel and
- * SettingsViewModel, so host-key handling lives in one place.
+ * Client SFTP d'Android pour le moteur commun (JSch + pinned host-key verification via
+ * [SftpHostKeyVerifier]).
  *
  * Not thread-safe: one repository instance drives a single connect/transfer/disconnect
  * cycle. [connect] may throw [UnknownHostKeyException]/[HostKeyChangedException], which
@@ -42,14 +40,14 @@ class AndroidSftpRepository(
     private val hostKeyStore: SshHostKeyStore,
     private val connectTimeoutMs: Int = 15_000,
     private val channelTimeoutMs: Int = 10_000
-) : RemoteSyncRepository, RemoteVaultRepository {
+) : RemoteVaultRepository {
 
     private var jsch: JSch? = null
     private var session: Session? = null
     private var channel: ChannelSftp? = null
 
     override fun connect() {
-        val j = JSch()
+        val j = SshCrypto.newJsch()
         val bytes = keyBytes
         when {
             bytes != null -> j.addIdentity("vault_key", bytes, null, null)
@@ -78,41 +76,21 @@ class AndroidSftpRepository(
 
     private fun remote(remoteFilename: String): String = "$remotePath/$remoteFilename"
 
-    /**
-     * Seule la réponse « fichier absent » du serveur vaut absence. Toute autre erreur remonte :
-     * l'appelant écrase le serveur quand il croit le fichier absent.
-     */
-    override fun remoteFileExists(remoteFilename: String): Boolean =
+    /** Seule la réponse « fichier absent » du serveur vaut absence. Toute autre erreur remonte. */
+    internal fun exists(name: String): Boolean =
         try {
-            modifiedMillis(remoteFilename)
+            modifiedMillis(name)
             true
         } catch (e: RemoteException) {
             if (e.kind != Kind.NOT_FOUND) throw e
             false
         }
 
-    override fun getRemoteLastModified(remoteFilename: String): Long =
-        try {
-            (channel?.lstat(remote(remoteFilename))?.mTime?.toLong() ?: 0L) * 1000L
-        } catch (_: Exception) {
-            0L
-        }
-
-    override fun uploadFile(localPath: String, remoteFilename: String) {
-        val ch = channel ?: throw IllegalStateException("Not connected")
-        ch.put(localPath, remote(remoteFilename), ChannelSftp.OVERWRITE)
-    }
-
-    override fun downloadFile(remoteFilename: String, localPath: String) {
-        val ch = channel ?: throw IllegalStateException("Not connected")
-        ch.get(remote(remoteFilename), localPath)
-    }
-
     /**
      * Connects and immediately disconnects, returning whether the session came up.
      * Host-key exceptions propagate (so the caller can prompt to pin the key).
      */
-    override fun testConnection(): Boolean =
+    fun testConnection(): Boolean =
         try {
             connect()
             val ok = session?.isConnected == true
@@ -136,7 +114,7 @@ class AndroidSftpRepository(
         while (t != null) {
             val message = t.message.orEmpty().lowercase()
             when {
-                t is UnknownHostKeyException || t is HostKeyChangedException ||
+                t is UntrustedHostKeyException ||
                     t is JSchHostKeyException || "hostkey" in message || "host key" in message ->
                     return Kind.HOST_KEY
                 // Refus du serveur, clé illisible ou fichier de clé introuvable.
@@ -187,7 +165,7 @@ class AndroidSftpRepository(
             true
         } catch (e: RemoteException) {
             // SFTP v3 n'a pas de code « existe déjà » : on vérifie avant de conclure.
-            if (e.kind != Kind.OTHER || !remoteFileExists(name)) throw e
+            if (e.kind != Kind.OTHER || !exists(name)) throw e
             false
         }
 
