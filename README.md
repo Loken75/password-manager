@@ -201,7 +201,7 @@ Apres connexion, l'interface se compose de :
 | Deverrouillage biometrique (empreinte digitale) | Non | Oui (BiometricPrompt + AndroidKeyStore) |
 | Verrouillage automatique | Oui | Oui |
 | Verrouillage ecran eteint | Non | Oui |
-| Synchronisation SFTP bidirectionnelle (tous types) | Oui (cle fichier ou cle du coffre) | Oui |
+| Synchronisation SFTP bidirectionnelle (tous types) | Oui, automatique (cle fichier ou cle du coffre) | Oui, automatique (cle du coffre) |
 | Resolution de conflits (fusion par entree, tous types) | Oui | Oui |
 | Dossier de travail configurable (workspace) | Oui (dossier libre + recents, selecteur au login et parametres) | Oui (via SAF) |
 | Service d'auto-remplissage (mots de passe uniquement) | Non | Oui (API 26+) |
@@ -228,7 +228,7 @@ Indicateur de force : Faible (rouge), Moyen (orange), Fort (vert), Tres fort (bl
 
 ## Import / Export
 
-Import et export unifies via une popup parametrable proposant 3 formats : **CSV**, **JSON** et **coffre chiffre (.enc)**. Les 3 types d'entrees sont geres : le CSV inclut une colonne `type` pour distinguer mots de passe et applications (retrocompatible : un CSV sans colonne `type` est importe comme mots de passe) ; le JSON gere automatiquement les 3 listes (mots de passe, applications, cles SSH). Les cles SSH sont incluses en JSON et .enc uniquement, pas en CSV. Parseur CSV conforme **RFC 4180** (supporte les retours a la ligne entre guillemets). Detection automatique du separateur (`,` ou `;`) et des colonnes via alias multilingues (incluant email et pseudo). Limite : 10 000 entrees par import. Pour CSV et JSON, les donnees exportees ne sont **pas chiffrees** (avertissement affiche). Protection anti-injection de formules pour les tableurs. L'import d'un coffre chiffre demande le mot de passe maitre du coffre source (avec option afficher/masquer). L'import fonctionne par **fusion** : les entrees importees sont ajoutees au coffre existant sans ecraser les donnees en place.
+Import et export unifies via une popup parametrable proposant 3 formats : **CSV**, **JSON** et **coffre chiffre (.enc)**. Les 3 types d'entrees sont geres : le CSV inclut une colonne `type` pour distinguer mots de passe et applications (retrocompatible : un CSV sans colonne `type` est importe comme mots de passe) ; le JSON gere automatiquement les 3 listes (mots de passe, applications, cles SSH). Les cles SSH sont incluses en JSON et .enc uniquement, pas en CSV. Parseur CSV conforme **RFC 4180** (supporte les retours a la ligne entre guillemets). Detection automatique du separateur (`,` ou `;`) et des colonnes via alias multilingues (incluant email et pseudo). Limite : 10 000 entrees par import. Pour CSV et JSON, les donnees exportees ne sont **pas chiffrees** (avertissement affiche). Protection anti-injection de formules pour les tableurs. L'import d'un coffre chiffre demande le mot de passe maitre du coffre source (avec option afficher/masquer). L'import fonctionne par **fusion** : les entrees importees sont ajoutees au coffre existant sans ecraser les donnees en place. Pour un coffre chiffre, une entree deja presente a l'identique est ignoree et une version differente est ajoutee a cote.
 
 Sur Android, l'import/export utilise le Storage Access Framework (SAF) — selecteur de fichiers systeme.
 
@@ -238,25 +238,24 @@ Sur Android, l'import/export utilise le Storage Access Framework (SAF) — selec
 
 Disponible sur **desktop** et **Android**.
 
-**Sur desktop**, la synchronisation est automatique : au déverrouillage, quelques secondes après chaque
-enregistrement, puis toutes les cinq minutes. Le coffre local reste complet et utilisable hors ligne. L'application ne
-tranche jamais seule un conflit : elle le signale dans la barre de statut et demande quelle version garder.
+Les deux clients utilisent le même moteur (`SyncEngine`, dans `:core`), pour les trois types d'entrées :
 
-Côté serveur : port 22, un utilisateur dédié limité au SFTP, un répertoire distant tel que `/coffres`, et une clé SSH
-par appareil. Une clé ED25519 se crée dans **Paramètres > Clés SSH** ; sa clé publique se copie depuis l'onglet
-Synchronisation. À la première connexion, l'empreinte du serveur est montrée et doit être confirmée.
+- Synchronisation automatique : au déverrouillage, quelques secondes après chaque enregistrement, puis toutes les cinq
+  minutes. Android synchronise aussi au retour dans l'application et au passage en arrière-plan.
+- Coffre local complet, utilisable hors ligne : les modifications partent au retour de la connexion. Le serveur ne voit
+  que le fichier chiffré.
+- Fusion à trois voies par entrée (dernier état synchronisé, local, distant) : ce qui n'a changé que d'un côté est
+  repris sans question.
+- Conflit (entrée changée des deux côtés, ou supprimée d'un côté et modifiée de l'autre) : l'application ne tranche
+  jamais seule. Elle montre les deux versions et demande laquelle garder, ou les deux.
+- Authentification par clé SSH uniquement : clé du coffre (les deux clients) ou fichier (desktop).
+- Identité du serveur toujours vérifiée : empreinte à confirmer à la première connexion, alerte si elle change.
 
-**Commun, ou propre à Android :**
+**Côté serveur** : port 22, un utilisateur dédié limité au SFTP, un répertoire distant tel que `/coffres`, et une clé
+SSH par appareil. Créer une clé ED25519 dans l'application, puis autoriser sa clé publique sur le serveur :
 
-- Synchronisation **bidirectionnelle** avec fusion par entree (`EntryMerger` generique, tous types)
-- Comparaison par empreinte SHA-256 (local vs distant)
-- Mode hors-ligne : les modifications restent dans le coffre local et partent au retour de la connexion
-- Résolution de conflits interactive : les deux versions côte à côte, champ par champ, suppressions comprises
-- Fusion automatique si aucun conflit (entrees uniquement locales + uniquement distantes)
-- Authentification par cle SSH uniquement (fichier ou cle du coffre-fort sur desktop)
-- Identité du serveur toujours vérifiée ; une clé d'hôte qui change est refusée
-
-**Android** utilise le moteur commun `SyncEngine` : fusion a trois voies par entree, sans rien trancher seul. Une entree changee ou supprimee des deux cotes attend le choix de l'utilisateur (version de l'appareil, du serveur, ou les deux). La cle du serveur est epinglee apres verification de son empreinte. Exemple de reglages : port `22`, utilisateur dedie, repertoire distant `/coffres`, cle ED25519 generee dans l'application (Parametres > Gerer les cles SSH > Partager la cle publique).
+- desktop : **Paramètres > Clés SSH**, puis **Copier la clé publique** dans l'onglet Synchronisation ;
+- Android : **Paramètres > Gérer les clés SSH > Partager la clé publique**.
 
 ---
 
@@ -372,8 +371,8 @@ password-manager/
 |   |                                  # VaultJsonCodec + JsonCharWriter/JsonCharReader (codec JSON, secrets en char[])
 |   +-- vault/store/                   # VaultStore (abstraction stockage), FileVaultStore
 |   +-- security/                      # HibpChecker (detection de mots de passe compromis)
-|   +-- sync/                          # EntryMerger, SyncService (moteur), LocalRepository,
-|   |                                  # LocalSyncRepository, RemoteSyncRepository, ConflictStrategy
+|   +-- sync/                          # SyncEngine, SyncScheduler, ThreeWayMerger, SyncStateStore,
+|   |                                  # RemoteVaultRepository (interface), EntryImporter, ConflictStrategy
 |   +-- config/                        # AppConfig, AppVersion, StorageMode, ThemeMode
 |   +-- update/                        # UpdateChecker, UpdateInfo, VersionComparator
 |   +-- util/                          # SecureWiper, FileSecurityUtils, PasswordValidator, FaviconService
@@ -398,29 +397,26 @@ password-manager/
 
 ### Tests
 
-**693 tests** unitaires et d'integration dans `:core` (471), `:desktop` (77) et `:android` (145) — dont des tests d'integration SFTP reels via un serveur embarque :
+**664 tests** unitaires et d'integration dans `:core` (443), `:desktop` (77) et `:android` (144) — dont des tests d'integration SFTP reels via un serveur embarque :
 
 | Module | Classe de test | Tests | Description |
 |---|---|:---:|---|
-| vault | `VaultServiceTest` | 33 | CRUD mots de passe, recherche, tri, favoris, filtre, doublons, categories, timestamps |
+| vault | `VaultServiceTest` | 34 | CRUD mots de passe, recherche, tri, favoris, filtre, doublons, categories, timestamps |
 | vault | `VaultImporterTest` | 33 | CSV (separateurs, alias, BOM, sanitisation, favoris, RFC 4180, round-trip multi-type), JSON, limites |
 | security | `SecurityAuditTest` | 31 | IV, KDF, memoire, permissions, format, import/export, generateur |
-| sync | `SyncServiceTest` | 33 | Synchronisation, hash a 3 voies, conflits, mode hors-ligne, mode local (tous types) |
-| **android** | `LoginViewModelTest` | 27 | Etat initial, biometrie, selection utilisateur, login, enrollment, creation utilisateur |
+| **android** | `LoginViewModelTest` | 31 | Etat initial, biometrie, selection utilisateur, login, enrollment, creation utilisateur |
 | vault | `VaultTest` | 24 | Constructeurs, add/remove (3 types), dedup par id, unmodifiable views, mutable accessors, wipe, ensureInitialized, settings |
-| sync | `LocalRepositoryTest` | 17 | Path traversal, CRUD, pending, backups |
-| vault | `VaultManagerIntegrationTest` | 16 | Cycle complet avec vraie crypto, validation username |
+| vault | `VaultManagerIntegrationTest` | 15 | Cycle complet avec vraie crypto, validation username |
 | util | `PasswordValidatorTest` | 15 | Politique mot de passe maitre, rejet des mots de passe courants |
 | crypto | `CryptoServiceTest` | 14 | Enveloppe DEK/KEK, chiffrement, AAD, changement mdp, tampering, legacy |
 | update | `VersionComparatorTest` | 13 | Comparaison semantique, pre-release, null, egalite |
-| **android** | `SettingsViewModelTest` | 13 | Configuration initiale, theme, langue, auto-lock, clipboard, toggle biometrique |
+| **android** | `SettingsViewModelTest` | 14 | Configuration initiale, theme, langue, auto-lock, clipboard, toggle biometrique |
 | **desktop** | `ConfigEncryptorTest` | 11 | Round-trip, caracteres speciaux, corruption, unicite IV |
 | **android** | `GeneratorViewModelTest` | 11 | Etat initial, generation, longueur, toggles, force, nettoyage |
-| sync | `EntryMergerTest` | 13 | Fusion generique, conflits exclus du merge (R1), entrees identiques (tous types) |
-| crypto | `VaultSessionTest` | 10 | Destroy idempotent, AutoCloseable, copies defensives, updateEnvelope |
+| crypto | `VaultSessionTest` | 12 | Destroy idempotent, AutoCloseable, copies defensives, updateEnvelope |
 | vault | `VaultExporterTest` | 9 | CSV multi-types, JSON multi-types, injection, favoris, round-trip |
 | crypto | `PasswordStrengthAnalyzerTest` | 9 | Niveaux de force, score, cas limites |
-| **android** | `EntryEditViewModelTest` | 9 | Formulaire CRUD, sauvegarde, validation, toggle favori |
+| **android** | `EntryEditViewModelTest` | 12 | Formulaire CRUD, sauvegarde, validation, toggle favori |
 | **android** | `ChangeMasterPasswordViewModelTest` | 9 | Validation, mismatch, nettoyage onCleared, invalidation biometrique |
 | vault | `SshKeyEntryTest` | 8 | Constructeur, copies defensives, wipe, equals/hashCode, tombstone |
 | vault | `SshKeyServiceTest` | 10 | CRUD cles SSH, recherche (titre/type/empreinte), tri, favoris, operations en masse |
@@ -430,23 +426,28 @@ password-manager/
 | vault | `AppEntryTest` | 6 | Constructeur, copies defensives pin, wipe, equals/hashCode |
 | **desktop** | `LanguageManagerTest` | 6 | Singleton, getString, setLanguage, langues disponibles |
 | **desktop** | `AutoLockManagerTest` | 5 | Idempotence start, cleanup, lifecycle, listener |
-| util | `FaviconServiceTest` | 7 | Extraction domaine, cache disque, favicon null, validation image (anti-HTML) |
+| util | `FaviconServiceTest` | 8 | Extraction domaine, cache disque, favicon null, validation image (anti-HTML) |
 | security | `HibpCheckerTest` | 5 | Null, vide, entree valide, caracteres speciaux, unicode |
 | **android** | `SecurityAuditViewModelTest` | 5 | Audit vide, faibles, dupliques, anciens, total |
 | **android** | `EntryDetailViewModelTest` | 5 | Chargement, visibilite, suppression |
-| util | `DateUtilsTest` | 5 | ISO 8601, round-trip, parsing valide/invalide/null |
+| util | `DateUtilsTest` | 6 | ISO 8601, round-trip, parsing valide/invalide/null |
 | crypto | `PasswordGeneratorTest` | 5 | Longueur, types, exclusion ambigus |
-| **desktop** | `ConfigManagerTest` | 3 | Valeurs par defaut, persistance |
+| **desktop** | `ConfigManagerTest` | 6 | Valeurs par defaut, persistance |
 | vault | `VaultJsonCodecTest` | 8 | Codec JSON maison : round-trip, caracteres pieges, retro-compat Gson, echec propre (R3) |
 | **android** | `SshHostKeyStoreTest` | 10 | Epinglage host-key SFTP : empreinte SHA-256, Match/Unknown/Changed, persistance (C2) |
 | **android** | `AutofillDomainMatcherTest` | 6 | Matching autofill : exact/sous-domaine, rejet parent et look-alike (R10) |
-| **android** | `PinningHostKeyRepositoryTest` | 4 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
+| **android** | `PinningHostKeyRepositoryTest` | 5 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
 | **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest` | 25 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage |
 | **desktop** | `DesktopSyncSftpTest` | 13 | Deux PC sur un vrai SFTP : conflit, suppression, mot de passe changé, coupure, clé refusée, fermeture, verrouillage |
 | **desktop** | `KnownHostsTest` | 3 | Clé d'hôte inconnue, confirmée, changée |
 | **desktop** | `SyncViewsTest` | 9 | États, textes des deux langues, présentation des conflits |
 | **desktop** | `SshKeysTest` | 4 | Clés créées par l'application, utilisées par JSch |
-| | | **~526** | |
+| sync | `SyncEngineTest` | 68 | Moteur commun : fusion, conflits, suppressions, coupures a chaque etape, verrou distant, mot de passe change ailleurs, distant douteux |
+| sync | `SyncConvergenceTest` | 30 | Scenarios aleatoires a plusieurs appareils : convergence sans perte silencieuse |
+| sync | `SyncSchedulerTest` | 13 | Declenchement, regroupement des enregistrements, reprise hors ligne, blocage |
+| sync | `EntryImporterTest` | 15 | Import d'un `.enc` sans rien ecraser (3 types) |
+| | autres classes | 62 | |
+| | | **664** | |
 
 ---
 

@@ -206,7 +206,7 @@ Apres connexion, l'interface Android se compose de :
 - **Filtres** (feuille du bas, appliques en direct) : **multi-selection** par type — favoris, categories (page Mots de passe), force (page Mots de passe) — plus des filtres de dates. Aucun chip selectionne = tout est affiche ; il n'y a plus d'option "Toutes les categories"
 - **Liste scrollable** (LazyColumn) des entrees adaptee a l'onglet actif, avec favicon (ou avatar lettre), titre, et champs specifiques au type d'entree
 - **Selection multiple** : appui long sur une entree pour activer le mode selection, checkbox sur chaque entree, menu "Actions..." (changement de categorie pour les mots de passe, ajout/retrait des favoris, suppression en masse avec confirmation)
-- **Etat de la synchronisation** sous les listes, si un serveur est configure (voir [14.6](#146-android--synchronisation-automatique))
+- **Etat de la synchronisation** sous les listes, si un serveur est configure (voir [14.6](#146-particularites-dandroid))
 - **FAB** (bouton flottant) pour creer une nouvelle entree du type correspondant a l'onglet actif
 - **Barre de navigation du bas** : Coffre, Generateur, Audit, Parametres, et **Quitter** (deconnexion : verrouille la session et renvoie a l'ecran de connexion)
 - **Navigation** par ecrans : detail, edition, generateur, parametres, changement de mot de passe maitre, audit
@@ -651,7 +651,7 @@ Importe un fichier JSON au format d'export de l'application. Le format JSON supp
 
 Importe les entrees depuis un fichier coffre chiffre (`.enc`) provenant d'un autre utilisateur ou d'une sauvegarde. Un champ de mot de passe (masque par defaut, avec case a cocher **Afficher**) permet de saisir le mot de passe maitre du vault source. Les entrees dechiffrees (mots de passe, applications et cles SSH) sont **ajoutees par fusion** au coffre courant (les entrees existantes ne sont pas ecrasees).
 
-Sur Android, une entree deja presente a l'identique est ignoree ; si son contenu differe, la version importee est ajoutee a cote. Les entrees ajoutees prennent la date du jour, pour etre envoyees aux autres appareils.
+Sur les deux clients, une entree deja presente a l'identique est ignoree ; si son contenu differe, la version importee est ajoutee a cote. Une entree supprimee du coffre courant est restauree. Les entrees ajoutees prennent la date du jour, pour etre envoyees aux autres appareils. Les suppressions enregistrees dans le fichier source ne sont pas importees.
 
 ### 13.4. Export CSV
 
@@ -679,7 +679,7 @@ Sur Android, l'import et l'export utilisent le **Storage Access Framework (SAF)*
 
 ## 14. Synchronisation distante
 
-La synchronisation SFTP est disponible sur **desktop et Android**. Elle permet de maintenir le coffre synchronise entre plusieurs appareils via un serveur SFTP. La synchronisation porte sur les trois types d'entrees. La fusion par entree (`EntryMerger`) est appliquee aux 3 types (mots de passe, applications, cles SSH) sur les deux plateformes.
+La synchronisation SFTP est disponible sur **desktop et Android**. Elle permet de maintenir le coffre synchronise entre plusieurs appareils via un serveur SFTP. La synchronisation porte sur les trois types d'entrees. Les deux plateformes utilisent le meme moteur et suivent les memes regles : les sections 14.3 a 14.5 valent pour les deux, sauf mention contraire, et 14.6 precise ce qui est propre a Android.
 
 ### 14.1. Modes de stockage
 
@@ -718,8 +718,10 @@ comme source, puis **Copier la clé publique** pour l'ajouter sur le serveur.
 
 ### 14.3. Déroulement
 
-**Desktop** : la synchronisation est automatique au déverrouillage, quelques secondes après chaque enregistrement, puis
-toutes les cinq minutes. **Outils > Synchroniser maintenant** la lance à la main. L'état s'affiche dans la barre de
+La synchronisation est automatique au déverrouillage, quelques secondes après chaque enregistrement, puis toutes les
+cinq minutes.
+
+**Desktop** : **Outils > Synchroniser maintenant** la lance à la main. L'état s'affiche dans la barre de
 statut ; l'infobulle en donne la raison et l'heure du dernier succès. Aucune fenêtre ne s'ouvre d'elle-même : les
 questions attendent un clic sur l'état ou une synchronisation manuelle.
 
@@ -743,48 +745,19 @@ plus dix secondes en arrière-plan. **Verrouillage** : immédiat ; le reste part
 **Modification pendant une synchronisation** : si l'entrée ouverte dans un formulaire est changée ou supprimée par un
 autre appareil, l'application le signale à l'enregistrement et demande quoi garder.
 
-**Android** : la synchronisation se lance depuis le menu. Elle compare le coffre local, le coffre distant et le dernier etat synchronise via leurs empreintes SHA-256 (comparaison a **trois voies**, sans dependre d'horodatages) :
-- Empreintes locale et distante identiques : aucune action
-- Seul le local a change depuis la derniere synchro : envoi vers le serveur
-- Seul le distant a change : recuperation depuis le serveur
-- Les deux ont change : fusion par entree (voir 14.5), avec resolution de conflit si necessaire
-
 ### 14.4. Mode hors-ligne
 
-**Desktop** : les modifications restent dans le coffre local et partent dès que le serveur répond.
-
-**Android** : si le serveur est injoignable, les modifications sont mises en attente localement (fichier `.pending`). Elles sont automatiquement synchronisees lors de la prochaine connexion reussie.
+Les modifications restent dans le coffre local et partent dès que le serveur répond.
 
 ### 14.5. Gestion des conflits (fusion bidirectionnelle)
 
-**Desktop** : ce qui n'a changé que d'un côté est repris sans rien demander. Une entrée changée des deux côtés, ou
+Ce qui n'a changé que d'un côté est repris sans rien demander. Une entrée changée des deux côtés, ou
 modifiée d'un côté et supprimée de l'autre, est un conflit. Les deux versions sont montrées côte à côte, champs
-différents seulement, secrets masqués. Pour chacune : garder la version de ce PC, celle du serveur, ou les deux (en cas
+différents seulement, secrets masqués. Pour chacune : garder la version de cet appareil, celle du serveur, ou les deux (en cas
 de suppression : garder ou supprimer). Rien n'est choisi d'avance ; fermer la fenêtre remet à plus tard et rien n'est
 perdu.
 
-**Android** : lorsque le coffre a ete modifie a la fois localement et sur le serveur, le systeme effectue une **fusion par entree** (`EntryMerger`) :
-
-1. Les entrees presentes uniquement en local sont conservees
-2. Les entrees presentes uniquement sur le serveur sont ajoutees
-3. Les entrees presentes des deux cotes avec le meme `updatedAt` sont conservees telles quelles
-4. Les entrees presentes des deux cotes avec des `updatedAt` differents generent un **conflit**
-
-**Si aucun conflit** : la fusion est automatique, le resultat est sauvegarde localement et uploade sur le serveur.
-
-**Si des conflits existent** : un dialogue de resolution s'affiche avec une vue cote-a-cote (local / distant) pour chaque entree en conflit. Les champs affiches dans la comparaison sont adaptes au type d'entree (champs mot de passe, application ou cle SSH). L'utilisateur choisit la version a conserver pour chaque entree.
-
-**Fallback** : si la fusion echoue, l'ancien mode est propose :
-
-| Option | Comportement |
-|--------|-------------|
-| **Garder mes modifications locales** | Le coffre local ecrase la version distante |
-| **Utiliser la version du serveur** | Le coffre distant remplace la version locale |
-| **Sauvegarder les deux versions** | Une copie de sauvegarde locale horodatee est creee, puis la version distante est appliquee |
-
-### 14.6. Android : synchronisation automatique
-
-Sur Android, les sections 14.3 a 14.5 sont remplacees par ce qui suit.
+### 14.6. Particularites d'Android
 
 **Mise en place**
 
@@ -1056,7 +1029,7 @@ Alternativement, utilisez la **synchronisation SFTP** (desktop et Android) pour 
 | Generateur de mots de passe | Oui | Oui |
 | Analyse de securite + HIBP | Oui (entrees mot de passe uniquement) | Oui (entrees mot de passe uniquement) |
 | Import/export unifie (CSV/JSON/.enc) | Fichier > Importer.../Exporter... | Menu overflow > Importer.../Exporter... (SAF) |
-| Import sauvegarde chiffree | Oui | Oui |
+| Import sauvegarde chiffree | Oui, sans rien ecraser | Oui, sans rien ecraser |
 | Recherche en temps reel | Oui (champs adaptes au type d'entree) | Oui (champs adaptes au type d'entree) |
 | Tri | Menu de tri (icone ; criteres incl. dates creation/modification, sens croissant/decroissant) | Menu de tri (incl. force, dates creation/modification) + sens croissant/decroissant ; favoris toujours en tete |
 | Filtrage par categorie | Chips de filtres, multi-selection (mots de passe uniquement) | Feuille de filtres, multi-selection (mots de passe uniquement) |

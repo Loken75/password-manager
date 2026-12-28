@@ -107,8 +107,8 @@ Des scripts de lancement sont fournis dans `scripts/` :
   |               PasswordService, AppService, VaultImporter, VaultExporter, EntryFilter, SortField
   |-- vault/store/ VaultStore (abstraction stockage), FileVaultStore (java.nio.file)
   |-- security/   HibpChecker (k-Anonymity API)
-  |-- sync/       EntryMerger (fusion generique), SyncService (orchestration), LocalRepository,
-  |               LocalSyncRepository, RemoteSyncRepository (interfaces), ConflictStrategy
+  |-- sync/       SyncEngine, SyncScheduler, ThreeWayMerger, EntryType, SyncStateStore,
+  |               RemoteVaultRepository (interface), RemoteVaultWriter, EntryImporter, ConflictStrategy
   |-- config/     AppConfig, AppVersion, StorageMode, ThemeMode (modeles uniquement)
   |-- update/     UpdateChecker, UpdateInfo, VersionComparator
   +-- util/       SecureWiper, FileSecurityUtils, PasswordValidator, DateUtils, FaviconService
@@ -149,8 +149,8 @@ Main
               |-- VaultService (facade) ---- Vault ---- PasswordEntry[], AppEntry[], SshKeyEntry[]
               |     |-- PasswordService
               |     +-- AppService
-              |-- SyncService (sync, syncAfterMerge)
-              |     |-- LocalRepository
+              |-- DesktopSync (SyncEngine + SyncScheduler)
+              |     |-- SwingVaultThread, DeviceSyncState
               |     +-- SFTPRepository
               |-- DesktopUpdateManager (update)
               |     +-- UpdateChecker (core/update)
@@ -399,7 +399,7 @@ Les champs sensibles de la configuration (identifiants SFTP) sont chiffres au re
 | `PasswordEntry extends VaultItem` | Entree mot de passe (username, email, password `char[]`, url, category, tags) |
 | `AppEntry extends VaultItem` | Entree application (username, pin `char[]`) |
 | `Vault` | Modele de donnees du coffre (version, utilisateur, 3 listes : `entries` (passwords), `appEntries`, `sshKeyEntries`, categories, parametres). Constructeur prive no-arg pour la deserialisation Gson. `getEntries()`/`getCategories()`/`getSettings()` retournent des vues non-modifiables ; `*Mutable()` pour l'acces en mutation. `ensureInitialized()` garantit les collections non-null apres deserialisation |
-| `VaultManager` | Persistance : creation, chargement, sauvegarde, migration v1->v2, backup, import/export. Appelle `ensureInitialized()` apres chaque deserialisation Gson. `decryptVaultFile()` pour le dechiffrement d'un coffre externe |
+| `VaultManager` | Persistance : creation, chargement, sauvegarde, migration v1->v2, backup, import/export. Appelle `ensureInitialized()` apres chaque deserialisation Gson. |
 | `SshKeyEntry extends VaultItem` | Entree cle SSH (privateKey `char[]`, publicKey, keyType, fingerprint). Copie defensive / effacement securise sur `privateKey` |
 | `VaultService` | Facade delegant aux 3 sous-services (`PasswordService`, `AppService`, `SshKeyService`). Expose `getPasswordService()`, `getAppService()`, `getSshKeyService()` |
 | `SshKeyService extends BaseVaultService<SshKeyEntry>` | Operations specifiques cles SSH : recherche sur titre/type/empreinte |
@@ -423,9 +423,8 @@ Les champs sensibles de la configuration (identifiants SFTP) sont chiffres au re
 - Ecriture atomique : fichier temporaire -> permissions restrictives sur le temporaire -> `Files.move(ATOMIC_MOVE)` avec fallback
 - Sauvegarde `.bak` unique, remplacee a chaque sauvegarde (le nettoyage `cleanupOldBackups` vise 3 fichiers max mais reste sans effet en pratique : un seul nom `.bak` est ecrit)
 - `loadVault()` verifie la taille du fichier avant lecture (limite 50 Mo) et valide la presence de tous les champs JSON obligatoires (via `requireJsonField()`) avant decodage
-- `reloadVault()` et `importEncryptedVault()` appliquent la meme validation des champs JSON
-- `decryptVaultFile(String encFilePath, VaultSession session)` : dechiffre un coffre externe avec la session courante et retourne le `Vault`
-- `importEncryptedVault(char[] sourcePassword, String encFilePath)` : dechiffre un coffre externe et retourne les entrees sans ecraser le coffre courant
+- `importEncryptedVault()` applique la meme validation des champs JSON
+- `importEncryptedVault(char[] sourcePassword, String encFilePath)` : dechiffre un coffre externe et le retourne ; `EntryImporter.importInto()` verse ensuite ses entrees dans le coffre courant
 - `deleteVault()` supprime aussi tous les fichiers `.bak` de l'utilisateur
 - Validation du nom d'utilisateur : regex `[a-zA-Z0-9_]+`
 - Serialisation du coffre via `VaultJsonCodec` (codec JSON maison, `:core`) : les secrets (`password`/`pin`/`privateKey`) restent en `char[]` de bout en bout, **jamais materialises en `String`** ; `saveVault`/`loadVault` encodent/decodent en UTF-8 via `CharBuffer`/`ByteBuffer`. Le `CharArrayAdapter` Gson n'est conserve que pour l'import JSON externe
@@ -551,18 +550,13 @@ Les **modeles** de configuration sont dans `:core` ; la **persistance** (`Config
 
 ### 5.3. `com.passwordmanager.sync`
 
-| Classe | Role |
-|--------|------|
 L'orchestration de la synchronisation vit dans `:core` : les deux clients utilisent le moteur `SyncEngine` (section 8.0). Chacun fournit son client SFTP (`SFTPRepository` sur PC, `AndroidSftpRepository` sur Android), son état privé et son branchement à la session (sections 8.1 et 8.2).
 
 | Classe | Module | Role |
 |--------|--------|------|
-| `EntryMerger` | :core | Fusion bidirectionnelle generique : `merge<T extends VaultItem>(List<T> local, List<T> remote)`. Appliquee aux 3 types d'entrees sur les deux plateformes (desktop et Android) |
-| `SyncService` | :core | Orchestration de la synchronisation (comparaison de hash SHA-256 a trois voies, detection de conflit, mode hors-ligne). Constructeur a interfaces uniquement (`LocalSyncRepository`, `RemoteSyncRepository`, `StorageMode`) ; transport-agnostique |
-| `SyncEngine`, `SyncScheduler` | :core | Nouveau moteur commun et son ordonnanceur, destines a remplacer `SyncService` et la version en ligne d'Android (voir 8.0) |
-| `LocalSyncRepository` | :core | Interface du depot local (testabilite / mock) |
-| `RemoteSyncRepository` | :core | Interface du depot distant (testabilite / mock) |
-| `LocalRepository` | :core | Implementation locale : ecritures atomiques, prevention du path traversal, backups, meta de sync |
+| `SyncEngine`, `SyncScheduler` | :core | Moteur commun et son ordonnanceur (section 8.0, avec les autres classes du moteur) |
+| `RemoteVaultRepository` | :core | Interface du dossier distant, realisee par chaque client ; noms valides par `validateName` |
+| `EntryImporter` | :core | Import d'un `.enc` : entree identique ignoree, version differente ajoutee a cote sous un nouvel identifiant, entree supprimee ici restauree, date du jour, marques de suppression non importees |
 | `ConflictStrategy` | :core | Enum : `KEEP_LOCAL`, `KEEP_REMOTE`, `KEEP_BOTH` |
 | `SFTPRepository` | :desktop | Client JSch réalisant `RemoteVaultRepository` : clé en fichier ou clé du coffre en `byte[]`, `StrictHostKeyChecking=yes`, une seule présentation de clé par connexion, noms distants validés. `testConnection()` rend un résultat typé |
 | `DesktopSync` | :desktop | Synchro d'un coffre ouvert : réunit moteur, ordonnanceur et réglages (section 8.1) |
@@ -571,26 +565,7 @@ L'orchestration de la synchronisation vit dans `:core` : les deux clients utilis
 | `EntryEdit` | :desktop | Copie de travail d'un formulaire et comparaison avec l'entrée du coffre à l'enregistrement |
 | `SshKeys` | :desktop | Création (ED25519 au format OpenSSH, RSA) et lecture des clés SSH |
 
-**Flux de synchronisation :**
-
-1. Verification du mode (LOCAL -> pas de sync)
-2. Flush des modifications en attente (mode hors-ligne)
-3. Si le fichier distant n'existe pas -> upload
-4. Telechargement du fichier distant dans un fichier temporaire
-5. Verification du fichier telecharge (non-vide, commence par `{`)
-6. Comparaison des hashes SHA-256 a trois voies (local, distant, dernier sync)
-7. Si local == distant -> synchronise
-8. Si seul un cote a change -> upload/download ; si les deux ont change -> conflit (le distant telecharge est conserve pour la fusion)
-9. Nettoyage du fichier temporaire dans le bloc `finally` (sauf en cas de conflit)
-
-**Gestion hors-ligne :**
-- Si le serveur est injoignable, un marqueur `.pending` est cree localement
-- Au prochain sync reussi, les modifications en attente sont rejouees
-
-**LocalRepository — details :**
-- Validation des noms de fichiers : rejet de `..`, `/`, `\`, `File.separator`, noms commencant par `~`
-- Backup horodate : `{filename}_backup_{yyyyMMdd_HHmmss}.enc`
-- Rotation : 5 fichiers de backup maximum par fichier
+Le déroulement d'une synchro, la fusion et les fichiers d'état sont décrits en 8.0.
 
 ### 5.4. `com.passwordmanager.util`
 
@@ -792,11 +767,11 @@ Hors de ces frontieres (edition/affichage/copie/import), les secrets restent en 
 | Permissions restrictives | POSIX 600 (fichiers) / 700 (repertoires) ; ACL owner-only sur Windows |
 | Ecriture atomique | Fichier temporaire -> permissions restrictives -> `Files.move(ATOMIC_MOVE)` avec fallback |
 | Backup coffre | 1 fichier `.bak` par utilisateur, remplace a chaque sauvegarde (VaultManager) |
-| Backup roulant sync | 5 fichiers horodates max (LocalRepository) |
+| Copies de secours avant fusion | 10 au plus, dans l'etat prive de l'appareil (`SyncStateStore`) |
 | Suppression complete | `deleteVault()` supprime le coffre et tous les fichiers `.bak` associes |
 | Validation des noms d'utilisateur | Regex `[a-zA-Z0-9_]+` pour prevenir le path traversal |
-| Validation des noms de fichiers (local) | Rejet de `..`, `/`, `\`, `~` dans `LocalRepository` |
-| Validation des noms de fichiers (distant) | Rejet de `..`, `/`, `\`, `~` dans `SFTPRepository` |
+| Validation des noms de fichiers (local) | Rejet de `..`, `/`, `\`, `~` dans `FileVaultStore` |
+| Validation des noms de fichiers (distant) | Liste blanche de `RemoteVaultRepository.validateName` : lettres, chiffres, `_`, `.`, `-`, un seul sous-dossier, jamais `..` |
 
 ### 7.3. Protection anti brute-force
 
@@ -1103,7 +1078,7 @@ L'interface `ConfigRepository` abstrait les operations de configuration (theme, 
 | `WorkspaceManager` / `AndroidWorkspaceManager` | Resout et persiste le dossier de travail actif (specs opaques : stockage interne, dossier File, futur `saf:<treeUri>`) ; expose `currentStore(): VaultStore` et cloisonne le nommage des cles biometriques par workspace (`biometricAccount`) |
 | `SafVaultStore` | `VaultStore` adosse a un arbre de documents SAF (`content://` via `DocumentFile`/`ContentResolver`) : pas de `pathOf`, pas de permissions POSIX, `.bak` comme filet de securite |
 | `SshCrypto` | JSch avec ED25519 (classes fournies par Tink) |
-| `EntryContent.kt` | Champs differents entre deux versions d'une entree, import `.enc` sans ecrasement |
+| `EntryContent.kt` | Champs differents entre deux versions d'une entree |
 | `AndroidSftpRepository` | Client SFTP (JSch) implementant l'interface `:core` `RemoteVaultRepository` ; centralise connexion/transfert et verification host-key (`fromConfig(...)`) |
 | `ConfigRepository` | Interface de configuration (theme, langue, auto-lock, clipboard, SFTP, favicons, dossier de travail) |
 | `AndroidConfigRepository` | Implementation via `EncryptedSharedPreferences` (MasterKey AES256-GCM). Inclut les parametres SFTP (host, port, user, key path, remote path, storage mode), le dossier de travail (`vault_workspace`) et l'activation des favicons (`favicons_enabled`) |
@@ -1193,40 +1168,37 @@ update.enabled=true
 ### 12.1. Vue d'ensemble
 
 **Framework** : JUnit 5 (Jupiter) 5.14.2
-**Total** : **693 tests** (unitaires + integration) repartis sur les 3 modules
+**Total** : **664 tests** (unitaires + integration) repartis sur les 3 modules
 
 | Module Gradle | Tests | Framework |
 |---|---|---|
-| `:core` | 471 | JUnit 5 (Java) |
+| `:core` | 443 | JUnit 5 (Java) |
 | `:desktop` | 77 | JUnit 5 (Java, dont tests d'integration SFTP reels) |
-| `:android` | 145 | JUnit 5 (Kotlin, JVM local) |
+| `:android` | 144 | JUnit 5 (Kotlin, JVM local) |
 
-> Note : les tests d'orchestration de sync (`SyncServiceTest`, `LocalRepositoryTest`) ont migre de `:desktop` vers `:core` avec le moteur (Lot E.1a). La matrice detaillee ci-dessous est **indicative** et peut etre legerement en retard sur les compteurs reels par classe.
+> Note : la matrice detaillee ci-dessous est **indicative** et peut etre legerement en retard sur les compteurs reels par classe.
 
 ### 12.2. Matrice des tests
 
 | Module | Classe de test | Nombre | Description |
 |--------|---------------|--------|-------------|
-| vault | `VaultServiceTest` | 33 | CRUD, recherche, tri, favoris, filtre, doublons, categories, timestamps, mots de passe anciens |
+| vault | `VaultServiceTest` | 34 | CRUD, recherche, tri, favoris, filtre, doublons, categories, timestamps, mots de passe anciens |
 | vault | `VaultImporterTest` | 33 | CSV (separateurs, alias, BOM, sanitisation, favoris, RFC 4180, round-trip multi-type), JSON (malformed, null), limites |
 | security | `SecurityAuditTest` | 31 | IV, KDF, memoire, permissions, format, import/export, generateur |
-| sync (core) | `SyncServiceTest` | 33 | Synchronisation, hash a 3 voies, conflits, mode hors-ligne, mode local, syncAfterMerge |
-| **android** | `LoginViewModelTest` | 27 | Etat initial, biometrie, selection utilisateur, validation, creation, nettoyage onCleared |
+| **android** | `LoginViewModelTest` | 31 | Etat initial, biometrie, selection utilisateur, validation, creation, nettoyage onCleared |
 | vault | `VaultTest` | 24 | Constructeurs, add/remove entries (3 types), dedup par id, unmodifiable views, mutable accessors, wipe, ensureInitialized, settings |
-| sync (core) | `LocalRepositoryTest` | 17 | Path traversal, lecture/ecriture/suppression, pending, backups |
-| vault | `VaultManagerIntegrationTest` | 16 | Cycle complet avec vraie crypto, validation username, suppression backups |
+| vault | `VaultManagerIntegrationTest` | 15 | Cycle complet avec vraie crypto, validation username, suppression backups |
 | util | `PasswordValidatorTest` | 15 | Politique mot de passe maitre, rejet des 93 mots de passe courants |
 | crypto | `CryptoServiceTest` | 14 | Enveloppe DEK/KEK, chiffrement, AAD, changement mdp, tampering (ciphertext/IV), legacy, destroy/close |
 | update | `VersionComparatorTest` | 13 | Comparaison semantique, pre-release, null, egalite, snapshot |
-| **android** | `SettingsViewModelTest` | 13 | Configuration initiale, setTheme, setLanguage, clamp autoLock, clamp clipboard, biometrie (toggle, activation, desactivation, dialog) |
+| **android** | `SettingsViewModelTest` | 14 | Configuration initiale, setTheme, setLanguage, clamp autoLock, clamp clipboard, biometrie (toggle, activation, desactivation, dialog) |
 | **desktop** | `ConfigEncryptorTest` | 11 | Round-trip, caracteres speciaux, null/vide, corruption, unicite IV, reutilisation cle |
 | **android** | `GeneratorViewModelTest` | 11 | Etat initial, generation, clamp longueur, toggles, force, nettoyage onCleared |
-| sync (core) | `EntryMergerTest` | 13 | Fusion generique, conflits exclus du merge (contrat R1), entrees identiques (tous types) |
 | **desktop** | `DesktopSyncUnitTest` | 8 | EDT, suivi des envois, dossier d'état, modification pendant une synchro |
-| crypto | `VaultSessionTest` | 10 | Destroy idempotent, AutoCloseable, copies defensives (salt/iv/dek), updateEnvelope |
+| crypto | `VaultSessionTest` | 12 | Destroy idempotent, AutoCloseable, copies defensives (salt/iv/dek), updateEnvelope |
 | vault | `VaultExporterTest` | 9 | CSV, JSON, injection formules, favoris, round-trip, multi-type |
 | crypto | `PasswordStrengthAnalyzerTest` | 9 | Niveaux de force, score, cas limites |
-| **android** | `EntryEditViewModelTest` | 9 | Formulaire CRUD nouveau/existant, sauvegarde, validation titre vide, toggle favori |
+| **android** | `EntryEditViewModelTest` | 12 | Formulaire CRUD nouveau/existant, sauvegarde, validation titre vide, toggle favori |
 | **android** | `ChangeMasterPasswordViewModelTest` | 9 | Etat initial, validation, mismatch, mot de passe faible, nettoyage onCleared, invalidation biometrique |
 | vault | `SshKeyEntryTest` | 8 | Constructeur, copies defensives privateKey, wipe, equals/hashCode, tombstone |
 | vault | `SshKeyServiceTest` | 10 | CRUD cles SSH, recherche (titre/type/empreinte), tri, favoris, operations en masse |
@@ -1236,13 +1208,13 @@ update.enabled=true
 | vault | `AppEntryTest` | 6 | Constructeur, copies defensives pin, wipe, equals/hashCode |
 | **desktop** | `LanguageManagerTest` | 6 | Singleton, getString valide/manquant, setLanguage fr/en, getAvailableLanguages |
 | **desktop** | `AutoLockManagerTest` | 5 | Idempotence start, cleanup, lifecycle, listener |
-| util | `FaviconServiceTest` | 7 | Extraction domaine, cache disque, favicon null, validation image (anti-HTML) |
+| util | `FaviconServiceTest` | 8 | Extraction domaine, cache disque, favicon null, validation image (anti-HTML) |
 | security | `HibpCheckerTest` | 5 | Null, vide, entree valide, caracteres speciaux, unicode |
 | **android** | `SecurityAuditViewModelTest` | 5 | Audit vide, mots de passe faibles, dupliques, anciens, totalIssues |
 | **android** | `EntryDetailViewModelTest` | 5 | Chargement existant/inconnu, toggle visibilite, suppression existant/inexistant |
-| util | `DateUtilsTest` | 5 | Format ISO 8601, round-trip, parsing valide/invalide/null |
+| util | `DateUtilsTest` | 6 | Format ISO 8601, round-trip, parsing valide/invalide/null |
 | crypto | `PasswordGeneratorTest` | 5 | Longueur, types de caracteres, exclusion ambigus |
-| **desktop** | `ConfigManagerTest` | 3 | Valeurs par defaut, persistance, auto-creation |
+| **desktop** | `ConfigManagerTest` | 6 | Valeurs par defaut, persistance, auto-creation |
 | vault | `VaultJsonCodecTest` | 8 | Codec JSON maison : round-trip, caracteres pieges, tombstone, retro-compat Gson, echec propre (R3) |
 | vault.store | `FileVaultStoreTest` | 13 | Primitives `VaultStore` filesystem : list/exists/read/writeAtomic/copy/delete, rejet du path traversal, permissions |
 | vault | `VaultStoreMigratorTest` | 3 | Migration des fichiers `vault_*` entre deux stores (copie-puis-suppression, sans ecrasement) |
@@ -1250,13 +1222,18 @@ update.enabled=true
 | vault | `VaultManagerMigrationTest` | 2 | Migration v1.0 -> v2.0 end-to-end : donnees preservees, fichier reecrit en v2.0 (DEK/KEK), mauvais mot de passe rejete |
 | crypto/util | `SshHostKeyStoreTest` (android) | 10 | Empreinte SHA-256, parseKeyType, Match/Unknown/Changed, persistance, isolation hote:port (C2) |
 | **android** | `AutofillDomainMatcherTest` | 6 | Matching autofill : exact, sous-domaine, rejet parent/look-alike (R10) |
-| **android** | `PinningHostKeyRepositoryTest` | 4 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
+| **android** | `PinningHostKeyRepositoryTest` | 5 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
 | **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest` | 25 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage |
 | **desktop** | `DesktopSyncSftpTest` | 13 | Deux PC sur un vrai SFTP : conflit, suppression, mot de passe changé, coupure, clé refusée, fermeture, verrouillage |
 | **desktop** | `KnownHostsTest` | 3 | Clé d'hôte inconnue, confirmée, changée |
 | **desktop** | `SyncViewsTest` | 9 | États, textes des deux langues, présentation des conflits |
 | **desktop** | `SshKeysTest` | 4 | Clés créées par l'application, utilisées par JSch |
-| | | **~534** | |
+| sync (core) | `SyncEngineTest` | 68 | Moteur commun : fusion, conflits, suppressions, coupures a chaque etape, verrou distant, mot de passe change ailleurs, distant douteux |
+| sync (core) | `SyncConvergenceTest` | 30 | Scenarios aleatoires a plusieurs appareils : convergence sans perte silencieuse |
+| sync (core) | `SyncSchedulerTest` | 13 | Declenchement, regroupement des enregistrements, reprise hors ligne, blocage |
+| sync (core) | `EntryImporterTest` | 15 | Import d'un `.enc` sans rien ecraser (3 types) |
+| | autres classes | 26 | |
+| | | **664** | |
 
 ### 12.3. Infrastructure de test Android
 
@@ -1287,7 +1264,7 @@ Tous les tests utilisant `SessionHolder` ont un `@AfterEach` qui appelle `Sessio
 ### 12.5. Tests de validation des entrees
 
 - **ConfigEncryptor** : round-trip chiffrement/dechiffrement, caracteres speciaux et Unicode, entrees null/vides, donnees corrompues (prefixe `ENC:` invalide), unicite des IV, reutilisation du fichier de cle entre appels
-- **LocalRepository** : rejet des noms de fichiers malicieux (`..`, `/`, `\`, `~`, null, vide), operations CRUD, pending changes, creation et nettoyage de backups
+- **FileVaultStore** et **RemoteVaultRepository** : rejet des noms qui sortiraient du dossier local ou distant (`FileVaultStoreTest`, `SyncEngineTest`)
 - **SFTPRepository** : validation des noms de fichiers distants (`SyncEngineSftpTest`)
 - **VaultManager** : rejet des noms d'utilisateur malicieux (null, vide, `../etc`, `user/admin`, `user@host`, espaces, points-virgules), suppression des backups lors de `deleteVault()`
 
@@ -1373,8 +1350,8 @@ password-manager/
 |       |   |-- crypto/                     # CryptoService, EncryptionService, KeyDerivation, VaultSession,
 |       |   |                               # PasswordGenerator, PasswordStrengthAnalyzer, EncryptedPayload
 |       |   |-- security/                   # HibpChecker (k-Anonymity HIBP breach detection)
-|       |   |-- sync/                       # EntryMerger, SyncService (orchestration), LocalRepository,
-|       |   |                               # LocalSyncRepository, RemoteSyncRepository, ConflictStrategy
+|       |   |-- sync/                       # SyncEngine, SyncScheduler, ThreeWayMerger, EntryType, SyncStateStore,
+|       |   |                               # RemoteVaultRepository, RemoteVaultWriter, EntryImporter, ConflictStrategy
 |       |   |-- update/                     # UpdateChecker, UpdateInfo, VersionComparator
 |       |   |-- util/                       # SecureWiper, FileSecurityUtils, PasswordValidator, DateUtils,
 |       |   |                               # FaviconService (favicons via /favicon.ico du site, cache disque)
@@ -1386,7 +1363,7 @@ password-manager/
 |       |   |                               # VaultJsonCodec + JsonCharWriter/JsonCharReader (codec JSON, secrets en char[], R3)
 |       |   +-- vault/store/                 # VaultStore (abstraction stockage), FileVaultStore (java.nio.file, ecriture atomique)
 |       |-- main/resources/update.properties # Configuration du systeme de mise a jour
-|       +-- test/java/com/passwordmanager/  # 376 tests (dont SyncServiceTest/LocalRepositoryTest migres, vault.store)
+|       +-- test/java/com/passwordmanager/  # 443 tests
 |
 |-- desktop/                                # :desktop — interface Swing (Java 17)
 |   |-- build.gradle.kts
@@ -1405,7 +1382,7 @@ password-manager/
 |       |   +-- update/                     # DesktopUpdateManager
 |       |-- main/resources/i18n/            # messages_en.properties, messages_fr.properties
 |       |-- main/resources/icons/           # icon.png
-|       +-- test/java/com/passwordmanager/  # 49 tests (dont integration SFTP reelle + helper SftpTestServer)
+|       +-- test/java/com/passwordmanager/  # 77 tests (dont integration SFTP reelle + helper SftpTestServer)
 |
 +-- android/                                # :android — interface Compose (Kotlin 2.1)
     |-- build.gradle.kts                    # AGP 8.7.3, Compose BOM 2024.12, Hilt 2.54, minSdk 26
