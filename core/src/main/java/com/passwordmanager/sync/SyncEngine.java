@@ -235,9 +235,13 @@ public final class SyncEngine implements SyncJob {
                 checkOpen();
                 return undecryptable(remoteBytes, localEnvelope, e);
             }
-            state.settleInFlight(remoteBytes);
         }
-        return mergeAndPublish(remote, vaultName, remoteBytes, remoteVault, localEnvelope, remoteEnvelope);
+        try {
+            if (remoteBytes != null) state.settleInFlight(remoteBytes);
+            return mergeAndPublish(remote, vaultName, remoteBytes, remoteVault, localEnvelope, remoteEnvelope);
+        } finally {
+            remoteVault.wipe();
+        }
     }
 
     /** Même enveloppe, donc même clé : le fichier est abîmé. Sinon, c'est un autre coffre. */
@@ -317,7 +321,7 @@ public final class SyncEngine implements SyncJob {
             }
         } finally {
             base.vault.wipe();
-            remoteVault.wipe();
+            remoteVault.wipe(); // sans attendre l'appelant : l'envoi est long
             if (merged != null) merged.wipe();
         }
 
@@ -351,6 +355,9 @@ public final class SyncEngine implements SyncJob {
      * Fusionne le distant dans le coffre vivant, puis enregistre celui-ci. La fusion est calculée
      * sur l'état du moment, moniteur tenu : une saisie faite pendant la lecture du distant en fait
      * partie.
+     *
+     * <p>Au retour, le fichier local contient tout ce que la fusion a vu, y compris ce qu'un
+     * enregistrement précédent aurait manqué : la base et l'envoi peuvent s'appuyer dessus.
      */
     private Result mergeIntoLiveVault(Vault base, Vault remoteVault) throws Exception {
         boolean backedUp = false;
@@ -379,19 +386,20 @@ public final class SyncEngine implements SyncJob {
                         result.wipe();
                         return null;
                     }
-                    if (result.localChanged) ThreeWayMerger.applyTo(vault, result);
+                    if (result.localChanged) {
+                        vault.markUnsaved();
+                        ThreeWayMerger.applyTo(vault, result);
+                    }
                 }
                 if (result.localChanged) onVaultChanged.run();
                 return result;
             });
             if (merged == null) continue;
-            if (merged.localChanged) {
-                try {
-                    manager.saveVault(vault, username, session);
-                } catch (Exception e) {
-                    merged.wipe();
-                    throw e;
-                }
+            try {
+                manager.saveIfUnsaved(vault, username, session);
+            } catch (Exception e) {
+                merged.wipe();
+                throw e;
             }
             return merged;
         }
@@ -504,7 +512,7 @@ public final class SyncEngine implements SyncJob {
             }
             List<Answer> applied = applyAnswers(answers, outdated);
             if (applied.isEmpty()) return outdated;
-            manager.saveVault(vault, username, session);
+            manager.saveIfUnsaved(vault, username, session);
 
             // Les versions distantes sont désormais connues et tranchées : elles entrent dans la base.
             base = state.readBase(cipher, session);
@@ -537,6 +545,7 @@ public final class SyncEngine implements SyncJob {
                     if (local == null || !answer.type.identical(local, answer.conflict.getLocal())) {
                         outdated.add(answer.conflict);
                     } else {
+                        vault.markUnsaved();
                         apply(answer, local);
                         applied.add(answer);
                     }
@@ -593,8 +602,7 @@ public final class SyncEngine implements SyncJob {
             VaultEnvelope pending = state.readPendingEnvelope();
             if (pending == null || !cipher.envelopeOpens(pending, newPassword, session)) return false;
             checkOpen();
-            cipher.adoptEnvelope(session, pending);
-            manager.saveVault(vault, username, session);
+            manager.saveUnderEnvelope(vault, username, session, pending);
             state.clearPendingEnvelope();
             passwordPending = false;
             return true;

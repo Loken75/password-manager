@@ -81,7 +81,9 @@ class CryptoServiceTest {
         byte[] plaintext = "Data to survive password change".getBytes(StandardCharsets.UTF_8);
         EncryptedPayload payload = service.encryptData(plaintext, session.getDataKey());
 
-        service.changePassword(session, newPassword);
+        VaultEnvelope wrapped = service.wrapDataKey(session, newPassword);
+        service.adoptEnvelope(session, wrapped.getSalt(), wrapped.getKekIv(), wrapped.getEncryptedDek(),
+            wrapped.getKdfIterations());
 
         // Data still decryptable with same session (DEK unchanged)
         byte[] decrypted = service.decryptData(payload.getIv(), payload.getCiphertext(), session.getDataKey());

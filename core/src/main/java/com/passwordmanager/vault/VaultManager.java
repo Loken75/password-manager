@@ -181,10 +181,42 @@ public class VaultManager {
     public void saveVault(Vault vault, String username, VaultSession session)
             throws VaultEncryptionException, IOException {
         synchronized (SAVE_LOCK) {
+            write(vault, username, session, session.getEnvelope());
+        }
+    }
+
+    /**
+     * Enregistre seulement si un changement marqué par {@link Vault#markUnsaved} ou un enregistrement
+     * manqué attend encore : un enregistrement de l'utilisateur, passé entre-temps, suffit.
+     */
+    public void saveIfUnsaved(Vault vault, String username, VaultSession session)
+            throws VaultEncryptionException, IOException {
+        synchronized (SAVE_LOCK) {
+            if (vault.isUnsaved()) write(vault, username, session, session.getEnvelope());
+        }
+    }
+
+    /**
+     * Enregistre sous une autre enveloppe de la même clé, puis la fait adopter par la session. Le
+     * disque d'abord : en cas d'échec, la session garde l'enveloppe que le fichier porte encore, et
+     * la synchro ne peut pas en envoyer une autre.
+     */
+    public void saveUnderEnvelope(Vault vault, String username, VaultSession session, VaultEnvelope envelope)
+            throws VaultEncryptionException, IOException {
+        synchronized (SAVE_LOCK) {
+            write(vault, username, session, envelope);
+            cipher.adoptEnvelope(session, envelope);
+        }
+    }
+
+    /** L'appelant tient {@link #SAVE_LOCK}. */
+    private void write(Vault vault, String username, VaultSession session, VaultEnvelope envelope)
+            throws VaultEncryptionException, IOException {
+        boolean saved = false;
+        try {
             // Stamp + serialize under the Vault monitor so the encoded snapshot is internally
             // consistent w.r.t. concurrent service mutations (the same monitor the *Service
             // classes and Vault's own mutators use). Crypto and file I/O run outside the monitor.
-            VaultEnvelope envelope = session.getEnvelope();
             char[] vaultChars;
             synchronized (vault) {
                 if (vault.isWiped()) {
@@ -193,6 +225,7 @@ public class VaultManager {
                 vault.setUpdatedAt(DateUtils.getCurrentTimestamp());
                 // Secrets never become a String -- encode straight to char[].
                 vaultChars = VaultJsonCodec.encode(vault);
+                vault.clearUnsaved();
             }
             byte[] fileBytes = cipher.encryptAndWipe(vaultChars, session, envelope);
 
@@ -206,6 +239,9 @@ public class VaultManager {
 
             // Atomic write delegated to the store (temp + rename + permissions where applicable)
             store.writeAtomic(name, fileBytes);
+            saved = true;
+        } finally {
+            if (!saved) vault.markUnsaved();
         }
     }
 
@@ -261,9 +297,9 @@ public class VaultManager {
     public VaultSession changeMasterPassword(String username, Vault vault,
                                               VaultSession currentSession, char[] newPassword)
             throws VaultEncryptionException, IOException {
-        VaultSession updatedSession = cryptoService.changePassword(currentSession, newPassword);
-        saveVault(vault, username, updatedSession);
-        return updatedSession;
+        saveUnderEnvelope(vault, username, currentSession,
+            cryptoService.wrapDataKey(currentSession, newPassword));
+        return currentSession;
     }
 
     private static void checkFileSize(long fileSize) throws IOException {

@@ -77,14 +77,13 @@ public class CryptoService implements EncryptionService {
     }
 
     @Override
-    public VaultSession changePassword(VaultSession session, char[] newPassword) throws VaultEncryptionException {
+    public VaultEnvelope wrapDataKey(VaultSession session, char[] newPassword) throws VaultEncryptionException {
         byte[] rawDek = null;
         try {
             rawDek = session.getDataKey().getEncoded();
             Envelope env = EnvelopeCrypto.wrap(rawDek, newPassword,
                     KeyDerivation.getDefaultIterations(), KeyDerivation.generateSalt().length);
-            session.updateEnvelope(env.getSalt(), env.getKekIv(), env.getEncryptedDek(), env.getKdfIterations());
-            return session;
+            return new VaultEnvelope(env.getSalt(), env.getKekIv(), env.getEncryptedDek(), env.getKdfIterations());
         } catch (CryptoException | IllegalStateException e) {
             throw new VaultEncryptionException("Password change failed", e);
         } finally {

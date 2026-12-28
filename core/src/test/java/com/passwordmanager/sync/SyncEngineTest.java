@@ -665,6 +665,112 @@ class SyncEngineTest {
         assertOpens(b, server.vault(), PASSWORD);
     }
 
+    @Test
+    void passwordThatCannotBeSavedIsNotAdopted() throws Exception {
+        sharedEntry("v0");
+        changePassword(a, "Nouveau!Factice2");
+        syncAll(a);
+        assertTrue(b.sync().isPasswordChangePending());
+
+        b.folder.full = true;
+        assertThrows(IOException.class, () -> b.engine.confirmRemotePassword("Nouveau!Factice2".toCharArray()));
+        assertTrue(b.sync().isPasswordChangePending());
+        b.folder.full = false;
+        b.add("Ici", "x");
+        assertTrue(b.sync().isPasswordChangePending());
+        assertOpens(b, b.folder.read(FILE), PASSWORD);
+        assertOpens(b, server.vault(), "Nouveau!Factice2");
+        assertTrue(b.engine.confirmRemotePassword("Nouveau!Factice2".toCharArray()));
+        assertOpens(b, b.folder.read(FILE), "Nouveau!Factice2");
+    }
+
+    @Test
+    void failedPasswordChangeHereReachesNobody() throws Exception {
+        sharedEntry("v0");
+        a.folder.full = true;
+        assertThrows(IOException.class, () -> changePassword(a, "Nouveau!Factice2"));
+        a.folder.full = false;
+        a.add("Ici", "x");
+        syncAll(a);
+        assertOpens(a, a.folder.read(FILE), PASSWORD);
+        assertOpens(a, server.vault(), PASSWORD);
+    }
+
+    // --- Enregistrement local en échec ---
+
+    /** Sans rattrapage, le tour suivant croyait le coffre à jour et avançait la base sans rien sur le disque. */
+    @Test
+    void failedLocalSaveIsDoneAgainBeforeAnythingElse() throws Exception {
+        String id = sharedEntry("v0");
+        a.edit(id, "v1");
+        a.passwords.addCategory("Jeux");
+        a.vault.getSettingsMutable().put("theme", "sombre");
+        a.save();
+        syncAll(a);
+        byte[] remote = server.vault();
+
+        b.folder.full = true;
+        assertCause(SyncState.ERROR, SyncCause.LOCAL_STORAGE, b.sync());
+        assertCause(SyncState.ERROR, SyncCause.LOCAL_STORAGE, b.sync());
+        b.folder.full = false;
+        syncAll(b);
+        assertEquals("v1", Device.value(b.diskVault(), id));
+
+        b.lock();
+        b.unlock(PASSWORD);
+        syncAll(b);
+        assertSame(remote, server.vault());
+        assertTrue(b.vault.getCategories().contains("Jeux"));
+        assertEquals("sombre", b.vault.getSettings().get("theme"));
+    }
+
+    /** Verrouillé avant d'avoir pu enregistrer : la version reçue est simplement reprise. */
+    @Test
+    void lockingAfterAFailedLocalSaveLosesNothing() throws Exception {
+        String id = sharedEntry("v0");
+        a.edit(id, "v1");
+        a.passwords.addCategory("Jeux");
+        a.save();
+        syncAll(a);
+        b.folder.full = true;
+        b.sync();
+        b.sync();
+        b.lock();
+        b.folder.full = false;
+        b.unlock(PASSWORD);
+        syncAll(b, a);
+        assertEquals("v1", b.value(id));
+        assertTrue(a.vault.getCategories().contains("Jeux"), "la catégorie reçue n'est pas retirée du serveur");
+    }
+
+    @Test
+    void userSaveAfterAFailedOneIsEnough() throws Exception {
+        String id = sharedEntry("v0");
+        a.edit(id, "v1");
+        syncAll(a);
+        b.folder.full = true;
+        assertCause(SyncState.ERROR, SyncCause.LOCAL_STORAGE, b.sync());
+        b.folder.full = false;
+        String own = b.add("Ici", "x");
+        assertEquals("v1", Device.value(b.diskVault(), id));
+        syncAll(b, a);
+        assertEquals("x", a.value(own));
+    }
+
+    @Test
+    void changeTheUserCouldNotSaveIsNotUploadedFirst() throws Exception {
+        String id = sharedEntry("v0");
+        byte[] remote = server.vault();
+        b.folder.full = true;
+        assertThrows(IOException.class, () -> b.edit(id, "v1"));
+        assertCause(SyncState.ERROR, SyncCause.LOCAL_STORAGE, b.sync());
+        assertSame(remote, server.vault());
+        b.folder.full = false;
+        syncAll(b, a);
+        assertEquals("v1", Device.value(b.diskVault(), id));
+        assertEquals("v1", a.value(id));
+    }
+
     // --- Copies de secours ---
 
     @Test

@@ -25,6 +25,8 @@ public class Vault {
     private Map<String, Object> settings;
     /** Vrai après {@link #wipe()} : un coffre effacé ne doit plus jamais être enregistré. */
     private transient volatile boolean wiped;
+    /** Vrai si le fichier local n'a pas reçu un changement qu'il devait recevoir. */
+    private transient boolean unsaved;
 
     /** No-arg constructor required by Gson deserialization (jlink runtimes lack sun.misc.Unsafe). */
     @SuppressWarnings("unused")
@@ -92,6 +94,18 @@ public class Vault {
 
     /** Indique si ce coffre a été effacé de la mémoire (verrouillage). */
     public boolean isWiped() { return wiped; }
+
+    /**
+     * Vrai si un enregistrement a échoué, ou si la synchro a changé le coffre et ne l'a pas encore
+     * enregistré. À jour seulement sous le verrou d'enregistrement de {@link VaultManager}.
+     */
+    synchronized boolean isUnsaved() { return unsaved; }
+
+    /** À appeler en changeant le coffre, sous le même moniteur, avant {@link VaultManager#saveIfUnsaved}. */
+    public synchronized void markUnsaved() { unsaved = true; }
+
+    /** L'instantané qui part vers le disque contient tout ce qui précède. */
+    synchronized void clearUnsaved() { unsaved = false; }
 
     /**
      * Ensures all collection fields are non-null after Gson deserialization.
