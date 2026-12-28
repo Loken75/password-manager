@@ -61,6 +61,7 @@ final class SyncBench {
         final Map<String, Long> times = new TreeMap<>();
         long clock = 1_000_000L;
         int connections;
+        int disconnections;
 
         void put(String name, byte[] data) {
             files.put(name, data);
@@ -116,7 +117,7 @@ final class SyncBench {
         @Override public Kind classifyConnectError(Exception error) {
             return error instanceof RemoteException ? ((RemoteException) error).getKind() : Kind.OFFLINE;
         }
-        @Override public void disconnect() {}
+        @Override public void disconnect() { server.disconnections++; }
         @Override public byte[] read(String name, long maxBytes) throws IOException {
             return op("read", name, () -> {
                 require(name);
@@ -276,7 +277,7 @@ final class SyncBench {
         Vault remoteVault() throws Exception { return manager.getCipher().decrypt(server.vault(), session); }
 
         /** Coffre actuellement sur le disque, déchiffré. */
-        Vault diskVault() throws Exception { return manager.reloadVault(USER, session); }
+        Vault diskVault() throws Exception { return manager.getCipher().decrypt(folder.read(FILE), session); }
     }
 
     /** Fichier d'un coffre neuf. Lent (PBKDF2) : à partager entre les tests d'une classe. */

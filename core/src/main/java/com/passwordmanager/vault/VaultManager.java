@@ -310,36 +310,10 @@ public class VaultManager {
         return updatedSession;
     }
 
-    /**
-     * Reloads a vault from disk using an existing session's DEK.
-     * Used after sync downloads a remote vault file (same DEK, no need for master password).
-     */
-    public Vault reloadVault(String username, VaultSession session)
-            throws VaultDecryptionException, IOException {
-        String name = vaultFilename(username);
-        checkFileSize(store.size(name));
-        return cipher.decrypt(store.read(name), session);
-    }
-
     private static void checkFileSize(long fileSize) throws IOException {
         if (fileSize > MAX_VAULT_FILE_SIZE) {
             throw new IOException("Vault file exceeds maximum size (" + MAX_VAULT_FILE_SIZE / (1024 * 1024) + " MB)");
         }
-    }
-
-    /**
-     * Decrypts a vault from an arbitrary file path using an existing session's DEK.
-     * Used by Android sync to decrypt a downloaded remote vault without overwriting the local file.
-     *
-     * @param encFilePath absolute path to the encrypted vault file
-     * @param session     active session whose DEK can decrypt the data
-     * @return the decrypted Vault
-     */
-    public Vault decryptVaultFile(String encFilePath, VaultSession session)
-            throws VaultDecryptionException, IOException {
-        Path filePath = Paths.get(encFilePath);
-        checkFileSize(Files.size(filePath));
-        return cipher.decrypt(Files.readAllBytes(filePath), session);
     }
 
     /**
@@ -382,10 +356,7 @@ public class VaultManager {
     public Vault importEncryptedVault(char[] sourcePassword, String encFilePath)
             throws VaultDecryptionException, IOException {
         Path filePath = Paths.get(encFilePath);
-        long fileSize = Files.size(filePath);
-        if (fileSize > MAX_VAULT_FILE_SIZE) {
-            throw new IOException("Vault file exceeds maximum size (" + MAX_VAULT_FILE_SIZE / (1024 * 1024) + " MB)");
-        }
+        checkFileSize(Files.size(filePath));
         byte[] fileBytes = Files.readAllBytes(filePath);
         String fileContent;
         try {
@@ -436,31 +407,6 @@ public class VaultManager {
         }
         sourceVault.ensureInitialized();
         return sourceVault;
-    }
-
-    /**
-     * Adopts the envelope (password-derived key material) from an external vault
-     * file into the session, so a master-password change made on another device is
-     * preserved when this device next saves/uploads (R4). Requires the file to be a
-     * synced copy of the same vault (shared DEK). No-op for legacy/non-enveloped files.
-     */
-    public void adoptEnvelopeFromFile(VaultSession session, String encFilePath) throws IOException {
-        byte[] fileBytes = Files.readAllBytes(Paths.get(encFilePath));
-        JsonObject json;
-        try {
-            json = JsonParser.parseString(new String(fileBytes, StandardCharsets.UTF_8)).getAsJsonObject();
-        } finally {
-            SecureWiper.wipe(fileBytes);
-        }
-        if (!json.has("salt") || !json.has("kek_iv") || !json.has("encrypted_dek")
-                || !json.has("kdf_iterations")) {
-            return; // not a v2.0 enveloped vault -- nothing to adopt
-        }
-        byte[] salt = Base64.getDecoder().decode(json.get("salt").getAsString());
-        byte[] kekIv = Base64.getDecoder().decode(json.get("kek_iv").getAsString());
-        byte[] encryptedDek = Base64.getDecoder().decode(json.get("encrypted_dek").getAsString());
-        int iterations = readKdfIterations(json);
-        cryptoService.adoptEnvelope(session, salt, kekIv, encryptedDek, iterations);
     }
 
     /**

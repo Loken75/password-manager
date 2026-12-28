@@ -14,6 +14,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -238,6 +240,30 @@ class SyncEngineTest {
         assertTrue(b.engine.resolve(onlyConflict(b), ConflictStrategy.KEEP_LOCAL));
         syncAll(b, a);
         assertEquals("deleted", a.value(id));
+    }
+
+    @Test
+    void deletedOnBothSidesIsNotAConflictAndKeepsTheLatestDate() throws Exception {
+        String id = sharedEntry("v0");
+        a.delete(id);
+        a.entry(id).setDeletedAt("2098-01-01T00:00:00Z");
+        syncAll(a);
+        b.delete(id);
+        b.entry(id).setDeletedAt("2099-01-01T00:00:00Z");
+        syncAll(b, a);
+        for (Device d : new Device[] {a, b}) {
+            assertEquals("deleted", d.value(id));
+            assertEquals("2099-01-01T00:00:00Z", d.entry(id).getDeletedAt());
+        }
+    }
+
+    /** Sans cela, un troisième appareil resté en retard ferait revenir l'entrée. */
+    @Test
+    void deletionReachesADeviceThatNeverKnewTheEntry() throws Exception {
+        String id = a.add("Éphémère", "x");
+        a.delete(id);
+        syncAll(a, b);
+        assertEquals("deleted", b.value(id));
     }
 
     @Test
@@ -545,6 +571,22 @@ class SyncEngineTest {
         b.privateStore.full = false;
         syncAll(b);
         assertEquals("v1", b.value(id));
+    }
+
+    @Test
+    void nothingIsUploadedWhenTheLocalSaveFails() throws Exception {
+        String id = sharedEntry("v0");
+        a.edit(id, "v1");
+        syncAll(a);
+        String own = b.add("Ici", "x");
+        byte[] before = server.vault();
+        b.folder.full = true;
+        assertCause(SyncState.ERROR, SyncCause.LOCAL_STORAGE, b.sync());
+        assertSame(before, server.vault());
+        b.folder.full = false;
+        syncAll(b, a);
+        assertEquals("v1", b.value(id));
+        assertEquals("x", a.value(own));
     }
 
     // --- Pannes et courses ---
@@ -934,6 +976,33 @@ class SyncEngineTest {
         assertCause(SyncState.OFFLINE, SyncCause.NETWORK, a.sync());
         a.hook = new Hook() {};
         syncAll(a);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"aucune", "connect", "read", "write"})
+    void connectionIsAlwaysClosed(String failingOp) throws Exception {
+        a.add("Site", "x");
+        a.hook = new Hook() {
+            @Override public void before(String op, String name) throws IOException {
+                if (op.equals(failingOp)) throw new RemoteException(Kind.OFFLINE, "coupure");
+            }
+        };
+        assertEquals("aucune".equals(failingOp), a.sync().getState() == SyncState.UP_TO_DATE);
+        assertEquals(1, server.connections);
+        assertEquals(1, server.disconnections);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "../x", "a/../b", "a..b", "/abs", "a/b/c", "a\\b", "~x", ".cache", "a b"})
+    void remoteNameNeverLeavesTheFolder(String name) {
+        assertThrows(IllegalArgumentException.class, () -> RemoteVaultRepository.validateName(name));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {FILE, FILE + ".lock", FILE + ".lock/jeton-1"})
+    void ordinaryRemoteNamesAreAccepted(String name) {
+        assertDoesNotThrow(() -> RemoteVaultRepository.validateName(name));
     }
 
     @Test
