@@ -2,8 +2,8 @@ package com.passwordmanager.android.ui.sync
 
 import androidx.annotation.StringRes
 import com.passwordmanager.android.R
-import com.passwordmanager.android.data.EntryField
 import com.passwordmanager.android.sync.SyncAction
+import com.passwordmanager.sync.EntryField
 import com.passwordmanager.sync.SyncCause
 import com.passwordmanager.sync.SyncState
 
@@ -64,6 +64,7 @@ fun fieldLabel(field: EntryField): Int = when (field) {
     EntryField.TAGS -> R.string.entry_tags
     EntryField.KEY_TYPE -> R.string.sync_field_key_type
     EntryField.FINGERPRINT -> R.string.sync_field_fingerprint
+    EntryField.PUBLIC_KEY -> R.string.ssh_key_public_key
     EntryField.NOTES -> R.string.entry_notes
     EntryField.FAVORITE -> R.string.entry_favorite
 }

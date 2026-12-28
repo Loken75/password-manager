@@ -1,17 +1,14 @@
 package com.passwordmanager.ui;
 
 import com.passwordmanager.sync.ConflictStrategy;
+import com.passwordmanager.sync.EntryField;
 import com.passwordmanager.sync.SyncConflict;
 import com.passwordmanager.util.SecureWiper;
-import com.passwordmanager.vault.AppEntry;
-import com.passwordmanager.vault.PasswordEntry;
-import com.passwordmanager.vault.SshKeyEntry;
 import com.passwordmanager.vault.VaultItem;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
+import java.util.Locale;
 
 /** Un conflit, champ par champ, tel que l'écran le montre. Sans Swing. */
 final class ConflictView {
@@ -40,39 +37,32 @@ final class ConflictView {
 
     ConflictView(SyncConflict conflict) {
         this.conflict = conflict;
-        VaultItem local = conflict.getLocal();
-        VaultItem remote = conflict.getRemote();
-        text("entry.title", local.getTitle(), remote.getTitle());
-        switch (conflict.getType()) {
-            case PASSWORD: {
-                PasswordEntry a = (PasswordEntry) local;
-                PasswordEntry b = (PasswordEntry) remote;
-                text("entry.username", a.getUsername(), b.getUsername());
-                text("entry.email", a.getEmail(), b.getEmail());
-                secret("entry.password", a.getPassword(), b.getPassword());
-                text("entry.url", a.getUrl(), b.getUrl());
-                text("entry.category", a.getCategory(), b.getCategory());
-                text("entry.tags", String.join(", ", a.getTags()), String.join(", ", b.getTags()));
-                break;
-            }
-            case APP: {
-                AppEntry a = (AppEntry) local;
-                AppEntry b = (AppEntry) remote;
-                text("entry.username", a.getUsername(), b.getUsername());
-                secret("entry.pin", a.getPin(), b.getPin());
-                break;
-            }
-            default: {
-                SshKeyEntry a = (SshKeyEntry) local;
-                SshKeyEntry b = (SshKeyEntry) remote;
-                text("ssh.key_type", a.getKeyType(), b.getKeyType());
-                text("ssh.fingerprint", a.getFingerprint(), b.getFingerprint());
-                text("ssh.public_key", a.getPublicKey(), b.getPublicKey());
-                secret("ssh.private_key", a.getPrivateKey(), b.getPrivateKey());
-            }
+        for (EntryField field : conflict.getDifferingFields()) {
+            rows.add(field.isSecret()
+                ? new Row(labelKey(field), null, null, secret(conflict.getLocal()), secret(conflict.getRemote()))
+                : new Row(labelKey(field), text(conflict.getLocal(), field), text(conflict.getRemote(), field),
+                    null, null));
         }
-        text("entry.notes", local.getNotes(), remote.getNotes());
-        text("entry.favorite", local.isFavorite() ? "★" : "", remote.isFavorite() ? "★" : "");
+    }
+
+    private static String labelKey(EntryField field) {
+        switch (field) {
+            case KEY_TYPE:
+            case FINGERPRINT:
+            case PUBLIC_KEY:
+            case PRIVATE_KEY: return "ssh." + field.name().toLowerCase(Locale.ROOT);
+            default:          return "entry." + field.name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /** Une version supprimée n'a plus de contenu, même si son titre traîne encore. */
+    private String text(VaultItem item, EntryField field) {
+        return item.isDeleted() ? "" : conflict.getType().text(item, field);
+    }
+
+    private char[] secret(VaultItem item) {
+        char[] secret = conflict.getType().copySecret(item);
+        return secret == null ? new char[0] : secret;
     }
 
     /** Titre connu : une version supprimée n'a plus le sien. */
@@ -114,24 +104,6 @@ final class ConflictView {
             case KEEP_LOCAL:  return isLocalDeleted() ? "sync.choice.delete" : "sync.choice.local";
             case KEEP_REMOTE: return isRemoteDeleted() ? "sync.choice.delete" : "sync.choice.remote";
             default:          return "sync.choice.both";
-        }
-    }
-
-    private void text(String labelKey, String local, String remote) {
-        String a = isLocalDeleted() || local == null ? "" : local;
-        String b = isRemoteDeleted() || remote == null ? "" : remote;
-        if (!Objects.equals(a, b)) rows.add(new Row(labelKey, a, b, null, null));
-    }
-
-    /** Prend possession des deux tableaux. */
-    private void secret(String labelKey, char[] local, char[] remote) {
-        char[] a = local == null ? new char[0] : local;
-        char[] b = remote == null ? new char[0] : remote;
-        if (Arrays.equals(a, b)) {
-            SecureWiper.wipe(a);
-            SecureWiper.wipe(b);
-        } else {
-            rows.add(new Row(labelKey, null, null, a, b));
         }
     }
 

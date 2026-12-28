@@ -16,12 +16,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.passwordmanager.android.R
-import com.passwordmanager.android.data.EntryField
-import com.passwordmanager.android.data.copySecret
-import com.passwordmanager.android.data.differingFields
-import com.passwordmanager.android.data.plainFields
-import com.passwordmanager.android.data.secretField
 import com.passwordmanager.sync.ConflictStrategy
+import com.passwordmanager.sync.EntryField
 import com.passwordmanager.sync.EntryType
 import com.passwordmanager.sync.SyncConflict
 import com.passwordmanager.util.SecureWiper
@@ -82,14 +78,7 @@ private fun ConflictCard(conflict: SyncConflict, enabled: Boolean, onChoose: (Co
     val local = conflict.local
     val remote = conflict.remote
     val oneDeleted = local.isDeleted || remote.isDeleted
-    val fields = remember {
-        if (oneDeleted) {
-            val kept = if (local.isDeleted) remote else local
-            kept.plainFields().keys + kept.secretField()
-        } else {
-            differingFields(local, remote)
-        }
-    }
+    val fields = remember { conflict.differingFields }
     var secretsVisible by remember { mutableStateOf(false) }
 
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -120,9 +109,9 @@ private fun ConflictCard(conflict: SyncConflict, enabled: Boolean, onChoose: (Co
                 }
             }
 
-            Version(R.string.sync_version_local, R.string.sync_deleted_local, local, fields, secretsVisible)
+            Version(R.string.sync_version_local, R.string.sync_deleted_local, conflict.type, local, fields, secretsVisible)
             HorizontalDivider()
-            Version(R.string.sync_version_remote, R.string.sync_deleted_remote, remote, fields, secretsVisible)
+            Version(R.string.sync_version_remote, R.string.sync_deleted_remote, conflict.type, remote, fields, secretsVisible)
 
             Choice(
                 if (local.isDeleted) R.string.sync_choose_delete else R.string.sync_choose_local, enabled
@@ -148,8 +137,9 @@ private fun Choice(label: Int, enabled: Boolean, onClick: () -> Unit) {
 private fun Version(
     title: Int,
     deletedTitle: Int,
+    type: EntryType,
     item: VaultItem,
-    fields: Collection<EntryField>,
+    fields: List<EntryField>,
     secretsVisible: Boolean
 ) {
     Text(
@@ -158,15 +148,15 @@ private fun Version(
         color = MaterialTheme.colorScheme.primary
     )
     if (item.isDeleted) return
-    val values = remember { item.plainFields() }
     fields.forEach { field ->
+        val text = if (field.isSecret) "" else remember { type.text(item, field) }
         val value = when {
             field == EntryField.PRIVATE_KEY -> stringResource(R.string.sync_private_key_hidden)
-            field.isSecret -> if (secretsVisible) remember { revealed(item) } else MASK
+            field.isSecret -> if (secretsVisible) remember { revealed(type, item) } else MASK
             field == EntryField.FAVORITE -> stringResource(
-                if (field in values) R.string.sync_value_yes else R.string.sync_value_no
+                if (text.isNotEmpty()) R.string.sync_value_yes else R.string.sync_value_no
             )
-            else -> values[field] ?: stringResource(R.string.sync_value_empty)
+            else -> text.ifEmpty { stringResource(R.string.sync_value_empty) }
         }
         Column {
             Text(
@@ -179,8 +169,8 @@ private fun Version(
     }
 }
 
-private fun revealed(item: VaultItem): String {
-    val secret = item.copySecret() ?: return ""
+private fun revealed(type: EntryType, item: VaultItem): String {
+    val secret = type.copySecret(item) ?: return ""
     return String(secret).also { SecureWiper.wipe(secret) }
 }
 

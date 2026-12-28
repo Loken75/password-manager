@@ -14,7 +14,8 @@ import java.util.Objects;
 
 /** Les trois types d'entrées, avec ce que la fusion doit savoir faire de chacun. */
 public enum EntryType {
-    PASSWORD {
+    PASSWORD(EntryField.TITLE, EntryField.USERNAME, EntryField.EMAIL, EntryField.PASSWORD, EntryField.URL,
+        EntryField.CATEGORY, EntryField.TAGS, EntryField.NOTES, EntryField.FAVORITE) {
         @Override List<? extends VaultItem> rawList(Vault vault) { return vault.getEntriesMutable(); }
 
         @Override VaultItem copyFields(VaultItem item) {
@@ -26,17 +27,23 @@ public enum EntryType {
             return copy;
         }
 
-        @Override boolean sameFields(VaultItem left, VaultItem right) {
-            PasswordEntry a = (PasswordEntry) left;
-            PasswordEntry b = (PasswordEntry) right;
-            return sameText(a.getUsername(), b.getUsername()) && sameText(a.getEmail(), b.getEmail())
-                && sameText(a.getUrl(), b.getUrl()) && sameText(a.getCategory(), b.getCategory())
-                && a.getTags().equals(b.getTags()) && sameSecret(a.getPassword(), b.getPassword());
+        @Override String ownText(VaultItem item, EntryField field) {
+            PasswordEntry e = (PasswordEntry) item;
+            switch (field) {
+                case USERNAME: return e.getUsername();
+                case EMAIL:    return e.getEmail();
+                case URL:      return e.getUrl();
+                case CATEGORY: return e.getCategory();
+                case TAGS:     return String.join(", ", e.getTags());
+                default:       throw new IllegalArgumentException(field.name());
+            }
         }
+
+        @Override public char[] copySecret(VaultItem item) { return ((PasswordEntry) item).getPassword(); }
 
         @Override void wipeSecret(VaultItem item) { ((PasswordEntry) item).setPassword(null); }
     },
-    APP {
+    APP(EntryField.TITLE, EntryField.USERNAME, EntryField.PIN, EntryField.NOTES, EntryField.FAVORITE) {
         @Override List<? extends VaultItem> rawList(Vault vault) { return vault.getAppEntriesMutable(); }
 
         @Override VaultItem copyFields(VaultItem item) {
@@ -47,15 +54,17 @@ public enum EntryType {
             return copy;
         }
 
-        @Override boolean sameFields(VaultItem left, VaultItem right) {
-            AppEntry a = (AppEntry) left;
-            AppEntry b = (AppEntry) right;
-            return sameText(a.getUsername(), b.getUsername()) && sameSecret(a.getPin(), b.getPin());
+        @Override String ownText(VaultItem item, EntryField field) {
+            if (field == EntryField.USERNAME) return ((AppEntry) item).getUsername();
+            throw new IllegalArgumentException(field.name());
         }
+
+        @Override public char[] copySecret(VaultItem item) { return ((AppEntry) item).getPin(); }
 
         @Override void wipeSecret(VaultItem item) { ((AppEntry) item).setPin(null); }
     },
-    SSH_KEY {
+    SSH_KEY(EntryField.TITLE, EntryField.KEY_TYPE, EntryField.FINGERPRINT, EntryField.PUBLIC_KEY,
+        EntryField.PRIVATE_KEY, EntryField.NOTES, EntryField.FAVORITE) {
         @Override List<? extends VaultItem> rawList(Vault vault) { return vault.getSshKeyEntriesMutable(); }
 
         @Override VaultItem copyFields(VaultItem item) {
@@ -68,20 +77,53 @@ public enum EntryType {
             return copy;
         }
 
-        @Override boolean sameFields(VaultItem left, VaultItem right) {
-            SshKeyEntry a = (SshKeyEntry) left;
-            SshKeyEntry b = (SshKeyEntry) right;
-            return sameText(a.getPublicKey(), b.getPublicKey()) && sameText(a.getKeyType(), b.getKeyType())
-                && sameText(a.getFingerprint(), b.getFingerprint())
-                && sameSecret(a.getPrivateKey(), b.getPrivateKey());
+        @Override String ownText(VaultItem item, EntryField field) {
+            SshKeyEntry e = (SshKeyEntry) item;
+            switch (field) {
+                case KEY_TYPE:    return e.getKeyType();
+                case FINGERPRINT: return e.getFingerprint();
+                case PUBLIC_KEY:  return e.getPublicKey();
+                default:          throw new IllegalArgumentException(field.name());
+            }
         }
+
+        @Override public char[] copySecret(VaultItem item) { return ((SshKeyEntry) item).getPrivateKey(); }
 
         @Override void wipeSecret(VaultItem item) { ((SshKeyEntry) item).setPrivateKey(null); }
     };
 
+    private final List<EntryField> fields;
+
+    EntryType(EntryField... fields) {
+        this.fields = List.of(fields);
+    }
+
+    public static EntryType of(VaultItem item) {
+        if (item instanceof PasswordEntry) return PASSWORD;
+        return item instanceof AppEntry ? APP : SSH_KEY;
+    }
+
+    /** Champs comparables, dans l'ordre d'affichage : ce qui fait « le même contenu » pour l'utilisateur. */
+    public List<EntryField> getFields() { return fields; }
+
+    /** Valeur d'un champ non secret, vide s'il n'est pas rempli ; un favori vaut « ★ ». */
+    public String text(VaultItem item, EntryField field) {
+        String value;
+        switch (field) {
+            case TITLE:    value = item.getTitle(); break;
+            case NOTES:    value = item.getNotes(); break;
+            case FAVORITE: value = item.isFavorite() ? "★" : ""; break;
+            default:       value = ownText(item, field);
+        }
+        return value == null ? "" : value;
+    }
+
+    /** Copie du secret, à effacer par l'appelant, ou {@code null}. */
+    public abstract char[] copySecret(VaultItem item);
+
+    abstract String ownText(VaultItem item, EntryField field);
     abstract List<? extends VaultItem> rawList(Vault vault);
     abstract VaultItem copyFields(VaultItem item);
-    abstract boolean sameFields(VaultItem left, VaultItem right);
     /** Efface le secret seulement : l'écran peut encore tenir l'objet remplacé et lire son titre. */
     abstract void wipeSecret(VaultItem item);
 
@@ -126,8 +168,17 @@ public enum EntryType {
     /** Même contenu pour l'utilisateur : les dates ne comptent pas, deux suppressions se valent. */
     boolean sameContent(VaultItem a, VaultItem b) {
         if (a.isDeleted() || b.isDeleted()) return a.isDeleted() && b.isDeleted();
-        return sameText(a.getTitle(), b.getTitle()) && sameText(a.getNotes(), b.getNotes())
-            && a.isFavorite() == b.isFavorite() && sameFields(a, b);
+        for (EntryField field : fields) {
+            if (!sameField(a, b, field)) return false;
+        }
+        return true;
+    }
+
+    boolean sameField(VaultItem a, VaultItem b, EntryField field) {
+        if (field.isSecret()) return sameSecret(copySecret(a), copySecret(b));
+        // Comparées en liste : une étiquette peut contenir une virgule.
+        if (field == EntryField.TAGS) return ((PasswordEntry) a).getTags().equals(((PasswordEntry) b).getTags());
+        return text(a, field).equals(text(b, field));
     }
 
     boolean identical(VaultItem a, VaultItem b) {
@@ -144,10 +195,6 @@ public enum EntryType {
         String a = stamp(item);
         String b = stamp(reference);
         return b != null && (a == null || a.compareTo(b) < 0);
-    }
-
-    private static boolean sameText(String a, String b) {
-        return (a == null ? "" : a).equals(b == null ? "" : b);
     }
 
     private static boolean sameSecret(char[] a, char[] b) {
