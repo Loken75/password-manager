@@ -120,7 +120,7 @@ Des scripts de lancement sont fournis dans `scripts/` :
   |-- config/     ConfigManager, ConfigEncryptor (persistance config.properties)
   |-- i18n/       LanguageManager (FR/EN) + resources/i18n/messages_{fr,en}.properties
   |-- sync/       DesktopSync (SyncEngine + SyncScheduler de :core), SFTPRepository
-  |               (client JSch, RemoteVaultRepository), KnownHosts, EntryEdit
+  |               (client JSch, RemoteVaultRepository), KnownHosts
   +-- update/     DesktopUpdateManager
 
 :android (Kotlin 2.1, depends on :core, Hilt DI)
@@ -558,11 +558,10 @@ L'orchestration de la synchronisation vit dans `:core` : les deux clients utilis
 | `RemoteVaultRepository` | :core | Interface du dossier distant, realisee par chaque client ; noms valides par `validateName` |
 | `EntryImporter` | :core | Import d'un `.enc` : entree identique ignoree, version differente ajoutee a cote sous un nouvel identifiant, entree supprimee ici restauree, date du jour, marques de suppression non importees |
 | `ConflictStrategy` | :core | Enum : `KEEP_LOCAL`, `KEEP_REMOTE`, `KEEP_BOTH` |
-| `SFTPRepository` | :desktop | Client JSch réalisant `RemoteVaultRepository` : clé en fichier ou clé du coffre en `byte[]`, `StrictHostKeyChecking=yes`, une seule présentation de clé par connexion, noms distants validés. `testConnection()` rend un résultat typé |
+| `SFTPRepository` | :desktop | Client JSch réalisant `RemoteVaultRepository` : clé en fichier ou clé du coffre en `byte[]`, `StrictHostKeyChecking=yes`, une seule présentation de clé par connexion, noms distants validés. |
 | `DesktopSync` | :desktop | Synchro d'un coffre ouvert : réunit moteur, ordonnanceur et réglages (section 8.1) |
-| `SyncSettings`, `DeviceSyncState`, `SwingVaultThread`, `SyncTracker` | :desktop | Réglages figés ; état dans `~/.password-manager/sync` ; `VaultThread` sur l'EDT ; suivi de ce qui reste à envoyer |
+| `SyncSettings`, `DeviceSyncState`, `SwingVaultThread` | :desktop | Réglages figés ; état dans `~/.password-manager/sync` ; `VaultThread` sur l'EDT |
 | `KnownHosts`, `HostKeyException` | :desktop | Clé d'hôte refusée, avec son empreinte ; ajout à `known_hosts` après confirmation. Une clé d'un autre type que celle connue compte comme changée |
-| `EntryEdit` | :desktop | Copie de travail d'un formulaire et comparaison avec l'entrée du coffre à l'enregistrement |
 | `SshKeys` | :desktop | Création (ED25519 au format OpenSSH, RSA) et lecture des clés SSH |
 
 Le déroulement d'une synchro, la fusion et les fichiers d'état sont décrits en 8.0.
@@ -818,9 +817,13 @@ Moteur unique des deux clients. Leur branchement est décrit en 8.1 (desktop) et
 
 | Classe | Rôle |
 |--------|------|
-| `SyncEngine` | Une synchro complète, les conflits (`getConflicts`, `resolve`) et le changement de mot de passe (`confirmRemotePassword`, `keepLocalPassword`, `unlockWithRemotePassword`) |
-| `SyncScheduler` | Quand synchroniser : déverrouillage, 3 s après un enregistrement (30 s au plus en rafale), toutes les 5 min, à la demande ; reprise de 10 s à 5 min hors ligne |
+| `SyncEngine` | Une synchro complète, les conflits (`getConflicts`, `resolveAll`) et le changement de mot de passe (`confirmRemotePassword`, `keepLocalPassword`, `unlockWithRemotePassword`) |
+| `SyncScheduler` | Quand synchroniser : déverrouillage, 3 s après un enregistrement (30 s au plus en rafale), toutes les 5 min, à la demande ; reprise de 10 s à 5 min hors ligne. Tient aussi ce qui reste à envoyer, le blocage, « répond à l'utilisateur » et l'attente bornée à la fermeture |
 | `ThreeWayMerger`, `EntryType` | Fusion pure base / local / distant, pour les trois types d'entrées |
+| `EntryField`, `SyncConflict` | Champs comparables de chaque type, dans l'ordre d'affichage, secrets ou non ; ceux qui diffèrent dans un conflit |
+| `EntryEdit` | Copie de travail d'un formulaire, comparée à l'entrée du coffre à l'enregistrement. Seul le contenu compte, pas la date |
+| `ConnectionTest` | Essai de connexion : clé, dossier distant, renommage atomique. Résultat typé |
+| `AbortableSocket` | Socket qu'un autre thread peut fermer, pour couper une connexion en cours au verrouillage |
 | `RemoteVaultRepository`, `RemoteException` | Dossier distant, en octets, avec des erreurs typées. Réalisé par `SFTPRepository` (PC) et `AndroidSftpRepository` |
 | `RemoteVaultWriter` | Verrou et remplacement atomique du fichier distant |
 | `SyncStateStore` | État privé à l'appareil, par utilisateur et dossier de travail |
@@ -846,7 +849,9 @@ fusionnent comme des ensembles. Les réglages fusionnent un par un ; changé des
 
 **Conflit en attente.** Le coffre local garde la version locale, le fichier distant garde la version distante, et
 celle-ci est aussi conservée, chiffrée, dans l'état local. La base garde l'ancienne valeur : le conflit est donc
-retrouvé à chaque synchro et après un redémarrage. Tout le reste est synchronisé.
+retrouvé à chaque synchro et après un redémarrage. Tout le reste est synchronisé. Chaque résultat, même hors ligne,
+porte le nombre de conflits et le mot de passe à confirmer. `resolveAll` applique tous les choix en une fois : une copie
+de secours, un enregistrement, une écriture d'état. Il rend les conflits dont une version a changé entre-temps.
 
 **État local** (`sync_<utilisateur>_<clé>.*`, la clé étant déduite du dossier de travail) :
 
@@ -874,8 +879,13 @@ de passe. Un serveur malveillant ne peut ainsi pas rendre le coffre local inouvr
 copie, la remplacer par une ancienne ou refuser le service.
 
 **Refus d'authentification ou clé d'hôte inconnue.** Le serveur bannit l'adresse après quelques refus. Plus aucun
-essai automatique, même après un redémarrage, jusqu'à un essai manuel réussi ou `settingsChanged()`. JSch est réglé
-pour ne présenter la clé qu'une fois par connexion.
+essai automatique, même après un redémarrage, jusqu'à un essai manuel réussi, un « Tester la connexion » réussi ou un vrai
+changement de connexion (contenu de la clé SSH compris). Un « Tester la connexion » refusé avec les réglages en service
+pose le même blocage. JSch est réglé pour ne présenter la clé qu'une fois par connexion. Une clé du coffre choisie mais
+absente fait échouer la connexion sans rien présenter, et sans se rabattre sur un fichier.
+
+**Verrouillage pendant une synchro.** `close()` coupe la connexion en cours sur un autre thread, sans attendre, pour que
+le déverrouillage suivant n'attende pas. Un envoi commencé n'est pas coupé.
 
 **Cohabitation avec la v1.6.4.** Le format du coffre est inchangé. Un client v1.6.4 ignore le verrou et écrit sur
 place : le contrôle avant renommage couvre presque toute la fenêtre, pas l'instant du renommage. Il peut aussi
@@ -909,18 +919,20 @@ MainFrame                       (enregistre, puis DesktopSync.userSaved())
 | `SyncManager` | Singleton. Cree un `SyncEngine` et un `SyncScheduler` par session. Expose `status`, `vaultChanges` (les ecrans se relisent) et `requestedReports` (synchros demandees seulement) |
 | `SessionObserver` | Ce que `SessionHolder` signale : `onUnlocked`, `onSaved` (enregistrements de l'utilisateur, jamais une fusion), `onLocking` (avant tout effacement) |
 | `SessionGuard` | Delai de verrouillage et synchro au passage en arriere-plan et au retour. Lie a l'application, pas a l'activite. L'echeance est aussi verifiee au retour, car le systeme peut geler l'application |
-| `SftpSyncSource` | Reglages SFTP, cle prise dans le coffre ouvert, identifiant du dossier de travail (`currentSpec()`) |
+| `SftpSyncSource` | Reglages SFTP, cle prise dans le coffre ouvert, identifiant du dossier de travail (`currentSpec()`) et de la connexion |
 | `DispatcherVaultThread` | Execute la fusion sur le thread principal et attend sa fin |
 | `SyncViewModel`, `SyncStatusBar`, `SyncDialogs`, `ConflictResolutionScreen` | Etat et decisions. Un dialogue ne s'ouvre qu'apres un geste de l'utilisateur |
 
-- **Verrous** : moniteur de `SessionHolder`, puis enregistrement (`VaultManager`), puis moniteur du coffre. Le moteur ne prend jamais le premier. Le thread principal n'attend jamais le moteur : seules `resolve`, `getConflicts`, `confirmRemotePassword` et `keepLocalPassword` attendent, et elles sont appelees sur `Dispatchers.IO`.
+- **Verrous** : moniteur de `SessionHolder`, puis enregistrement (`VaultManager`), puis moniteur du coffre. Le moteur ne prend jamais le premier. Le thread principal n'attend jamais le moteur : seules `resolveAll`, `getConflicts`, `confirmRemotePassword` et `keepLocalPassword` attendent, et elles sont appelees sur `Dispatchers.IO`.
 - **Verrouillage** : `SessionHolder.lock()` appelle `stop()` avant d'effacer le coffre et la session, sur tous les chemins.
 - **Etat** : `filesDir/sync`, exclu de la sauvegarde et du transfert entre appareils (`data_extraction_rules.xml`), jamais dans le dossier SAF.
-- **Refus de la cle SSH** : un refus lors de « Tester la connexion » est aussi enregistre par le moteur comme un blocage, sans nouvelle connexion.
+- **Conflits** : les choix se font sans attendre le reseau, puis « Appliquer les choix » les enregistre ensemble.
+- **Retour au premier plan** : pas de synchro si la derniere reussite a moins d'une minute et que rien n'est a envoyer.
+- **Empreinte** : `BiometricHelper.forget` est le seul chemin qui l'oublie quand le mot de passe maitre change.
 - **ED25519** : `SshCrypto` fournit a JSch les classes que l'Android n'a pas, avec Tink. L'echange de cles `curve25519` reste indisponible : le serveur doit aussi accepter `ecdh-sha2-nistp256`.
 - **Cle d'hote** : le type deja epingle est demande en premier.
 - **Dossier SAF** : l'ecriture n'y est pas atomique ; le fichier `.bak` sert de filet.
-- **Saisie concurrente** : `EntryEditViewModel` et `AppEditViewModel` comparent l'entree a son etat d'ouverture, sous le moniteur du coffre.
+- **Saisie concurrente** : `EntryEditViewModel` et `AppEditViewModel` utilisent `EntryEdit`, comme le PC.
 
 ---
 
@@ -1078,7 +1090,6 @@ L'interface `ConfigRepository` abstrait les operations de configuration (theme, 
 | `WorkspaceManager` / `AndroidWorkspaceManager` | Resout et persiste le dossier de travail actif (specs opaques : stockage interne, dossier File, futur `saf:<treeUri>`) ; expose `currentStore(): VaultStore` et cloisonne le nommage des cles biometriques par workspace (`biometricAccount`) |
 | `SafVaultStore` | `VaultStore` adosse a un arbre de documents SAF (`content://` via `DocumentFile`/`ContentResolver`) : pas de `pathOf`, pas de permissions POSIX, `.bak` comme filet de securite |
 | `SshCrypto` | JSch avec ED25519 (classes fournies par Tink) |
-| `EntryContent.kt` | Champs differents entre deux versions d'une entree |
 | `AndroidSftpRepository` | Client SFTP (JSch) implementant l'interface `:core` `RemoteVaultRepository` ; centralise connexion/transfert et verification host-key (`fromConfig(...)`) |
 | `ConfigRepository` | Interface de configuration (theme, langue, auto-lock, clipboard, SFTP, favicons, dossier de travail) |
 | `AndroidConfigRepository` | Implementation via `EncryptedSharedPreferences` (MasterKey AES256-GCM). Inclut les parametres SFTP (host, port, user, key path, remote path, storage mode), le dossier de travail (`vault_workspace`) et l'activation des favicons (`favicons_enabled`) |
@@ -1168,7 +1179,7 @@ update.enabled=true
 ### 12.1. Vue d'ensemble
 
 **Framework** : JUnit 5 (Jupiter) 5.14.2
-**Total** : **664 tests** (unitaires + integration) repartis sur les 3 modules
+**Total** : **706 tests** (unitaires + integration) repartis sur les 3 modules
 
 | Module Gradle | Tests | Framework |
 |---|---|---|
@@ -1191,17 +1202,17 @@ update.enabled=true
 | util | `PasswordValidatorTest` | 15 | Politique mot de passe maitre, rejet des 93 mots de passe courants |
 | crypto | `CryptoServiceTest` | 14 | Enveloppe DEK/KEK, chiffrement, AAD, changement mdp, tampering (ciphertext/IV), legacy, destroy/close |
 | update | `VersionComparatorTest` | 13 | Comparaison semantique, pre-release, null, egalite, snapshot |
-| **android** | `SettingsViewModelTest` | 14 | Configuration initiale, setTheme, setLanguage, clamp autoLock, clamp clipboard, biometrie (toggle, activation, desactivation, dialog) |
+| **android** | `SettingsViewModelTest` | 15 | Configuration initiale, setTheme, setLanguage, clamp autoLock, clamp clipboard, biometrie (toggle, activation, desactivation, dialog) |
 | **desktop** | `ConfigEncryptorTest` | 11 | Round-trip, caracteres speciaux, null/vide, corruption, unicite IV, reutilisation cle |
 | **android** | `GeneratorViewModelTest` | 11 | Etat initial, generation, clamp longueur, toggles, force, nettoyage onCleared |
-| **desktop** | `DesktopSyncUnitTest` | 8 | EDT, suivi des envois, dossier d'état, modification pendant une synchro |
+| **desktop** | `DesktopSyncUnitTest` | 2 | EDT, dossier d'état |
 | crypto | `VaultSessionTest` | 12 | Destroy idempotent, AutoCloseable, copies defensives (salt/iv/dek), updateEnvelope |
 | vault | `VaultExporterTest` | 9 | CSV, JSON, injection formules, favoris, round-trip, multi-type |
 | crypto | `PasswordStrengthAnalyzerTest` | 9 | Niveaux de force, score, cas limites |
 | **android** | `EntryEditViewModelTest` | 12 | Formulaire CRUD nouveau/existant, sauvegarde, validation titre vide, toggle favori |
 | **android** | `ChangeMasterPasswordViewModelTest` | 9 | Etat initial, validation, mismatch, mot de passe faible, nettoyage onCleared, invalidation biometrique |
 | vault | `SshKeyEntryTest` | 8 | Constructeur, copies defensives privateKey, wipe, equals/hashCode, tombstone |
-| vault | `SshKeyServiceTest` | 10 | CRUD cles SSH, recherche (titre/type/empreinte), tri, favoris, operations en masse |
+| vault | `SshKeyServiceTest` | 11 | CRUD cles SSH, recherche (titre/type/empreinte), tri, favoris, operations en masse |
 | vault | `AppServiceTest` | 7 | CRUD, recherche sur username, favoris, operations en masse |
 | vault | `EntryFilterTest` | 7 | Filtres combines (categorie, force, date, favoris, texte) |
 | crypto | `KeyDerivationTest` | 7 | Generation de cle, unicite du sel, iterations, SecureRandom partage |
@@ -1218,22 +1229,22 @@ update.enabled=true
 | vault | `VaultJsonCodecTest` | 8 | Codec JSON maison : round-trip, caracteres pieges, tombstone, retro-compat Gson, echec propre (R3) |
 | vault.store | `FileVaultStoreTest` | 13 | Primitives `VaultStore` filesystem : list/exists/read/writeAtomic/copy/delete, rejet du path traversal, permissions |
 | vault | `VaultStoreMigratorTest` | 3 | Migration des fichiers `vault_*` entre deux stores (copie-puis-suppression, sans ecrasement) |
-| vault | `VaultManagerCorruptionTest` | 10 | Chargement de coffres corrompus/tronques/alteres : detection et echec propre (dont bornes `kdf_iterations`) |
+| vault | `VaultManagerCorruptionTest` | 11 | Chargement de coffres corrompus/tronques/alteres : detection et echec propre (dont bornes `kdf_iterations`) |
 | vault | `VaultManagerMigrationTest` | 2 | Migration v1.0 -> v2.0 end-to-end : donnees preservees, fichier reecrit en v2.0 (DEK/KEK), mauvais mot de passe rejete |
 | crypto/util | `SshHostKeyStoreTest` (android) | 10 | Empreinte SHA-256, parseKeyType, Match/Unknown/Changed, persistance, isolation hote:port (C2) |
 | **android** | `AutofillDomainMatcherTest` | 6 | Matching autofill : exact, sous-domaine, rejet parent/look-alike (R10) |
 | **android** | `PinningHostKeyRepositoryTest` | 5 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
-| **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest` | 25 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage |
-| **desktop** | `DesktopSyncSftpTest` | 13 | Deux PC sur un vrai SFTP : conflit, suppression, mot de passe changé, coupure, clé refusée, fermeture, verrouillage |
+| **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest` | 30 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage |
+| **desktop** | `DesktopSyncSftpTest` | 16 | Deux PC sur un vrai SFTP : conflit, suppression, mot de passe changé, coupure, clé refusée, fermeture, verrouillage |
 | **desktop** | `KnownHostsTest` | 3 | Clé d'hôte inconnue, confirmée, changée |
-| **desktop** | `SyncViewsTest` | 9 | États, textes des deux langues, présentation des conflits |
+| **desktop** | `SyncViewsTest` | 10 | États, textes des deux langues, présentation des conflits |
 | **desktop** | `SshKeysTest` | 4 | Clés créées par l'application, utilisées par JSch |
-| sync (core) | `SyncEngineTest` | 68 | Moteur commun : fusion, conflits, suppressions, coupures a chaque etape, verrou distant, mot de passe change ailleurs, distant douteux |
+| sync (core) | `SyncEngineTest` | 77 | Moteur commun : fusion, conflits, suppressions, coupures a chaque etape, verrou distant, mot de passe change ailleurs, distant douteux |
 | sync (core) | `SyncConvergenceTest` | 30 | Scenarios aleatoires a plusieurs appareils : convergence sans perte silencieuse |
-| sync (core) | `SyncSchedulerTest` | 13 | Declenchement, regroupement des enregistrements, reprise hors ligne, blocage |
+| sync (core) | `SyncSchedulerTest` | 25 | Declenchement, regroupement des enregistrements, reprise hors ligne, blocage |
 | sync (core) | `EntryImporterTest` | 15 | Import d'un `.enc` sans rien ecraser (3 types) |
-| | autres classes | 26 | |
-| | | **664** | |
+| | autres classes | 41 | |
+| | | **706** | |
 
 ### 12.3. Infrastructure de test Android
 
@@ -1372,7 +1383,7 @@ password-manager/
 |       |   |-- Main.java                   # Point d'entree, detection app.home
 |       |   |-- config/                     # ConfigManager, ConfigEncryptor (persistance config.properties)
 |       |   |-- i18n/                       # LanguageManager
-|       |   |-- sync/                       # DesktopSync, SFTPRepository (JSch), KnownHosts, EntryEdit
+|       |   |-- sync/                       # DesktopSync, SFTPRepository (JSch), KnownHosts
 |       |   |-- ui/                         # LoginFrame, MainFrame (sidebar + JMenuBar + CardLayout),
 |       |   |                               # CoffrePasswordsPanel, CoffreAppsPanel, CoffreSshPanel, CoffreSettingsPanel,
 |       |   |                               # EntryDialog, AppEntryDialog, SshKeyEntryDialog, PasswordGeneratorDialog,

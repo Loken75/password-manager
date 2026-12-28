@@ -397,7 +397,7 @@ password-manager/
 
 ### Tests
 
-**664 tests** unitaires et d'integration dans `:core` (443), `:desktop` (77) et `:android` (144) — dont des tests d'integration SFTP reels via un serveur embarque :
+**706 tests** unitaires et d'integration dans `:core` (480), `:desktop` (75) et `:android` (151) — dont des tests d'integration SFTP reels via un serveur embarque :
 
 | Module | Classe de test | Tests | Description |
 |---|---|:---:|---|
@@ -437,17 +437,17 @@ password-manager/
 | **android** | `SshHostKeyStoreTest` | 10 | Epinglage host-key SFTP : empreinte SHA-256, Match/Unknown/Changed, persistance (C2) |
 | **android** | `AutofillDomainMatcherTest` | 6 | Matching autofill : exact/sous-domaine, rejet parent et look-alike (R10) |
 | **android** | `PinningHostKeyRepositoryTest` | 5 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
-| **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest` | 25 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage |
-| **desktop** | `DesktopSyncSftpTest` | 13 | Deux PC sur un vrai SFTP : conflit, suppression, mot de passe changé, coupure, clé refusée, fermeture, verrouillage |
+| **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest` | 30 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage |
+| **desktop** | `DesktopSyncSftpTest` | 16 | Deux PC sur un vrai SFTP : conflit, suppression, mot de passe changé, coupure, clé refusée, fermeture, verrouillage |
 | **desktop** | `KnownHostsTest` | 3 | Clé d'hôte inconnue, confirmée, changée |
-| **desktop** | `SyncViewsTest` | 9 | États, textes des deux langues, présentation des conflits |
+| **desktop** | `SyncViewsTest` | 10 | États, textes des deux langues, présentation des conflits |
 | **desktop** | `SshKeysTest` | 4 | Clés créées par l'application, utilisées par JSch |
-| sync | `SyncEngineTest` | 68 | Moteur commun : fusion, conflits, suppressions, coupures a chaque etape, verrou distant, mot de passe change ailleurs, distant douteux |
+| sync | `SyncEngineTest` | 77 | Moteur commun : fusion, conflits, suppressions, coupures a chaque etape, verrou distant, mot de passe change ailleurs, distant douteux |
 | sync | `SyncConvergenceTest` | 30 | Scenarios aleatoires a plusieurs appareils : convergence sans perte silencieuse |
-| sync | `SyncSchedulerTest` | 13 | Declenchement, regroupement des enregistrements, reprise hors ligne, blocage |
+| sync | `SyncSchedulerTest` | 25 | Declenchement, regroupement des enregistrements, reprise hors ligne, blocage |
 | sync | `EntryImporterTest` | 15 | Import d'un `.enc` sans rien ecraser (3 types) |
-| | autres classes | 62 | |
-| | | **664** | |
+| | autres classes | 74 | |
+| | | **706** | |
 
 ---
 

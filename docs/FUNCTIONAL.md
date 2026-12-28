@@ -781,7 +781,7 @@ Le telephone et l'ordinateur doivent partir du **meme** coffre (copie du fichier
 
 Une synchronisation automatique n'ouvre jamais de fenetre.
 
-**Conflits** : une entree changee des deux cotes, ou supprimee d'un cote et modifiee de l'autre, attend un choix : version de cet appareil, version du serveur, ou les deux. Cela vaut pour les trois types. Quitter l'ecran reporte le choix ; les deux versions sont conservees. Les secrets sont masques par defaut et une cle privee n'est jamais affichee.
+**Conflits** : une entree changee des deux cotes, ou supprimee d'un cote et modifiee de l'autre, attend un choix : version de cet appareil, version du serveur, ou les deux. Cela vaut pour les trois types. Les choix se font a la suite, puis s'appliquent ensemble. Quitter l'ecran reporte le choix ; les deux versions sont conservees. Les secrets sont masques par defaut et une cle privee n'est jamais affichee.
 
 **Entree ouverte en modification** : si une nouvelle version arrive pendant la saisie, l'application le signale a l'enregistrement et demande laquelle garder.
 
