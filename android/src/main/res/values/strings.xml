@@ -362,4 +362,13 @@
 
     <string name="ssh_key_share_public">Share public key</string>
     <string name="ssh_key_public_hint">This line is not a secret. Give it to the server to allow this phone.</string>
+
+    <string name="edit_received_title">Entry changed by sync</string>
+    <string name="edit_received_modified">A newer version of this entry arrived from another device while you were editing it.</string>
+    <string name="edit_received_deleted">This entry was deleted on another device while you were editing it.</string>
+    <string name="edit_received_mine">Save mine</string>
+    <string name="edit_received_both">Keep both</string>
+    <string name="edit_received_theirs">Use the received version</string>
+    <string name="edit_received_recreate">Save as a new entry</string>
+    <string name="edit_received_discard">Discard my changes</string>
 </resources>

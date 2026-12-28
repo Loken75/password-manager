@@ -33,6 +33,16 @@ fun AppEditScreen(
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
+    state.received?.let { change ->
+        ReceivedChangeDialog(
+            change = change,
+            onKeepMine = { if (viewModel.keepMine()) onSaved() },
+            onKeepBoth = { if (viewModel.keepBoth()) onSaved() },
+            onUseReceived = { if (!viewModel.useReceived()) onBack() },
+            onDismiss = viewModel::dismissReceived
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(

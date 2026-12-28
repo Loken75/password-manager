@@ -362,4 +362,13 @@
 
     <string name="ssh_key_share_public">Partager la clé publique</string>
     <string name="ssh_key_public_hint">Cette ligne n\'est pas un secret. Donnez-la au serveur pour autoriser ce téléphone.</string>
+
+    <string name="edit_received_title">Entrée changée par la synchro</string>
+    <string name="edit_received_modified">Une nouvelle version de cette entrée est arrivée d\'un autre appareil pendant votre saisie.</string>
+    <string name="edit_received_deleted">Cette entrée a été supprimée sur un autre appareil pendant votre saisie.</string>
+    <string name="edit_received_mine">Enregistrer la mienne</string>
+    <string name="edit_received_both">Garder les deux</string>
+    <string name="edit_received_theirs">Prendre la version reçue</string>
+    <string name="edit_received_recreate">Enregistrer comme nouvelle entrée</string>
+    <string name="edit_received_discard">Abandonner ma saisie</string>
 </resources>
