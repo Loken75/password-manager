@@ -23,6 +23,8 @@ public class Vault {
     private List<SshKeyEntry> sshKeyEntries;
     private List<String> categories;
     private Map<String, Object> settings;
+    /** Vrai après {@link #wipe()} : un coffre effacé ne doit plus jamais être enregistré. */
+    private transient volatile boolean wiped;
 
     /** No-arg constructor required by Gson deserialization (jlink runtimes lack sun.misc.Unsafe). */
     @SuppressWarnings("unused")
@@ -57,7 +59,8 @@ public class Vault {
     /**
      * Securely wipes all sensitive data from memory: entries, categories, settings.
      */
-    public void wipe() {
+    public synchronized void wipe() {
+        wiped = true;
         if (entries != null) {
             for (PasswordEntry entry : entries) {
                 entry.wipe();
@@ -86,6 +89,9 @@ public class Vault {
         createdAt = null;
         updatedAt = null;
     }
+
+    /** Indique si ce coffre a été effacé de la mémoire (verrouillage). */
+    public boolean isWiped() { return wiped; }
 
     /**
      * Ensures all collection fields are non-null after Gson deserialization.
