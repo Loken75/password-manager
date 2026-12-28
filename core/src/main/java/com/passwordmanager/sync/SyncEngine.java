@@ -41,6 +41,11 @@ import java.util.logging.Logger;
 public final class SyncEngine implements SyncJob {
     private static final Logger LOGGER = Logger.getLogger(SyncEngine.class.getName());
     static final int MAX_ROUNDS = 4;
+    /**
+     * Fois où une même enveloppe retirée est remplacée sur le serveur sans autre raison d'envoyer.
+     * Au-delà, un autre appareil y tient : les données passent toujours, sans réécriture sans fin.
+     */
+    static final int MAX_ENVELOPE_PUSHES = 3;
 
     /**
      * Commun au processus : après un verrouillage suivi d'un déverrouillage, le nouveau moteur
@@ -67,6 +72,10 @@ public final class SyncEngine implements SyncJob {
     private volatile int conflictCount;
     private volatile boolean passwordPending;
     private boolean pendingLoaded;
+
+    /** Enveloppe retirée remplacée sur le serveur, et combien de fois. Sous {@link #RUN_LOCK}. */
+    private String replacedEnvelope = "";
+    private int envelopePushes;
 
     /**
      * @param vault          coffre vivant ; le moteur le modifie sur place, l'instance reste la même
@@ -251,7 +260,8 @@ public final class SyncEngine implements SyncJob {
         SyncStateStore.Base base = state.readBase(cipher, session);
         base.vault.wipe();
         boolean knownKey = fingerprint.equals(localEnvelope.fingerprint())
-            || fingerprint.equals(base.envelopeFingerprint);
+            || fingerprint.equals(base.envelopeFingerprint)
+            || EnvelopeHistory.read(state, cipher, session, localEnvelope.fingerprint()).contains(fingerprint);
         return knownKey ? suspect(SyncCause.REMOTE_VAULT_UNREADABLE, error)
             : SyncReport.of(SyncState.KEY_MISMATCH, SyncCause.NONE, null);
     }
@@ -279,17 +289,22 @@ public final class SyncEngine implements SyncJob {
         String remoteFingerprint = remoteEnvelope.fingerprint();
         byte[] upload = null;
         byte[] newBase = null;
+        boolean retired;
         // Tout ce qui est en clair est effacé avant de retourner au réseau.
         SyncStateStore.Base base = state.readBase(cipher, session);
         Result merged = null;
         try {
+            EnvelopeHistory history = EnvelopeHistory.read(state, cipher, session, localFingerprint);
+            history.learn(base.envelopeFingerprint, state, cipher, session);
+            boolean samePassword = remoteFingerprint.equals(localFingerprint);
+            // Changé ici, appareil en retard, ou ancien fichier renvoyé par le serveur : dans les
+            // trois cas, les données sont fusionnées et repartent sous notre enveloppe.
+            retired = history.isRetired(remoteFingerprint);
             // Mot de passe changé ailleurs : l'enveloppe distante reste sur le serveur, la nôtre
             // reste ici, jusqu'à ce que l'utilisateur prouve qu'elle s'ouvre. Rien, dans le fichier
             // distant, ne permet de la vérifier : l'adopter d'office laisserait un serveur
             // malveillant rendre le coffre local inouvrable.
-            boolean samePassword = remoteFingerprint.equals(localFingerprint);
-            boolean changedHereOnly = remoteFingerprint.equals(base.envelopeFingerprint);
-            boolean changedElsewhere = !samePassword && !changedHereOnly;
+            boolean changedElsewhere = !samePassword && !retired;
             String baseFingerprint = changedElsewhere ? base.envelopeFingerprint : localFingerprint;
 
             merged = mergeIntoLiveVault(base.vault, remoteVault);
@@ -305,8 +320,12 @@ public final class SyncEngine implements SyncJob {
             }
             passwordPending = changedElsewhere;
 
+            if (retired && !replacedEnvelope.equals(remoteFingerprint + localFingerprint)) {
+                replacedEnvelope = remoteFingerprint + localFingerprint;
+                envelopePushes = 0;
+            }
             boolean mustUpload = remoteBytes == null || merged.remoteChanged
-                || (!samePassword && changedHereOnly);
+                || (retired && envelopePushes < MAX_ENVELOPE_PUSHES);
             if (mustUpload) {
                 merged.remote.setUpdatedAt(DateUtils.nextTimestamp(merged.remote.getUpdatedAt()));
                 if (remoteBytes != null && !ThreeWayMerger.sameVault(base.vault, merged.acknowledged)) {
@@ -342,6 +361,8 @@ public final class SyncEngine implements SyncJob {
                 case LOCKED:         return SyncReport.of(SyncState.PENDING, SyncCause.LOCKED_BY_OTHER, null);
                 default:             break;
             }
+            // Seulement une fois écrite : une coupure ne doit pas épuiser les essais.
+            if (retired) envelopePushes++;
         }
         if (newBase != null) {
             checkOpen();
@@ -600,20 +621,33 @@ public final class SyncEngine implements SyncJob {
         try {
             checkOpen();
             VaultEnvelope pending = state.readPendingEnvelope();
-            if (pending == null || !cipher.envelopeOpens(pending, newPassword, session)) return false;
+            if (pending == null) return false;
+            if (history().isRetired(pending.fingerprint())) {
+                forgetPendingEnvelope();
+                return false;
+            }
+            if (!cipher.envelopeOpens(pending, newPassword, session)) return false;
             checkOpen();
             manager.saveUnderEnvelope(vault, username, session, pending);
-            state.clearPendingEnvelope();
-            passwordPending = false;
+            forgetPendingEnvelope();
             return true;
         } finally {
             RUN_LOCK.unlock();
         }
     }
 
+    private EnvelopeHistory history() {
+        return EnvelopeHistory.read(state, cipher, session, session.getEnvelope().fingerprint());
+    }
+
+    private void forgetPendingEnvelope() throws IOException {
+        state.clearPendingEnvelope();
+        passwordPending = false;
+    }
+
     /**
      * Garde le mot de passe de cet appareil : la synchro suivante l'impose au serveur, donc aux
-     * autres appareils (qui devront le confirmer).
+     * autres appareils (qui devront le confirmer). L'autre ne sera plus proposé.
      */
     public void keepLocalPassword() throws Exception {
         RUN_LOCK.lock();
@@ -621,14 +655,8 @@ public final class SyncEngine implements SyncJob {
             checkOpen();
             VaultEnvelope pending = state.readPendingEnvelope();
             if (pending == null) return;
-            SyncStateStore.Base base = state.readBase(cipher, session);
-            try {
-                state.writeBase(state.sealBase(base.vault, pending.fingerprint(), cipher, session));
-            } finally {
-                base.vault.wipe();
-            }
-            state.clearPendingEnvelope();
-            passwordPending = false;
+            history().refuse(pending.fingerprint(), state, cipher, session);
+            forgetPendingEnvelope();
         } finally {
             RUN_LOCK.unlock();
         }
@@ -637,7 +665,8 @@ public final class SyncEngine implements SyncJob {
     /**
      * Au déverrouillage, quand le mot de passe saisi n'ouvre pas le coffre local : essaie le mot de
      * passe changé sur un autre appareil, s'il en attend un. En cas de succès, le coffre local
-     * l'adopte.
+     * l'adopte. Une enveloppe déjà retirée n'est pas acceptée : elle rouvrirait le coffre avec un
+     * ancien mot de passe.
      *
      * @return le coffre ouvert, ou {@code null} si aucun changement n'est en attente
      * @throws VaultDecryptionException si le mot de passe est faux
@@ -647,11 +676,24 @@ public final class SyncEngine implements SyncJob {
             throws VaultDecryptionException, VaultEncryptionException, IOException {
         VaultEnvelope pending = state.readPendingEnvelope();
         if (pending == null) return null;
-        VaultLoadResult opened =
-            manager.getCipher().openWith(pending, manager.readVaultBytes(username), password);
-        manager.saveVault(opened.getVault(), username, opened.getSession());
-        state.clearPendingEnvelope();
-        return opened;
+        byte[] localFile = manager.readVaultBytes(username);
+        String local = VaultCipher.readEnvelope(localFile).fingerprint();
+        VaultLoadResult opened = manager.getCipher().openWith(pending, localFile, password);
+        boolean adopted = false;
+        try {
+            if (!EnvelopeHistory.read(state, manager.getCipher(), opened.getSession(), local)
+                    .isRetired(pending.fingerprint())) {
+                manager.saveVault(opened.getVault(), username, opened.getSession());
+                adopted = true;
+            }
+            state.clearPendingEnvelope();
+            return adopted ? opened : null;
+        } finally {
+            if (!adopted) {
+                opened.getVault().wipe();
+                opened.getSession().destroy();
+            }
+        }
     }
 
     // ------------------------------------------------------------------

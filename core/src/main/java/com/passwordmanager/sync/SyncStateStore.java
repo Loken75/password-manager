@@ -26,7 +26,8 @@ import java.util.logging.Logger;
 
 /**
  * État local de la synchro d'un utilisateur dans un dossier de travail : base, versions
- * distantes en conflit, envoi en cours, enveloppe à confirmer, blocage, copies de secours.
+ * distantes en conflit, envoi en cours, enveloppe à confirmer, enveloppes déjà connues, blocage,
+ * copies de secours.
  *
  * <p>Il doit vivre dans un dossier <b>privé à cet appareil</b>, jamais dans le dossier de travail
  * choisi par l'utilisateur : partagée par un autre outil (Syncthing), la base d'un appareil
@@ -35,6 +36,7 @@ import java.util.logging.Logger;
 public final class SyncStateStore {
     private static final Logger LOGGER = Logger.getLogger(SyncStateStore.class.getName());
     static final int MAX_BACKUPS = 10;
+    static final int MAX_ENVELOPES = 200;
     private static final DateTimeFormatter BACKUP_STAMP =
         DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS").withZone(ZoneOffset.UTC);
 
@@ -180,6 +182,32 @@ public final class SyncStateStore {
 
     void clearPendingEnvelope() throws IOException {
         store.delete(prefix + ".envelope");
+    }
+
+    // --- Enveloppes déjà connues ---
+
+    /**
+     * Empreintes des enveloppes que cet appareil a utilisées ou refusées, de la plus ancienne à la
+     * dernière utilisée. Absente (état d'une version antérieure) ou illisible, la liste est vide :
+     * le moteur la refait à partir de ce qu'il sait encore.
+     */
+    List<String> readEnvelopes(VaultCipher cipher, VaultSession session) {
+        String expected = "envelopes|" + username + "|";
+        VaultCipher.Sealed sealed = readSealed(".envelopes", expected, cipher, session);
+        List<String> known = new ArrayList<>();
+        if (sealed == null) return known;
+        for (String fingerprint : sealed.getContext().substring(expected.length()).split(",")) {
+            if (!fingerprint.isEmpty()) known.add(fingerprint);
+        }
+        return known;
+    }
+
+    /** Scellée comme la base ; au-delà de {@link #MAX_ENVELOPES}, les plus anciennes sont oubliées. */
+    void writeEnvelopes(List<String> known, VaultCipher cipher, VaultSession session)
+            throws IOException, VaultEncryptionException {
+        List<String> kept = known.subList(Math.max(0, known.size() - MAX_ENVELOPES), known.size());
+        store.writeAtomic(prefix + ".envelopes", cipher.seal(ThreeWayMerger.emptyVault(), session,
+            "envelopes|" + username + "|" + String.join(",", kept)));
     }
 
     // --- Blocage des essais automatiques ---

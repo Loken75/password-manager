@@ -1,5 +1,6 @@
 package com.passwordmanager.sync;
 
+import com.passwordmanager.crypto.VaultEnvelope;
 import com.passwordmanager.sync.RemoteException.Kind;
 import com.passwordmanager.sync.SyncBench.Device;
 import com.passwordmanager.sync.SyncBench.Hook;
@@ -8,6 +9,7 @@ import com.passwordmanager.vault.AppEntry;
 import com.passwordmanager.vault.PasswordEntry;
 import com.passwordmanager.vault.SshKeyEntry;
 import com.passwordmanager.vault.Vault;
+import com.passwordmanager.vault.VaultCipher;
 import com.passwordmanager.vault.VaultLoadResult;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -694,6 +696,244 @@ class SyncEngineTest {
         syncAll(a);
         assertOpens(a, a.folder.read(FILE), PASSWORD);
         assertOpens(a, server.vault(), PASSWORD);
+    }
+
+    // --- Ancienne enveloppe renvoyée par le serveur ---
+
+    private static final String SECOND = "Nouveau!Factice2";
+    private static final String THIRD = "Nouveau!Factice3";
+
+    private static VaultEnvelope envelopeOf(byte[] file) throws IOException {
+        return VaultCipher.readEnvelope(file);
+    }
+
+    /** Remet {@code old} sur le serveur : tel quel, puis avec les données du moment. Rien ne doit y revenir. */
+    private void assertReplayIsUndone(Device d, VaultEnvelope old, byte[] oldFile, String password) throws Exception {
+        byte[] freshDataOldEnvelope = d.manager.getCipher().encrypt(d.remoteVault(), d.session, old);
+        for (byte[] replayed : new byte[][] {oldFile, freshDataOldEnvelope}) {
+            server.put(FILE, replayed);
+            SyncReport report = d.sync();
+            assertState(SyncState.UP_TO_DATE, report);
+            assertFalse(report.isPasswordChangePending());
+            assertNull(d.state.readPendingEnvelope());
+            assertFalse(d.engine.confirmRemotePassword(PASSWORD.toCharArray()));
+            assertOpens(d, server.vault(), password);
+            assertOpens(d, d.folder.read(FILE), password);
+        }
+    }
+
+    @Test
+    void replayedEnvelopeIsRefusedAfterAChangeMadeHere() throws Exception {
+        sharedEntry("v0");
+        byte[] old = server.vault();
+        changePassword(a, SECOND);
+        syncAll(a);
+        assertReplayIsUndone(a, envelopeOf(old), old, SECOND);
+        a.lock();
+        a.unlock(SECOND);
+        assertReplayIsUndone(a, envelopeOf(old), old, SECOND);
+    }
+
+    @Test
+    void replayedEnvelopeIsRefusedAfterAnAdoption() throws Exception {
+        sharedEntry("v0");
+        byte[] old = server.vault();
+        changePassword(a, SECOND);
+        syncAll(a);
+        assertTrue(b.sync().isPasswordChangePending());
+        assertTrue(b.engine.confirmRemotePassword(SECOND.toCharArray()));
+        // Avant même la synchro suivante.
+        assertReplayIsUndone(b, envelopeOf(old), old, SECOND);
+    }
+
+    @Test
+    void replayedEnvelopeIsRefusedAfterAnAdoptionAtUnlock() throws Exception {
+        sharedEntry("v0");
+        byte[] old = server.vault();
+        changePassword(a, SECOND);
+        syncAll(a);
+        assertTrue(b.sync().isPasswordChangePending());
+        b.lock();
+        b.open(SyncEngine.unlockWithRemotePassword(b.manager, b.state, USER, SECOND.toCharArray()));
+        assertReplayIsUndone(b, envelopeOf(old), old, SECOND);
+    }
+
+    @Test
+    void envelopeRefusedByTheUserIsNotOfferedAgain() throws Exception {
+        sharedEntry("v0");
+        changePassword(a, SECOND);
+        syncAll(a);
+        byte[] refused = server.vault();
+        assertTrue(b.sync().isPasswordChangePending());
+        b.engine.keepLocalPassword();
+        syncAll(b);
+        assertOpens(b, server.vault(), PASSWORD);
+        assertReplayIsUndone(b, envelopeOf(refused), refused, PASSWORD);
+    }
+
+    @Test
+    void everyEarlierEnvelopeIsRefused() throws Exception {
+        sharedEntry("v0");
+        byte[] first = server.vault();
+        changePassword(a, SECOND);
+        syncAll(a);
+        byte[] second = server.vault();
+        changePassword(a, "Jamais!Envoyé4");
+        changePassword(a, THIRD);
+        syncAll(a);
+        assertReplayIsUndone(a, envelopeOf(first), first, THIRD);
+        assertReplayIsUndone(a, envelopeOf(second), second, THIRD);
+    }
+
+    /** L'envoi a abouti sans que la réponse arrive, et le mot de passe a encore changé depuis. */
+    @Test
+    void envelopeSentJustBeforeACutIsRefusedToo() throws Exception {
+        sharedEntry("v0");
+        byte[] first = server.vault();
+        changePassword(a, SECOND);
+        a.hook = new Hook() {
+            @Override public void after(String op, String name) throws IOException {
+                if (op.equals("replace")) throw new RemoteException(Kind.OFFLINE, "coupure");
+            }
+        };
+        assertState(SyncState.OFFLINE, a.sync());
+        a.hook = new Hook() {};
+        byte[] second = server.vault();
+        changePassword(a, THIRD);
+        server.put(FILE, first);
+        syncAll(a);
+        assertReplayIsUndone(a, envelopeOf(second), second, THIRD);
+    }
+
+    /** État d'une version antérieure : seule l'enveloppe de la base est connue comme ancienne. */
+    @Test
+    void stateWithoutTheListStillKnowsTheLastEnvelope() throws Exception {
+        sharedEntry("v0");
+        byte[] old = server.vault();
+        a.privateStore.files.keySet().removeIf(name -> name.endsWith(".envelopes"));
+        changePassword(a, SECOND);
+        syncAll(a);
+        assertReplayIsUndone(a, envelopeOf(old), old, SECOND);
+    }
+
+    @Test
+    void retiredEnvelopeLeftPendingDoesNotOpenTheVault() throws Exception {
+        sharedEntry("v0");
+        VaultEnvelope old = envelopeOf(server.vault());
+        changePassword(a, SECOND);
+        syncAll(a);
+        a.state.writePendingEnvelope(old);
+        assertFalse(a.engine.confirmRemotePassword(PASSWORD.toCharArray()));
+        a.state.writePendingEnvelope(old);
+        a.lock();
+        assertNull(SyncEngine.unlockWithRemotePassword(a.manager, a.state, USER, PASSWORD.toCharArray()));
+        assertNull(a.state.readPendingEnvelope());
+        assertOpens(b, a.folder.read(FILE), SECOND);
+    }
+
+    @Test
+    void samePasswordSetAgainIsANewChange() throws Exception {
+        sharedEntry("v0");
+        changePassword(a, SECOND);
+        syncAll(a);
+        b.sync();
+        assertTrue(b.engine.confirmRemotePassword(SECOND.toCharArray()));
+        syncAll(b);
+        changePassword(a, PASSWORD);
+        syncAll(a);
+        assertTrue(b.sync().isPasswordChangePending(), "un retour voulu au premier mot de passe est proposé");
+        assertTrue(b.engine.confirmRemotePassword(PASSWORD.toCharArray()));
+        assertFalse(b.sync().isPasswordChangePending());
+        assertFalse(a.sync().isPasswordChangePending());
+        assertOpens(b, server.vault(), PASSWORD);
+    }
+
+    /** Un client v1.6.4 en retard réécrit le fichier sous l'ancienne enveloppe. */
+    @Test
+    void lateDeviceSendingTheOldEnvelopeConverges() throws Exception {
+        sharedEntry("v0");
+        VaultEnvelope old = envelopeOf(server.vault());
+        changePassword(a, SECOND);
+        syncAll(a);
+        String late = b.add("En retard", "x");
+        server.put(FILE, b.manager.getCipher().encrypt(b.vault, b.session, old));
+
+        syncAll(a);
+        assertEquals("x", a.value(late), "ses données sont prises");
+        assertOpens(a, server.vault(), SECOND);
+        assertTrue(b.sync().isPasswordChangePending());
+        assertTrue(b.engine.confirmRemotePassword(SECOND.toCharArray()));
+        byte[] stable = server.vault();
+        syncAll(a, b, a, b);
+        assertSame(stable, server.vault());
+    }
+
+    /** Chacun a refusé le mot de passe de l'autre : les données passent, sans réécriture sans fin. */
+    @Test
+    void devicesKeepingTheirOwnPasswordsDoNotFightForever() throws Exception {
+        String id = sharedEntry("v0");
+        changePassword(a, SECOND);
+        changePassword(b, THIRD);
+        syncAll(a);
+        assertTrue(b.sync().isPasswordChangePending());
+        b.engine.keepLocalPassword();
+        syncAll(b);
+        assertTrue(a.sync().isPasswordChangePending());
+        a.engine.keepLocalPassword();
+        for (int i = 0; i < 10; i++) syncAll(a, b);
+        byte[] stable = server.vault();
+        syncAll(a, b, a, b);
+        assertSame(stable, server.vault());
+
+        a.edit(id, "v1");
+        syncAll(a, b);
+        assertEquals("v1", b.value(id));
+    }
+
+    @Test
+    void cutsDoNotExhaustThePasswordChange() throws Exception {
+        sharedEntry("v0");
+        changePassword(a, SECOND);
+        a.hook = new Hook() {
+            @Override public void before(String op, String name) throws IOException {
+                if (op.equals("replace")) throw new RemoteException(Kind.OFFLINE, "coupure");
+            }
+        };
+        for (int i = 0; i < 2 * SyncEngine.MAX_ENVELOPE_PUSHES; i++) assertState(SyncState.OFFLINE, a.sync());
+        a.hook = new Hook() {};
+        syncAll(a);
+        assertOpens(a, server.vault(), SECOND);
+    }
+
+    /** Un vieux fichier local remis en place ne doit pas imposer son ancien mot de passe à tous. */
+    @Test
+    void localFileRestoredWithItsOldPasswordAsksForTheCurrentOne() throws Exception {
+        sharedEntry("v0");
+        byte[] oldLocal = a.folder.read(FILE);
+        changePassword(a, SECOND);
+        syncAll(a);
+        a.lock();
+        a.folder.writeAtomic(FILE, oldLocal);
+        a.unlock(PASSWORD);
+
+        assertTrue(a.sync().isPasswordChangePending());
+        assertOpens(b, server.vault(), SECOND);
+        assertTrue(a.engine.confirmRemotePassword(SECOND.toCharArray()));
+        assertFalse(a.sync().isPasswordChangePending());
+        assertOpens(b, a.folder.read(FILE), SECOND);
+    }
+
+    @Test
+    void listOfEnvelopesIsBounded() throws Exception {
+        java.util.ArrayList<String> known = new java.util.ArrayList<>();
+        for (int i = 0; i < 500; i++) known.add(String.format("%064d", i));
+        a.state.writeEnvelopes(known, a.manager.getCipher(), a.session);
+        List<String> kept = a.state.readEnvelopes(a.manager.getCipher(), a.session);
+        assertEquals(SyncStateStore.MAX_ENVELOPES, kept.size());
+        assertEquals(known.get(499), kept.get(kept.size() - 1));
+        a.privateStore.files.replaceAll((name, data) -> name.endsWith(".envelopes") ? new byte[] {1} : data);
+        assertTrue(a.state.readEnvelopes(a.manager.getCipher(), a.session).isEmpty());
+        syncAll(a);
     }
 
     // --- Enregistrement local en échec ---
