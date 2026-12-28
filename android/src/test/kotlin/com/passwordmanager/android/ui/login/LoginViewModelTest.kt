@@ -359,7 +359,7 @@ class LoginViewModelTest {
         syncFixture.other.sync()
         syncFixture.other.changePassword("Nouveau-P@ss1")
         syncFixture.other.sync()
-        syncFixture.manager.onForeground()
+        syncFixture.returnLater()
         syncFixture.timer.runNow()
         SessionHolder.lock()
         configRepo.setBiometricEnabled(SyncFixture.USER, true)

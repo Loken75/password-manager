@@ -29,6 +29,7 @@ class SessionGuardTest {
 
     private fun elapse(minutes: Int) {
         now += minutes * 60_000L
+        fixture.now += minutes * 60_000L
         scope.advanceTimeBy(minutes * 60_000L)
         scope.runCurrent()
     }

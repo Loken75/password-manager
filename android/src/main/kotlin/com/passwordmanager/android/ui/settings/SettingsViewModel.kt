@@ -4,10 +4,8 @@ import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.passwordmanager.android.data.AndroidSftpRepository
 import com.passwordmanager.android.data.BiometricHelper
 import com.passwordmanager.android.data.ConfigRepository
-
 import com.passwordmanager.android.data.HostKeyPrompt
 import com.passwordmanager.android.data.SessionHolder
 import com.passwordmanager.android.data.SshHostKeyStore
@@ -24,10 +22,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
 import javax.inject.Inject
 
 data class SshKeyOption(val id: String, val name: String)
+
+/** Résultat d'un essai de connexion, à annoncer. */
+sealed interface ConnectionResult {
+    data object Success : ConnectionResult
+
+    /** Il manque l'hôte, l'utilisateur ou la clé : rien n'a été essayé. */
+    data object Incomplete : ConnectionResult
+
+    data class Failed(val kind: RemoteException.Kind) : ConnectionResult
+}
 
 data class SettingsUiState(
     val language: String = "en",
@@ -49,7 +56,7 @@ data class SettingsUiState(
     val sftpRemotePath: String = "",
     val sshKeys: List<SshKeyOption> = emptyList(),
     val selectedSshKeyId: String = "",
-    val connectionTestResult: String? = null,
+    val connectionTestResult: ConnectionResult? = null,
     val connectionTesting: Boolean = false,
     /** Non-null when a host key needs user confirmation (first use or changed). */
     val hostKeyPrompt: HostKeyPrompt? = null
@@ -98,7 +105,6 @@ class SettingsViewModel @Inject constructor(
 
     fun selectSshKey(keyId: String) {
         configRepo.setSftpKeyId(keyId)
-        syncSettingsChanged = true
         _uiState.update { it.copy(selectedSshKeyId = keyId) }
     }
 
@@ -217,58 +223,42 @@ class SettingsViewModel @Inject constructor(
 
     fun disableBiometric() {
         val username = sessionHolder.username ?: return
-        val account = bioAccount(username)
-        configRepo.clearBiometricData(account)
-        biometricHelper.deleteKey(account)
+        biometricHelper.forget(configRepo, bioAccount(username))
         _uiState.update { it.copy(biometricEnabled = false) }
     }
 
     // --- SFTP sync ---
 
-    /** Réglages modifiés depuis le dernier essai ou la dernière application. */
-    @Volatile
-    private var syncSettingsChanged = false
-
-    /** À l'écran quitté : la synchro reprend avec les nouveaux réglages. */
-    fun applySyncSettings() {
-        if (!syncSettingsChanged) return
-        syncSettingsChanged = false
-        syncManager.settingsChanged()
-    }
+    /** À l'écran quitté : la synchro reprend si la connexion a changé. */
+    fun applySyncSettings() = syncManager.settingsApplied()
 
     fun setStorageMode(mode: StorageMode) {
-        syncSettingsChanged = true
         configRepo.setStorageMode(mode)
         _uiState.update { it.copy(storageMode = mode) }
     }
 
     fun setSftpHost(host: String) {
-        syncSettingsChanged = true
         configRepo.setSftpHost(host)
         _uiState.update { it.copy(sftpHost = host) }
     }
 
     fun setSftpPort(port: String) {
         val portInt = port.toIntOrNull() ?: return
-        syncSettingsChanged = true
         configRepo.setSftpPort(portInt)
         _uiState.update { it.copy(sftpPort = port) }
     }
 
     fun setSftpUser(user: String) {
-        syncSettingsChanged = true
         configRepo.setSftpUser(user)
         _uiState.update { it.copy(sftpUser = user) }
     }
 
     fun setSftpKeyPath(path: String) {
-        syncSettingsChanged = true
         configRepo.setSftpKeyPath(path)
         _uiState.update { it.copy(sftpKeyPath = path) }
     }
 
     fun setSftpRemotePath(path: String) {
-        syncSettingsChanged = true
         configRepo.setSftpRemotePath(path)
         _uiState.update { it.copy(sftpRemotePath = path) }
     }
@@ -277,31 +267,19 @@ class SettingsViewModel @Inject constructor(
     fun testConnection() {
         if (_uiState.value.connectionTesting) return
         _uiState.update { it.copy(connectionTesting = true) }
-        syncSettingsChanged = false
 
         viewModelScope.launch(Dispatchers.IO) {
-            val repo = AndroidSftpRepository.fromConfig(
-                configRepo, sessionHolder.vault, hostKeyStore, connectTimeoutMs = 10_000
-            )
-            val result = try {
-                if (repo?.testConnection() == true) "ok" else "fail"
-            } catch (e: UntrustedHostKeyException) {
-                untrustedKey = e
-                _uiState.update { it.copy(hostKeyPrompt = e.prompt) }
-                null
-            } catch (e: Exception) {
-                when (repo?.classifyConnectError(e)) {
-                    RemoteException.Kind.AUTHENTICATION -> "refused"
-                    RemoteException.Kind.OFFLINE -> "offline"
-                    else -> "fail"
-                }
+            val test = syncManager.testConnection()
+            val key = test?.error() as? UntrustedHostKeyException
+            untrustedKey = key
+            val result = when {
+                test == null -> ConnectionResult.Incomplete
+                key != null -> null // clé d'hôte en attente d'accord
+                else -> test.failure()?.let { ConnectionResult.Failed(it) } ?: ConnectionResult.Success
             }
-            when (result) {
-                "refused" -> syncManager.connectionRefused()
-                null -> syncSettingsChanged = true // clé d'hôte en attente d'accord
-                else -> syncManager.settingsChanged()
+            _uiState.update {
+                it.copy(connectionTesting = false, connectionTestResult = result, hostKeyPrompt = key?.prompt)
             }
-            _uiState.update { it.copy(connectionTesting = false, connectionTestResult = result) }
         }
     }
 

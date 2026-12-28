@@ -39,9 +39,9 @@ class KnownHostsTest {
         }, port, algorithm, size);
     }
 
-    private SFTPRepository.ConnectionTest test(SftpTestServer server) {
-        return new SFTPRepository("127.0.0.1", server.port(), "coffre", clientKey.toString(), "/coffres")
-            .testConnection();
+    private ConnectionTest test(SftpTestServer server) {
+        return ConnectionTest.run(
+            new SFTPRepository("127.0.0.1", server.port(), "coffre", clientKey.toString(), "/coffres"));
     }
 
     @Test
@@ -49,7 +49,7 @@ class KnownHostsTest {
         Path file = KnownHosts.ensureFile();
         Files.writeString(file, "autre.exemple ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl");
         try (SftpTestServer server = server(0, "RSA", 2048)) {
-            SFTPRepository.ConnectionTest first = test(server);
+            ConnectionTest first = test(server);
             assertEquals(RemoteException.Kind.HOST_KEY, first.failure());
             HostKeyException unknown = assertInstanceOf(HostKeyException.class, first.error());
             assertFalse(unknown.isChanged());
@@ -75,7 +75,7 @@ class KnownHostsTest {
         String before = Files.readString(KnownHosts.ensureFile());
         for (Object[] key : new Object[][] {{"RSA", 2048}, {"EC", 256}}) {
             try (SftpTestServer impostor = server(port, (String) key[0], (Integer) key[1])) {
-                SFTPRepository.ConnectionTest result = test(impostor);
+                ConnectionTest result = test(impostor);
                 assertFalse(result.ok());
                 if (result.error() instanceof HostKeyException) {
                     HostKeyException changed = (HostKeyException) result.error();

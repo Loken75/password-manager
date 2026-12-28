@@ -3,6 +3,8 @@ package com.passwordmanager.android.ui.sync
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Visibility
@@ -12,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -24,16 +27,18 @@ import com.passwordmanager.util.SecureWiper
 import com.passwordmanager.vault.VaultItem
 
 /**
- * Entrées changées des deux côtés. Chaque choix s'applique aussitôt ; quitter reporte les autres,
- * dont les deux versions restent conservées.
+ * Entrées changées des deux côtés. Les choix s'appliquent ensemble ; une entrée sans choix, ou
+ * l'écran quitté, reporte la décision et garde les deux versions.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConflictResolutionScreen(
     conflicts: List<SyncConflict>,
+    choices: Map<SyncConflict, ConflictStrategy>,
     changed: Boolean,
     enabled: Boolean,
-    onResolve: (SyncConflict, ConflictStrategy) -> Unit,
+    onChoose: (SyncConflict, ConflictStrategy) -> Unit,
+    onApply: () -> Unit,
     onBack: () -> Unit
 ) {
     Scaffold(
@@ -49,6 +54,15 @@ fun ConflictResolutionScreen(
                     }
                 }
             )
+        },
+        bottomBar = {
+            Button(
+                onClick = onApply,
+                enabled = enabled && choices.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)
+            ) {
+                Text(stringResource(R.string.sync_conflicts_apply) + " (${choices.size}/${conflicts.size})")
+            }
         }
     ) { padding ->
         LazyColumn(
@@ -67,14 +81,19 @@ fun ConflictResolutionScreen(
             }
             items(conflicts, key = { "${it.type}/${it.entryId}" }) { conflict ->
                 // Relu : les copies précédentes ont été effacées, ne rien garder d'elles.
-                key(conflict) { ConflictCard(conflict, enabled) { onResolve(conflict, it) } }
+                key(conflict) { ConflictCard(conflict, choices[conflict], enabled) { onChoose(conflict, it) } }
             }
         }
     }
 }
 
 @Composable
-private fun ConflictCard(conflict: SyncConflict, enabled: Boolean, onChoose: (ConflictStrategy) -> Unit) {
+private fun ConflictCard(
+    conflict: SyncConflict,
+    chosen: ConflictStrategy?,
+    enabled: Boolean,
+    onChoose: (ConflictStrategy) -> Unit
+) {
     val local = conflict.local
     val remote = conflict.remote
     val oneDeleted = local.isDeleted || remote.isDeleted
@@ -113,23 +132,37 @@ private fun ConflictCard(conflict: SyncConflict, enabled: Boolean, onChoose: (Co
             HorizontalDivider()
             Version(R.string.sync_version_remote, R.string.sync_deleted_remote, conflict.type, remote, fields, secretsVisible)
 
-            Choice(
-                if (local.isDeleted) R.string.sync_choose_delete else R.string.sync_choose_local, enabled
-            ) { onChoose(ConflictStrategy.KEEP_LOCAL) }
-            Choice(
-                if (remote.isDeleted) R.string.sync_choose_delete else R.string.sync_choose_remote, enabled
-            ) { onChoose(ConflictStrategy.KEEP_REMOTE) }
-            if (!oneDeleted) {
-                Choice(R.string.sync_choose_both, enabled) { onChoose(ConflictStrategy.KEEP_BOTH) }
+            Column(modifier = Modifier.selectableGroup()) {
+                @Composable
+                fun choice(label: Int, strategy: ConflictStrategy) =
+                    Choice(label, selected = chosen == strategy, enabled) { onChoose(strategy) }
+
+                choice(
+                    if (local.isDeleted) R.string.sync_choose_delete else R.string.sync_choose_local,
+                    ConflictStrategy.KEEP_LOCAL
+                )
+                choice(
+                    if (remote.isDeleted) R.string.sync_choose_delete else R.string.sync_choose_remote,
+                    ConflictStrategy.KEEP_REMOTE
+                )
+                if (!oneDeleted) choice(R.string.sync_choose_both, ConflictStrategy.KEEP_BOTH)
             }
         }
     }
 }
 
 @Composable
-private fun Choice(label: Int, enabled: Boolean, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(label))
+private fun Choice(label: Int, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
     }
 }
 

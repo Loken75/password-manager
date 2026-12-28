@@ -1,5 +1,8 @@
 package com.passwordmanager.vault;
 
+import com.passwordmanager.util.SecureCharsets;
+import com.passwordmanager.util.SecureWiper;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -27,6 +30,24 @@ public class SshKeyService extends BaseVaultService<SshKeyEntry> {
     protected boolean matchesBase(SshKeyEntry e, String q) {
         return containsIC(e.getTitle(), q) || containsIC(e.getKeyType(), q)
             || containsIC(e.getFingerprint(), q) || containsIC(e.getNotes(), q);
+    }
+
+    /**
+     * Copy of the private key {@code id} (UTF-8), to be wiped by the caller, or {@code null} if it is
+     * absent or deleted. A missing key must make the connection fail: never fall back to another one.
+     */
+    public byte[] copyPrivateKey(String id) {
+        char[] key = null;
+        synchronized (vault) {
+            for (SshKeyEntry entry : vault.getSshKeyEntries()) {
+                if (entry.getId().equals(id) && !entry.isDeleted()) key = entry.getPrivateKey();
+            }
+        }
+        try {
+            return key == null || key.length == 0 ? null : SecureCharsets.toUtf8Bytes(key);
+        } finally {
+            SecureWiper.wipe(key);
+        }
     }
 
     /** Pure function of the supplied list; needs no synchronization. */

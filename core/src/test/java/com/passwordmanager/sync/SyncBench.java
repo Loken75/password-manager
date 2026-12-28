@@ -16,6 +16,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Banc d'essai : un serveur en mémoire et des appareils complets, avec de vrais fichiers chiffrés. */
 final class SyncBench {
@@ -62,6 +63,7 @@ final class SyncBench {
         long clock = 1_000_000L;
         int connections;
         int disconnections;
+        final AtomicInteger aborts = new AtomicInteger();
 
         void put(String name, byte[] data) {
             files.put(name, data);
@@ -178,6 +180,10 @@ final class SyncBench {
                 return null;
             });
         }
+        @Override public void requireAtomicReplace() throws IOException {
+            op("atomic", "", () -> null);
+        }
+        @Override public void abort() { server.aborts.incrementAndGet(); }
         @Override public void replace(String from, String to) throws IOException {
             op("replace", to, () -> {
                 require(from);
@@ -227,6 +233,11 @@ final class SyncBench {
                     @Override public void after(String op, String name) throws IOException { hook.after(op, name); }
                 }),
                 action -> vaultThread.runAndWait(action), () -> refreshes++, () -> clock);
+        }
+
+        /** @return faux si l'une des versions a changé depuis l'affichage */
+        boolean resolve(SyncConflict conflict, ConflictStrategy choice) throws Exception {
+            return engine.resolveAll(Map.of(conflict, choice)).isEmpty();
         }
 
         void lock() {

@@ -226,6 +226,7 @@
     <string name="settings_test_connection">Test connection</string>
     <string name="settings_connection_ok">Connection successful</string>
     <string name="settings_connection_fail">Connection failed</string>
+    <string name="settings_connection_unsupported">The server cannot replace a file in one step: syncing would not be safe there.</string>
     <string name="sftp_hostkey_title">Confirm server identity</string>
     <string name="sftp_hostkey_message">First connection to %1$s.\n\nKey type: %2$s\nFingerprint:\n%3$s\n\nVerify this fingerprint matches your server before trusting it.</string>
     <string name="sftp_hostkey_trust">Trust</string>
@@ -398,8 +399,9 @@
     <string name="sync_password_adopted">The new master password now opens the vault on this device.</string>
     <string name="sync_password_biometric">Fingerprint unlock used the old password and was turned off. You can turn it back on in Settings.</string>
     <string name="sync_conflicts_title">Versions to choose</string>
-    <string name="sync_conflicts_message">These entries were changed both here and on another device. Leaving this screen postpones the choice: both versions are kept.</string>
-    <string name="sync_conflicts_changed">This entry has changed in the meantime. Check the versions below and choose again.</string>
+    <string name="sync_conflicts_message">These entries were changed both here and on another device. Make your choices, then apply them together. An entry without a choice, or leaving this screen, postpones the decision: both versions are kept.</string>
+    <string name="sync_conflicts_changed">Some entries have changed in the meantime. Check the versions below and choose again; your other choices are saved.</string>
+    <string name="sync_conflicts_apply">Apply choices</string>
     <string name="sync_version_local">On this device</string>
     <string name="sync_version_remote">On the server</string>
     <string name="sync_deleted_local">Deleted on this device</string>

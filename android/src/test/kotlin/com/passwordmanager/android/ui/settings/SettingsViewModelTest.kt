@@ -10,7 +10,9 @@ import com.passwordmanager.android.test.FakeWorkspaceManager
 import com.passwordmanager.android.test.MainDispatcherExtension
 import com.passwordmanager.android.test.SyncFixture
 import com.passwordmanager.android.test.TestSessionHelper
+import com.passwordmanager.android.test.eventually
 import com.passwordmanager.config.ThemeMode
+import com.passwordmanager.sync.RemoteException
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -172,12 +174,37 @@ class SettingsViewModelTest {
         SessionHolder.init(syncFixture.repository, syncFixture.manager)
         syncFixture.unlockAndSync()
         val before = syncFixture.server.connections
-        "serveur".indices.forEach { viewModel.setSftpHost("serveur".take(it + 1)) }
+        viewModel.applySyncSettings()
+        "serveur".indices.forEach {
+            viewModel.setSftpHost("serveur".take(it + 1))
+            syncFixture.settings = "serveur".take(it + 1)
+        }
         syncFixture.timer.runNow()
         assertEquals(before, syncFixture.server.connections)
         viewModel.applySyncSettings()
         viewModel.applySyncSettings()
         syncFixture.timer.runNow()
         assertEquals(before + 1, syncFixture.server.connections)
+    }
+
+    private fun testedConnection(): ConnectionResult? {
+        viewModel.testConnection()
+        eventually { !viewModel.uiState.value.connectionTesting }
+        return viewModel.uiState.value.connectionTestResult.also { viewModel.clearConnectionTestResult() }
+    }
+
+    @Test
+    fun `un essai verifie aussi le dossier et le remplacement de fichier`() {
+        SessionHolder.init(syncFixture.repository, syncFixture.manager)
+        syncFixture.unlockAndSync()
+        val server = syncFixture.server
+        assertEquals(ConnectionResult.Success, testedConnection())
+        server.folderMissing = true
+        assertEquals(ConnectionResult.Failed(RemoteException.Kind.NOT_FOUND), testedConnection())
+        server.folderMissing = false
+        server.atomicReplace = false
+        assertEquals(ConnectionResult.Failed(RemoteException.Kind.UNSUPPORTED), testedConnection())
+        syncFixture.configured = false
+        assertEquals(ConnectionResult.Incomplete, testedConnection())
     }
 }

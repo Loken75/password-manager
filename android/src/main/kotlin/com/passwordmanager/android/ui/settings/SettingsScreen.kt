@@ -1,6 +1,7 @@
 package com.passwordmanager.android.ui.settings
 
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -28,6 +29,7 @@ import com.passwordmanager.android.ui.components.PasswordField
 import com.passwordmanager.android.ui.sync.HostKeyDialog
 import com.passwordmanager.config.StorageMode
 import com.passwordmanager.config.ThemeMode
+import com.passwordmanager.sync.RemoteException
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,20 +52,10 @@ fun SettingsScreen(
         onPauseOrDispose { viewModel.applySyncSettings() }
     }
 
-    val connectionOkStr = stringResource(R.string.settings_connection_ok)
-    val connectionFailStr = stringResource(R.string.settings_connection_fail)
-    val connectionRefusedStr = stringResource(R.string.sync_cause_authentication)
-    val connectionOfflineStr = stringResource(R.string.sync_cause_network)
-
-    LaunchedEffect(state.connectionTestResult) {
-        state.connectionTestResult?.let { result ->
-            val text = when (result) {
-                "ok" -> connectionOkStr
-                "refused" -> connectionRefusedStr
-                "offline" -> connectionOfflineStr
-                else -> connectionFailStr
-            }
-            snackbarHostState.showSnackbar(text)
+    val connectionText = state.connectionTestResult?.let { stringResource(connectionLabel(it)) }
+    LaunchedEffect(connectionText) {
+        if (connectionText != null) {
+            snackbarHostState.showSnackbar(connectionText)
             viewModel.clearConnectionTestResult()
         }
     }
@@ -510,5 +502,20 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
         }
+    }
+}
+
+@StringRes
+internal fun connectionLabel(result: ConnectionResult): Int = when (result) {
+    ConnectionResult.Success -> R.string.settings_connection_ok
+    ConnectionResult.Incomplete -> R.string.sync_cause_disabled
+    is ConnectionResult.Failed -> when (result.kind) {
+        RemoteException.Kind.AUTHENTICATION -> R.string.sync_cause_authentication
+        RemoteException.Kind.OFFLINE -> R.string.sync_cause_network
+        RemoteException.Kind.HOST_KEY -> R.string.sync_cause_host_key
+        RemoteException.Kind.NOT_FOUND -> R.string.sync_cause_path_missing
+        RemoteException.Kind.ACCESS_DENIED -> R.string.sync_cause_access_denied
+        RemoteException.Kind.UNSUPPORTED -> R.string.settings_connection_unsupported
+        else -> R.string.settings_connection_fail
     }
 }

@@ -110,4 +110,16 @@ class SshKeyServiceTest {
         List<SshKeyEntry> sorted = service.sorted(service.getActiveList(), SortField.TITLE);
         assertEquals("beta", sorted.get(0).getTitle());
     }
+
+    @Test
+    void copyOfAMissingOrDeletedKeyIsNull() {
+        Vault vault = new Vault("alice");
+        SshKeyService keys = new SshKeyService(vault);
+        SshKeyEntry key = new SshKeyEntry("PC", "clé".toCharArray(), "pub", "ED25519", "f");
+        keys.addEntry(key);
+        assertArrayEquals("clé".getBytes(java.nio.charset.StandardCharsets.UTF_8), keys.copyPrivateKey(key.getId()));
+        assertNull(keys.copyPrivateKey("absente"));
+        keys.deleteEntry(key.getId());
+        assertNull(keys.copyPrivateKey(key.getId()));
+    }
 }

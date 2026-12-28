@@ -33,8 +33,15 @@ sealed interface SyncDialog {
     /** Explication de l'état et actions possibles. */
     data object Details : SyncDialog
 
-    /** [changed] : une entrée a changé pendant le choix, il faut le refaire. */
-    data class Conflicts(val items: List<SyncConflict>, val changed: Boolean = false) : SyncDialog
+    /**
+     * [choices] : choix faits, pas encore appliqués. [changed] : des entrées ont changé pendant le
+     * choix, il faut le refaire.
+     */
+    data class Conflicts(
+        val items: List<SyncConflict>,
+        val changed: Boolean = false,
+        val choices: Map<SyncConflict, ConflictStrategy> = emptyMap()
+    ) : SyncDialog
 
     data class Password(val wrong: Boolean = false) : SyncDialog
 
@@ -143,7 +150,7 @@ class SyncViewModel @Inject constructor(
         show(null)
         viewModelScope.launch(io) {
             key.approve(hostKeyStore)
-            syncManager.settingsChanged()
+            syncManager.hostKeyTrusted()
         }
     }
 
@@ -156,9 +163,22 @@ class SyncViewModel @Inject constructor(
 
     // --- Conflits ---
 
-    fun resolve(conflict: SyncConflict, choice: ConflictStrategy) = work {
-        val resolved = withContext(io) { syncManager.resolve(conflict, choice) }
-        showConflicts(changed = !resolved)
+    /** Retient un choix ; rien n'est appliqué avant [applyChoices]. */
+    fun choose(conflict: SyncConflict, choice: ConflictStrategy) {
+        _uiState.update {
+            val dialog = it.dialog
+            if (it.busy || dialog !is SyncDialog.Conflicts) it
+            else it.copy(dialog = dialog.copy(choices = dialog.choices + (conflict to choice)))
+        }
+    }
+
+    fun applyChoices() {
+        val choices = (_uiState.value.dialog as? SyncDialog.Conflicts)?.choices.orEmpty()
+        if (choices.isEmpty()) return
+        work {
+            val outdated = withContext(io) { syncManager.resolveAll(choices) }
+            if (outdated.isEmpty()) show(null) else showConflicts(changed = true)
+        }
     }
 
     private fun loadConflicts(changed: Boolean) = work { showConflicts(changed) }
@@ -192,13 +212,9 @@ class SyncViewModel @Inject constructor(
         show(null)
     }
 
-    /** L'empreinte ouvre une copie chiffrée de l'ancien mot de passe : elle ne sert plus. */
     private fun forgetBiometric(): Boolean {
-        val account = workspaceManager.biometricAccount(sessionHolder.username ?: return false)
-        if (!configRepo.isBiometricEnabled(account)) return false
-        configRepo.clearBiometricData(account)
-        biometricHelper.deleteKey(account)
-        return true
+        val username = sessionHolder.username ?: return false
+        return biometricHelper.forget(configRepo, workspaceManager.biometricAccount(username))
     }
 
     // --- Commun ---

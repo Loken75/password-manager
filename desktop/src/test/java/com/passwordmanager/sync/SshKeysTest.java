@@ -30,7 +30,7 @@ class SshKeysTest {
         assertTrue(entry.getPublicKey().trim().endsWith("PC de test"), "une ligne pour authorized_keys");
         assertEquals(1, entry.getPublicKey().trim().lines().count());
 
-        KeyPair pair = KeyPair.load(new JSch(), DesktopSync.keyBytes(entry), null);
+        KeyPair pair = KeyPair.load(new JSch(), SecureCharsets.toUtf8Bytes(entry.getPrivateKey()), null);
         byte[] data = {1, 2, 3};
         Signature verifier = pair.getVerifier();
         verifier.update(data);
@@ -49,8 +49,8 @@ class SshKeysTest {
                 expected.equals(org.apache.sshd.common.config.keys.PublicKeyEntry.toString(offered).split(" ")[1]))) {
             SftpTestServer.trust(server);
             SFTPRepository repo = new SFTPRepository("127.0.0.1", server.port(), "coffre",
-                DesktopSync.keyBytes(entry), "/coffres");
-            SFTPRepository.ConnectionTest result = repo.testConnection();
+                SecureCharsets.toUtf8Bytes(entry.getPrivateKey()), "/coffres");
+            ConnectionTest result = ConnectionTest.run(repo);
             assertTrue(result.ok(), String.valueOf(result.error()));
         } finally {
             System.setProperty("user.home", home);
@@ -60,7 +60,7 @@ class SshKeysTest {
     @Test
     void readKeepsTheKeyAndWipesTheSource() throws Exception {
         SshKeyEntry generated = SshKeys.generate("a", "ED25519");
-        byte[] pem = DesktopSync.keyBytes(generated);
+        byte[] pem = SecureCharsets.toUtf8Bytes(generated.getPrivateKey());
         SshKeyEntry read = SshKeys.read("b", pem);
         assertArrayEquals(generated.getPrivateKey(), read.getPrivateKey());
         assertEquals(generated.getFingerprint(), read.getFingerprint());

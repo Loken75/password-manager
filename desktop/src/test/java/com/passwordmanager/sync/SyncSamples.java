@@ -7,7 +7,7 @@ public final class SyncSamples {
     private SyncSamples() {}
 
     public static SyncStatus status(SyncState state, SyncReport last, long lastSuccessMillis) {
-        return new SyncStatus(state, last, lastSuccessMillis);
+        return new SyncStatus(state, last, lastSuccessMillis, false);
     }
 
     public static SyncReport report(SyncState state, SyncCause cause, int conflicts, boolean passwordPending) {

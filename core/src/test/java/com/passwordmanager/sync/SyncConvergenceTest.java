@@ -135,7 +135,7 @@ class SyncConvergenceTest {
             boolean keepLocal = random.nextBoolean();
             VaultItem loser = keepLocal ? c.getRemote() : c.getLocal();
             if (!loser.isDeleted()) discarded.add(new String(((PasswordEntry) loser).getPassword()));
-            assertTrue(d.engine.resolve(c, keepLocal ? ConflictStrategy.KEEP_LOCAL : ConflictStrategy.KEEP_REMOTE));
+            assertTrue(d.resolve(c, keepLocal ? ConflictStrategy.KEEP_LOCAL : ConflictStrategy.KEEP_REMOTE));
         }
         return conflicts.size();
     }

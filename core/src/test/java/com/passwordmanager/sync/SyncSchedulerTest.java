@@ -3,8 +3,12 @@ package com.passwordmanager.sync;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -48,6 +52,9 @@ class SyncSchedulerTest {
         boolean closed;
         int cleared;
         int depth;
+        int conflicts;
+        boolean blockedOnDisk;
+        boolean diskFull;
 
         @Override public SyncReport synchronize(SyncTrigger trigger) {
             assertEquals(0, depth++, "deux synchros en même temps");
@@ -58,7 +65,13 @@ class SyncSchedulerTest {
             depth--;
             return next;
         }
-        @Override public void clearBlock() { cleared++; }
+        @Override public void clearBlock() throws IOException {
+            if (diskFull) throw new IOException("disk full");
+            cleared++;
+            blockedOnDisk = false;
+        }
+        @Override public void recordRefusal() { blockedOnDisk = true; }
+        @Override public SyncReport refresh(SyncReport report) { return report.withPending(conflicts, false); }
         @Override public void close() { closed = true; }
     }
 
@@ -69,11 +82,16 @@ class SyncSchedulerTest {
     private final FakeTimer timer = new FakeTimer();
     private final FakeJob job = new FakeJob();
     private final List<SyncState> states = new ArrayList<>();
+    private String connection = "ancienne";
+    private int answers;
     private SyncScheduler scheduler;
 
     @BeforeEach
     void setUp() {
-        scheduler = new SyncScheduler(job, timer, () -> timer.now, s -> states.add(s.getState()));
+        scheduler = new SyncScheduler(job, timer, () -> timer.now, () -> connection, s -> {
+            states.add(s.getState());
+            if (s.answersUser()) answers++;
+        });
     }
 
     private void startAndSettle() {
@@ -172,7 +190,7 @@ class SyncSchedulerTest {
     }
 
     @Test
-    void refusedKeyStopsEveryAutomaticTrigger() throws Exception {
+    void refusedKeyStopsEveryAutomaticTrigger() {
         for (SyncCause cause : new SyncCause[] {SyncCause.AUTHENTICATION, SyncCause.HOST_KEY}) {
             job.runs.clear();
             job.next = report(SyncState.ERROR, cause);
@@ -200,6 +218,21 @@ class SyncSchedulerTest {
             assertEquals(4, job.runs.size(), "le rythme normal reprend");
         }
         assertEquals(2, job.cleared);
+    }
+
+    @Test
+    void failureWithTheOldSettingsDoesNotBlockTheNewOnes() {
+        startAndSettle();
+        job.next = report(SyncState.ERROR, SyncCause.AUTHENTICATION);
+        job.during = () -> {
+            scheduler.settingsChanged();
+            job.next = report(SyncState.ERROR, SyncCause.AUTHENTICATION);
+            job.during = () -> job.next = report(SyncState.UP_TO_DATE, SyncCause.NONE);
+        };
+        scheduler.syncNow();
+        timer.advance(0);
+        assertEquals(List.of(SyncTrigger.MANUAL, SyncTrigger.AUTOMATIC), job.runs);
+        assertEquals(SyncState.UP_TO_DATE, scheduler.getStatus().getState());
     }
 
     @Test
@@ -268,5 +301,215 @@ class SyncSchedulerTest {
         job.depth = 0;
         timer.advance(SyncScheduler.PERIOD_MILLIS);
         assertEquals(SyncState.UP_TO_DATE, scheduler.getStatus().getState());
+    }
+
+    // --- Connexion refusée ou changée ---
+
+    @Test
+    void refusalSeenElsewhereStopsAutomaticSyncUntilTheConnectionChanges() {
+        startAndSettle();
+        for (int i = 0; i < 2; i++) { // la seconde fois, déjà bloqué
+            scheduler.connectionRefused();
+            timer.advance(24 * 3_600_000L);
+        }
+        assertTrue(job.blockedOnDisk);
+        assertTrue(job.runs.isEmpty());
+        assertEquals(SyncState.ERROR, scheduler.getStatus().getState());
+        assertEquals(SyncCause.AUTHENTICATION, scheduler.getStatus().getLastReport().getCause());
+
+        scheduler.settingsApplied(); // les mêmes
+        timer.advance(0);
+        assertTrue(job.runs.isEmpty());
+        connection = "nouvelle";
+        scheduler.settingsApplied();
+        timer.advance(0);
+        assertEquals(1, job.runs.size());
+        assertFalse(job.blockedOnDisk);
+        assertEquals(SyncState.UP_TO_DATE, scheduler.getStatus().getState());
+    }
+
+    @Test
+    void refusalSeenDuringARunWinsOverItsResult() {
+        startAndSettle();
+        job.during = () -> {
+            scheduler.start();
+            scheduler.connectionRefused();
+        };
+        scheduler.syncNow();
+        timer.advance(24 * 3_600_000L);
+        assertEquals(1, job.runs.size());
+        assertTrue(job.blockedOnDisk);
+        assertEquals(SyncState.ERROR, scheduler.getStatus().getState());
+    }
+
+    @Test
+    void successfulTestResumesOnlyWhatWasBlocked() {
+        startAndSettle();
+        scheduler.connectionVerified();
+        timer.advance(0);
+        assertTrue(job.runs.isEmpty());
+        scheduler.connectionRefused();
+        scheduler.connectionVerified();
+        timer.advance(0);
+        assertEquals(1, job.runs.size());
+        assertFalse(job.blockedOnDisk);
+    }
+
+    @Test
+    void keyReplacedInTheVaultCountsAsANewConnection() {
+        startAndSettle();
+        scheduler.connectionRefused();
+        connection = "nouvelle clé";
+        scheduler.vaultSaved();
+        timer.advance(0);
+        assertEquals(1, job.runs.size());
+    }
+
+    @Test
+    void changeOfConnectionIsRememberedWhenStoppingAndWhenTheDiskFails() {
+        startAndSettle();
+        scheduler.connectionRefused();
+        timer.advance(0);
+        job.diskFull = true;
+        scheduler.settingsChanged();
+        timer.advance(0);
+        assertEquals(List.of(SyncTrigger.MANUAL), job.runs, "passe outre le blocage resté sur le disque");
+        job.diskFull = false;
+        scheduler.connectionRefused();
+        timer.advance(0);
+        scheduler.settingsChanged();
+        scheduler.stop();
+        timer.advance(0);
+        assertFalse(job.blockedOnDisk);
+        assertEquals(1, job.runs.size());
+    }
+
+    // --- Ce que l'utilisateur attend ---
+
+    @Test
+    void onlyTheRunAskedForAnswersTheUser() {
+        scheduler.start();
+        job.during = scheduler::syncNow; // pendant une synchro automatique : c'est la suivante qui répond
+        timer.advance(0);
+        assertEquals(2, job.runs.size());
+        assertEquals(1, answers);
+        assertTrue(scheduler.getStatus().answersUser());
+        timer.advance(SyncScheduler.PERIOD_MILLIS);
+        assertEquals(3, job.runs.size());
+        assertEquals(1, answers);
+        assertFalse(scheduler.getStatus().answersUser());
+        scheduler.hostKeyTrusted();
+        timer.advance(0);
+        assertEquals(2, answers, "l'utilisateur vient de faire confiance au serveur");
+    }
+
+    @Test
+    void decisionsAreShownAtOnceAndSentByOneRun() {
+        job.conflicts = 2;
+        job.next = report(SyncState.CONFLICTS, SyncCause.NONE).withPending(2, false);
+        startAndSettle();
+        job.conflicts = 0;
+        scheduler.decisionTaken();
+        assertEquals(SyncState.PENDING, scheduler.getStatus().getState());
+        assertEquals(0, scheduler.getStatus().getLastReport().getConflictCount());
+        timer.advance(0);
+        assertEquals(List.of(SyncTrigger.AUTOMATIC), job.runs);
+    }
+
+    // --- Premier plan, arrière-plan, fermeture ---
+
+    @Test
+    void returningSoonAfterASuccessDoesNotSync() {
+        startAndSettle();
+        timer.advance(SyncScheduler.FRESH_MILLIS - 1);
+        scheduler.resumed();
+        timer.advance(0);
+        assertTrue(job.runs.isEmpty());
+        scheduler.vaultSaved();
+        scheduler.resumed();
+        timer.advance(0);
+        assertEquals(1, job.runs.size(), "quelque chose reste à envoyer");
+        timer.advance(SyncScheduler.FRESH_MILLIS);
+        scheduler.resumed();
+        timer.advance(0);
+        assertEquals(2, job.runs.size());
+        job.next = report(SyncState.OFFLINE, SyncCause.NETWORK);
+        scheduler.syncNow();
+        timer.advance(0);
+        scheduler.resumed();
+        timer.advance(0);
+        assertEquals(4, job.runs.size(), "le dernier essai a échoué");
+    }
+
+    @Test
+    void leavingSendsOnlyWhatIsNotSent() {
+        startAndSettle();
+        scheduler.flush();
+        timer.advance(0);
+        assertTrue(job.runs.isEmpty());
+        scheduler.vaultSaved();
+        job.during = scheduler::flush; // déjà emporté par cette synchro
+        scheduler.flush();
+        timer.advance(0);
+        assertEquals(1, job.runs.size());
+        job.next = report(SyncState.CONFLICTS, SyncCause.NONE);
+        job.during = scheduler::vaultSaved; // pendant la synchro : pas dans cet envoi
+        scheduler.syncNow();
+        timer.advance(0);
+        scheduler.flush();
+        timer.advance(0);
+        assertEquals(3, job.runs.size());
+        scheduler.flush();
+        timer.advance(0);
+        assertEquals(3, job.runs.size(), "avec des conflits, le reste est bien parti");
+    }
+
+    @Test
+    void closingWaitsForTheLastSaveWithinItsDelay() throws Exception {
+        ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
+        try {
+            SyncScheduler real = realScheduler(worker);
+            real.vaultSaved();
+            real.finishThenStop(5_000);
+            assertEquals(1, job.runs.size());
+            assertTrue(job.closed);
+
+            // Serveur qui ne répond pas : on part quand même.
+            CountDownLatch release = new CountDownLatch(1);
+            SyncScheduler stuck = realScheduler(worker);
+            job.during = () -> {
+                try { release.await(); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+            };
+            stuck.vaultSaved();
+            long start = System.nanoTime();
+            stuck.finishThenStop(200);
+            long waited = (System.nanoTime() - start) / 1_000_000;
+            release.countDown();
+            assertTrue(waited >= 150 && waited < 4_000, waited + " ms");
+        } finally {
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
+    void closingDoesNotWaitForAnAttemptThatWillNotCome() throws Exception {
+        ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
+        try {
+            SyncScheduler refused = realScheduler(worker);
+            refused.vaultSaved();
+            refused.connectionRefused();
+            long start = System.nanoTime();
+            refused.finishThenStop(5_000);
+            realScheduler(worker).finishThenStop(5_000); // rien à envoyer
+            assertTrue(System.nanoTime() - start < 1_000_000_000L);
+            assertTrue(job.runs.isEmpty());
+        } finally {
+            worker.shutdownNow();
+        }
+    }
+
+    private SyncScheduler realScheduler(ScheduledExecutorService worker) {
+        return new SyncScheduler(job, SyncScheduler.timerOf(worker), System::currentTimeMillis,
+            () -> connection, status -> {});
     }
 }

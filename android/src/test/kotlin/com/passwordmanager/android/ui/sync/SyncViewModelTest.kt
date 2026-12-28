@@ -12,6 +12,7 @@ import com.passwordmanager.android.test.SyncFixture
 import com.passwordmanager.android.test.passwordEntry
 import com.passwordmanager.sync.ConflictStrategy
 import com.passwordmanager.sync.RemoteException
+import com.passwordmanager.sync.SyncConflict
 import com.passwordmanager.sync.SyncState
 import kotlinx.coroutines.Dispatchers
 import org.junit.jupiter.api.AfterEach
@@ -55,7 +56,7 @@ class SyncViewModelTest {
     fun tearDown() = SessionHolder.lock()
 
     private fun automaticSync() {
-        fixture.manager.onForeground()
+        fixture.returnLater()
         fixture.timer.runNow()
     }
 
@@ -77,6 +78,11 @@ class SyncViewModelTest {
         fixture.other.sync()
         editHere(entry.id, "ici")
         return entry.id
+    }
+
+    private fun decide(conflict: SyncConflict, choice: ConflictStrategy) {
+        viewModel.choose(conflict, choice)
+        viewModel.applyChoices()
     }
 
     private fun editHere(id: String, notes: String) {
@@ -119,12 +125,34 @@ class SyncViewModelTest {
         assertEquals(1, viewModel.info.value!!.conflictCount)
 
         viewModel.perform(SyncAction.RESOLVE_CONFLICTS)
-        viewModel.resolve(assertIs<SyncDialog.Conflicts>(dialog).items.single(), ConflictStrategy.KEEP_BOTH)
+        decide(assertIs<SyncDialog.Conflicts>(dialog).items.single(), ConflictStrategy.KEEP_BOTH)
         assertNull(dialog)
         val kept = SessionHolder.vault!!.entries.filter { !it.isDeleted }
         assertEquals(listOf("ailleurs", "ici"), kept.map { it.notes }.sorted())
         assertTrue(kept.any { it.id == id })
         fixture.timer.runNow()
+        assertEquals(SyncState.UP_TO_DATE, viewModel.info.value!!.state)
+    }
+
+    @Test
+    fun `tous les choix se font avant d'appliquer, et partent en une synchro`() {
+        val first = makeConflict()
+        val second = makeConflict()
+        manualSync()
+        viewModel.perform(SyncAction.RESOLVE_CONFLICTS)
+        val items = assertIs<SyncDialog.Conflicts>(dialog).items
+        assertEquals(setOf(first, second), items.map { it.entryId }.toSet())
+        items.forEach { viewModel.choose(it, ConflictStrategy.KEEP_LOCAL) }
+        viewModel.choose(items[0], ConflictStrategy.KEEP_REMOTE)
+        assertEquals(2, assertIs<SyncDialog.Conflicts>(dialog).choices.size)
+        assertEquals(listOf("ici", "ici"), SessionHolder.vault!!.entries.map { it.notes })
+
+        val connections = fixture.server.connections
+        viewModel.applyChoices()
+        assertNull(dialog)
+        assertEquals(setOf("ailleurs", "ici"), SessionHolder.vault!!.entries.map { it.notes }.toSet())
+        fixture.timer.runNow()
+        assertEquals(connections + 1, fixture.server.connections)
         assertEquals(SyncState.UP_TO_DATE, viewModel.info.value!!.state)
     }
 
@@ -136,7 +164,7 @@ class SyncViewModelTest {
         val conflict = assertIs<SyncDialog.Conflicts>(dialog).items.single()
         assertTrue(conflict.remote.isDeleted)
         assertFalse(conflict.local.isDeleted)
-        viewModel.resolve(conflict, ConflictStrategy.KEEP_REMOTE)
+        decide(conflict, ConflictStrategy.KEEP_REMOTE)
         assertTrue(SessionHolder.vault!!.entries.none { it.id == id && !it.isDeleted })
     }
 
@@ -147,7 +175,7 @@ class SyncViewModelTest {
         viewModel.perform(SyncAction.RESOLVE_CONFLICTS)
         val shown = assertIs<SyncDialog.Conflicts>(dialog).items.single()
         editHere(id, "ici, encore")
-        viewModel.resolve(shown, ConflictStrategy.KEEP_REMOTE)
+        decide(shown, ConflictStrategy.KEEP_REMOTE)
         val again = assertIs<SyncDialog.Conflicts>(dialog)
         assertTrue(again.changed)
         assertEquals("ici, encore", again.items.single().local.notes)

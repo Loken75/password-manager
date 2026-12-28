@@ -226,6 +226,7 @@
     <string name="settings_test_connection">Tester la connexion</string>
     <string name="settings_connection_ok">Connexion réussie</string>
     <string name="settings_connection_fail">Échec de connexion</string>
+    <string name="settings_connection_unsupported">Le serveur ne sait pas remplacer un fichier d\'un coup : la synchro n\'y serait pas sûre.</string>
     <string name="sftp_hostkey_title">Confirmer l\'identité du serveur</string>
     <string name="sftp_hostkey_message">Première connexion à %1$s.\n\nType de clé : %2$s\nEmpreinte :\n%3$s\n\nVérifiez que cette empreinte correspond à votre serveur avant de l\'approuver.</string>
     <string name="sftp_hostkey_trust">Approuver</string>
@@ -398,8 +399,9 @@
     <string name="sync_password_adopted">Le nouveau mot de passe maître ouvre maintenant le coffre sur cet appareil.</string>
     <string name="sync_password_biometric">Le déverrouillage par empreinte utilisait l\'ancien mot de passe et a été désactivé. Vous pouvez le réactiver dans les réglages.</string>
     <string name="sync_conflicts_title">Versions à choisir</string>
-    <string name="sync_conflicts_message">Ces entrées ont changé ici et sur un autre appareil. Quitter cet écran reporte le choix : les deux versions sont conservées.</string>
-    <string name="sync_conflicts_changed">Cette entrée a changé entre-temps. Relisez les versions ci-dessous et choisissez de nouveau.</string>
+    <string name="sync_conflicts_message">Ces entrées ont changé ici et sur un autre appareil. Faites vos choix, puis appliquez-les ensemble. Une entrée sans choix, ou quitter cet écran, reporte la décision : les deux versions sont conservées.</string>
+    <string name="sync_conflicts_changed">Des entrées ont changé entre-temps. Relisez les versions ci-dessous et choisissez de nouveau ; vos autres choix sont enregistrés.</string>
+    <string name="sync_conflicts_apply">Appliquer les choix</string>
     <string name="sync_version_local">Sur cet appareil</string>
     <string name="sync_version_remote">Sur le serveur</string>
     <string name="sync_deleted_local">Supprimée sur cet appareil</string>

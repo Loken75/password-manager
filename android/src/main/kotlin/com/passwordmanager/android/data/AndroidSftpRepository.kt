@@ -6,18 +6,22 @@ import com.jcraft.jsch.JSchHostKeyException
 import com.jcraft.jsch.Session
 import com.jcraft.jsch.SftpATTRS
 import com.jcraft.jsch.SftpException
+import com.jcraft.jsch.SocketFactory
+import com.passwordmanager.sync.AbortableSocket
 import com.passwordmanager.sync.RemoteException
 import com.passwordmanager.sync.RemoteException.Kind
 import com.passwordmanager.sync.RemoteFile
-
 import com.passwordmanager.sync.RemoteVaultRepository
-import com.passwordmanager.util.SecureCharsets
 import com.passwordmanager.util.SecureWiper
+import com.passwordmanager.vault.SshKeyService
 import com.passwordmanager.vault.Vault
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.Socket
 
 /**
  * Client SFTP d'Android pour le moteur commun (JSch + pinned host-key verification via
@@ -39,28 +43,31 @@ class AndroidSftpRepository(
     private val remotePath: String,
     private val hostKeyStore: SshHostKeyStore,
     private val connectTimeoutMs: Int = 15_000,
-    private val channelTimeoutMs: Int = 10_000
+    private val channelTimeoutMs: Int = 10_000,
+    /** Remplaçable dans les tests. */
+    private val newSession: (JSch) -> Session = { it.getSession(user, host, port) }
 ) : RemoteVaultRepository {
 
+    private val socket = AbortableSocket()
     private var jsch: JSch? = null
     private var session: Session? = null
     private var channel: ChannelSftp? = null
 
     override fun connect() {
-        val j = SshCrypto.newJsch()
+        // Retenus avant d'ouvrir : si la suite échoue, disconnect() doit pouvoir tout refermer.
+        val j = SshCrypto.newJsch().also { jsch = it }
         val bytes = keyBytes
         when {
             bytes != null -> j.addIdentity("vault_key", bytes, null, null)
             !keyPath.isNullOrBlank() -> j.addIdentity(keyPath)
             else -> throw IllegalStateException("No SSH key configured")
         }
+        val s = newSession(j).also { session = it }
+        s.setSocketFactory(AbortableSocketFactory(socket, connectTimeoutMs))
         // Throws UnknownHostKeyException / HostKeyChangedException on an untrusted key.
-        val s = SftpHostKeyVerifier.connect(j, host, port, user, hostKeyStore, connectTimeoutMs)
-        val ch = s.openChannel("sftp") as ChannelSftp
+        SftpHostKeyVerifier.connect(s, host, port, hostKeyStore, connectTimeoutMs)
+        val ch = (s.openChannel("sftp") as ChannelSftp).also { channel = it }
         ch.connect(channelTimeoutMs)
-        jsch = j
-        session = s
-        channel = ch
     }
 
     override fun disconnect() {
@@ -84,21 +91,6 @@ class AndroidSftpRepository(
         } catch (e: RemoteException) {
             if (e.kind != Kind.NOT_FOUND) throw e
             false
-        }
-
-    /**
-     * Connects and immediately disconnects, returning whether the session came up.
-     * Host-key exceptions propagate (so the caller can prompt to pin the key).
-     */
-    fun testConnection(): Boolean =
-        try {
-            connect()
-            val ok = session?.isConnected == true
-            disconnect()
-            ok
-        } catch (e: Exception) {
-            disconnect()
-            throw e
         }
 
     // --- RemoteVaultRepository (moteur SyncEngine) ---
@@ -174,13 +166,23 @@ class AndroidSftpRepository(
     override fun delete(name: String) = sftp { ch -> ch.rm(checked(name)) }
 
     override fun replace(from: String, to: String) = sftp { ch ->
-        // JSch n'utilise posix-rename que si le serveur l'annonce ; sinon il envoie le
-        // renommage SFTP simple, qui ne garantit pas le remplacement.
+        checkAtomicReplace(ch)
+        ch.rename(checked(from), checked(to))
+    }
+
+    override fun requireAtomicReplace() = sftp { ch -> checkAtomicReplace(ch) }
+
+    /**
+     * JSch n'utilise posix-rename que si le serveur l'annonce ; sinon il envoie le renommage SFTP
+     * simple, qui ne garantit pas le remplacement.
+     */
+    private fun checkAtomicReplace(ch: ChannelSftp) {
         if (ch.getExtension(POSIX_RENAME) == null) {
             throw RemoteException(Kind.UNSUPPORTED, "Server lacks $POSIX_RENAME")
         }
-        ch.rename(checked(from), checked(to))
     }
+
+    override fun abort() = socket.abort()
 
     private fun checked(name: String): String {
         RemoteVaultRepository.validateName(name)
@@ -216,38 +218,38 @@ class AndroidSftpRepository(
         }
 
         /**
-         * Builds a repository from the current config, resolving the SSH key from the
-         * vault (preferred) or a file path. Returns null when host/user or key are missing.
-         * The vault key's char[] is wiped after conversion.
+         * Dépôt correspondant aux réglages, ou `null` s'il manque l'hôte, l'utilisateur ou le choix
+         * d'une clé. Une clé choisie dans le coffre ne se rabat jamais sur un fichier.
          */
         fun fromConfig(
             configRepo: ConfigRepository,
-            vault: Vault?,
-            hostKeyStore: SshHostKeyStore,
-            connectTimeoutMs: Int = 15_000
+            vault: Vault,
+            hostKeyStore: SshHostKeyStore
         ): AndroidSftpRepository? {
             val host = configRepo.getSftpHost()
             val user = configRepo.getSftpUser()
             if (host.isBlank() || user.isBlank()) return null
 
-            val keyPath = configRepo.getSftpKeyPath()
-            var keyBytes: ByteArray? = null
-            if (vault != null) {
-                // Appelé depuis un thread de travail : même moniteur que les modifications.
-                val priv = synchronized(vault) {
-                    vault.sshKeyEntries.find { it.id == configRepo.getSftpKeyId() }?.privateKey
-                }
-                if (priv != null) {
-                    keyBytes = SecureCharsets.toUtf8Bytes(priv)
-                    SecureWiper.wipe(priv)
-                }
-            }
-            if (keyBytes == null && keyPath.isBlank()) return null
+            val keyId = configRepo.getSftpKeyId()
+            val keyPath = if (keyId.isBlank()) configRepo.getSftpKeyPath() else ""
+            if (keyId.isBlank() && keyPath.isBlank()) return null
+            // Clé absente ou supprimée : la connexion échouera sans rien présenter au serveur.
+            val keyBytes = if (keyId.isBlank()) null else SshKeyService(vault).copyPrivateKey(keyId)
 
             return AndroidSftpRepository(
                 host, configRepo.getSftpPort(), user, keyBytes, keyPath,
-                configRepo.getSftpRemotePath(), hostKeyStore, connectTimeoutMs
+                configRepo.getSftpRemotePath(), hostKeyStore
             )
         }
     }
+}
+
+/** Fait ouvrir la socket de JSch par [AbortableSocket], pour qu'un verrouillage puisse la couper. */
+private class AbortableSocketFactory(
+    private val socket: AbortableSocket,
+    private val timeoutMs: Int
+) : SocketFactory {
+    override fun createSocket(host: String, port: Int): Socket = socket.open(host, port, timeoutMs)
+    override fun getInputStream(socket: Socket): InputStream = socket.getInputStream()
+    override fun getOutputStream(socket: Socket): OutputStream = socket.getOutputStream()
 }

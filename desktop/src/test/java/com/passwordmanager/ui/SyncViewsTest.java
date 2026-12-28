@@ -83,6 +83,16 @@ class SyncViewsTest {
     }
 
     @Test
+    void pendingDecisionsStayReachableOffline() throws Exception {
+        SyncStatusView conflicts = view(SyncState.OFFLINE, SyncCause.NETWORK, 2, false);
+        assertEquals(Action.CONFLICTS, conflicts.action);
+        assertEquals("Hors ligne · 2 conflits", conflicts.text);
+        assertEquals(Action.REMOTE_PASSWORD, view(SyncState.OFFLINE, SyncCause.NETWORK, 0, true).action);
+        assertEquals(Action.HOST_KEY, view(SyncState.ERROR, SyncCause.HOST_KEY, 2, true).action);
+        assertEquals(Action.EXPLAIN, view(SyncState.ERROR, SyncCause.AUTHENTICATION, 2, true).action);
+    }
+
+    @Test
     void explanationIsAlwaysReadable() throws Exception {
         assertTrue(view(SyncState.KEY_MISMATCH, SyncCause.NONE, 0, false).detail.contains("Rien n'a été écrasé"));
         assertEquals("2 conflits", view(SyncState.CONFLICTS, SyncCause.NONE, 2, false).text);

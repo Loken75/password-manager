@@ -63,9 +63,12 @@ final class SyncStatusView {
 
         String text = messages.apply("sync.state." + state.name().toLowerCase(Locale.ROOT));
         Tone tone = toneOf(state);
+        int conflicts = report == null ? 0 : report.getConflictCount();
         if (state == SyncState.CONFLICTS) {
-            text = report.getConflictCount() == 1 ? messages.apply("sync.state.conflict_one")
-                : text.replace("{0}", String.valueOf(report.getConflictCount()));
+            text = conflictText(conflicts, messages);
+        } else if (conflicts > 0 && state != SyncState.RUNNING) {
+            text += " · " + conflictText(conflicts, messages);
+            if (tone != Tone.ERROR) tone = Tone.WARNING;
         } else if (state == SyncState.UP_TO_DATE && passwordPending) {
             text = messages.apply("sync.state.password");
             tone = Tone.WARNING;
@@ -80,6 +83,11 @@ final class SyncStatusView {
             detail == null ? html(lastLine, hint) : html(detail, lastLine, hint), tone, action);
     }
 
+    private static String conflictText(int count, UnaryOperator<String> messages) {
+        return count == 1 ? messages.apply("sync.state.conflict_one")
+            : messages.apply("sync.state.conflicts").replace("{0}", String.valueOf(count));
+    }
+
     private static Tone toneOf(SyncState state) {
         switch (state) {
             case UP_TO_DATE: return Tone.OK;
@@ -92,10 +100,8 @@ final class SyncStatusView {
     }
 
     private static Action actionFor(SyncReport report) {
-        if (report.isPasswordChangePending()) return Action.REMOTE_PASSWORD;
+        // Une erreur d'abord, sinon une décision en attente cacherait sa cause.
         switch (report.getState()) {
-            case CONFLICTS:
-                return Action.CONFLICTS;
             case ERROR:
                 return report.getCause() == SyncCause.HOST_KEY ? Action.HOST_KEY : Action.EXPLAIN;
             case REMOTE_SUSPECT:
@@ -103,7 +109,8 @@ final class SyncStatusView {
             case KEY_MISMATCH:
                 return Action.EXPLAIN;
             default:
-                return Action.SYNC;
+                if (report.isPasswordChangePending()) return Action.REMOTE_PASSWORD;
+                return report.getConflictCount() > 0 ? Action.CONFLICTS : Action.SYNC;
         }
     }
 

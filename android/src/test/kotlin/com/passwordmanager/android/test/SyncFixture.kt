@@ -47,6 +47,8 @@ class FakeServer {
     /** Levée par la prochaine connexion et les suivantes, avec sa nature. */
     @Volatile var failure: Pair<RemoteException.Kind, Exception>? = null
     @Volatile var connections = 0
+    @Volatile var folderMissing = false
+    @Volatile var atomicReplace = true
     /** Appelé après chaque connexion réussie, pendant la synchro. */
     @Volatile var onConnected: () -> Unit = {}
 
@@ -61,12 +63,16 @@ class FakeServer {
         }
         override fun classifyConnectError(error: Exception) = failure?.first ?: RemoteException.Kind.OFFLINE
         override fun disconnect() = Unit
+        override fun requireAtomicReplace() {
+            if (!atomicReplace) throw RemoteException(RemoteException.Kind.UNSUPPORTED, "posix-rename")
+        }
         override fun read(name: String, maxBytes: Long): ByteArray =
             synchronized(files) { files[name]?.copyOf() ?: throw notFound() }
         override fun write(name: String, data: ByteArray) { synchronized(files) { files[name] = data.copyOf() } }
         override fun modifiedMillis(name: String): Long =
             synchronized(files) { if (name in files || name in directories) 1L else throw notFound() }
         override fun list(directory: String): List<RemoteFile> = synchronized(files) {
+            if (folderMissing) throw notFound()
             val prefix = if (directory.isEmpty()) "" else "$directory/"
             files.keys.filter { it.startsWith(prefix) && '/' !in it.removePrefix(prefix) }
                 .map { RemoteFile(it.removePrefix(prefix), 1L) }
@@ -122,17 +128,21 @@ class SyncFixture(vaultThread: VaultThread = DispatcherVaultThread(Dispatchers.U
     val repository = AndroidVaultRepository(store)
     @Volatile var enabled = true
     @Volatile var configured = true
+    /** Tient lieu de réglages de connexion : le changer, c'est les changer. */
+    @Volatile var settings = "initiaux"
+    @Volatile var now = System.currentTimeMillis()
 
     private val source = object : SyncSource {
         override fun isEnabled() = enabled
         override fun workspaceId() = "internal"
+        override fun connectionId(vault: Vault) = if (enabled) "$configured/$settings" else "local"
         override fun createRemote(vault: Vault) = if (enabled && configured) server.connection() else null
     }
 
     val manager = newManager(timer, vaultThread)
 
     fun newManager(timer: SyncScheduler.Timer, vaultThread: VaultThread) =
-        SyncManager(repository, { stateStore }, source, vaultThread, timer)
+        SyncManager(repository, { stateStore }, source, vaultThread, timer) { now }
 
     init {
         repository.createVault(USER, PASSWORD.toCharArray(), listOf("Email", "Work", "Other")).also {
@@ -150,6 +160,12 @@ class SyncFixture(vaultThread: VaultThread = DispatcherVaultThread(Dispatchers.U
 
     /** Déverrouille et fait la première synchro. */
     fun unlockAndSync(): Vault = unlock().also { timer.runNow() }
+
+    /** Retour au premier plan, assez tard pour que la dernière synchro ne suffise plus. */
+    fun returnLater() {
+        now += 120_000
+        manager.onForeground()
+    }
 
     /** Autre appareil, installé avec une copie du coffre actuel. */
     val other: OtherDevice by lazy { OtherDevice(server, store).also { it.sync() } }

@@ -58,9 +58,11 @@ fun SyncDialogs(viewModel: SyncViewModel) {
         ) {
             ConflictResolutionScreen(
                 conflicts = dialog.items,
+                choices = dialog.choices,
                 changed = dialog.changed,
                 enabled = !state.busy,
-                onResolve = viewModel::resolve,
+                onChoose = viewModel::choose,
+                onApply = viewModel::applyChoices,
                 onBack = viewModel::dismiss
             )
         }

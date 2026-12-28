@@ -20,7 +20,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.passwordmanager.sync.SyncBench.FILE;
@@ -181,6 +183,132 @@ class SyncEngineTest {
         assertEquals("de-b", b.value(id));
     }
 
+    @Test
+    void everyReportTellsWhatAwaitsTheUser() throws Exception {
+        conflictingEntry();
+        assertState(SyncState.CONFLICTS, b.sync());
+        b.hook = new CutAt(0, false);
+        SyncReport offline = b.sync();
+        assertState(SyncState.OFFLINE, offline);
+        assertEquals(1, offline.getConflictCount());
+        b.lock();
+        b.unlock(PASSWORD);
+        assertEquals(1, b.sync().getConflictCount(), "connu aussi après un redémarrage hors ligne");
+    }
+
+    @Test
+    void manyAnswersKeepTheCopyMadeBeforeTheMerge() throws Exception {
+        for (int i = 0; i < 12; i++) a.add("Partagé" + i, "v0");
+        syncAll(a, b);
+        String received = a.add("Reçue", "x");
+        for (int i = 0; i < 12; i++) {
+            a.edit(a.vault.getEntries().get(i).getId(), "de-a");
+            b.edit(b.vault.getEntries().get(i).getId(), "de-b");
+        }
+        syncAll(a);
+        b.clock += 1000;
+        assertEquals(12, b.sync().getConflictCount());
+        assertEquals("x", b.value(received));
+        String beforeMerge = b.state.listBackups().get(b.state.listBackups().size() - 1);
+
+        b.clock += 1000;
+        int backups = b.state.listBackups().size();
+        int refreshes = b.refreshes;
+        Map<SyncConflict, ConflictStrategy> choices = new LinkedHashMap<>();
+        for (SyncConflict c : b.engine.getConflicts()) choices.put(c, ConflictStrategy.KEEP_REMOTE);
+        assertTrue(b.engine.resolveAll(choices).isEmpty());
+        assertTrue(b.state.listBackups().contains(beforeMerge));
+        assertEquals(backups + 1, b.state.listBackups().size(), "une seule copie pour tous les choix");
+        assertEquals(refreshes + 1, b.refreshes);
+        assertEquals(0, b.engine.refresh(b.sync()).getConflictCount());
+    }
+
+    @Test
+    void outdatedAnswersAreSetAsideAndTheOthersApplied() throws Exception {
+        String first = sharedEntry("v0");
+        String second = a.add("Autre", "w0");
+        syncAll(a, b);
+        a.edit(first, "a1");
+        a.edit(second, "a2");
+        syncAll(a);
+        b.edit(first, "b1");
+        b.edit(second, "b2");
+        assertEquals(2, b.sync().getConflictCount());
+
+        Map<SyncConflict, ConflictStrategy> choices = new LinkedHashMap<>();
+        for (SyncConflict c : b.engine.getConflicts()) choices.put(c, ConflictStrategy.KEEP_REMOTE);
+        b.edit(first, "b1-bis");
+        List<SyncConflict> outdated = b.engine.resolveAll(choices);
+        assertEquals(List.of(first), outdated.stream().map(SyncConflict::getEntryId).toList());
+        assertEquals("b1-bis", b.value(first));
+        assertEquals("a2", b.value(second));
+        assertEquals(first, onlyConflict(b).getEntryId());
+        assertEquals(1, b.sync().getConflictCount());
+    }
+
+    /** Une coupure après l'enregistrement du coffre, puis après celui de la base. */
+    @ParameterizedTest
+    @EnumSource(ConflictStrategy.class)
+    void interruptedAnswerLosesNothing(ConflictStrategy choice) throws Exception {
+        for (String missing : new String[] {".base", ".conflicts"}) {
+            server.files.clear();
+            setUp();
+            String id = conflictingEntry();
+            assertState(SyncState.CONFLICTS, b.sync());
+            Map<String, byte[]> before = Map.copyOf(b.privateStore.files);
+            assertTrue(b.resolve(onlyConflict(b), choice));
+            before.forEach((name, data) -> {
+                // Écrits dans cet ordre : sans la base, les conflits n'ont pas été effacés non plus.
+                if (name.endsWith(".conflicts") || name.endsWith(missing)) b.privateStore.files.put(name, data);
+            });
+            b.unlock(PASSWORD);
+            if (b.sync().getConflictCount() > 0) {
+                assertEquals("de-a", Device.value(b.remoteVault(), id), "la version distante est toujours là");
+                assertTrue(b.resolve(onlyConflict(b), choice));
+            }
+            syncAll(b, a, b);
+            String expected = choice == ConflictStrategy.KEEP_LOCAL ? "de-b" : "de-a";
+            assertEquals(expected, a.value(id), missing);
+            assertEquals(choice == ConflictStrategy.KEEP_BOTH ? 2 : 1, a.vault.getEntries().size(), missing);
+        }
+    }
+
+    // --- Fermeture pendant un appel réseau ---
+
+    @Test
+    void closingCutsAReadButNotAnUpload() throws Exception {
+        a.add("Site", "x");
+        for (String op : new String[] {"connect", "read", "write", "replace"}) {
+            Device d = new Device(server, a.folder.read(FILE));
+            d.add("Local", op);
+            int aborts = server.aborts.get();
+            boolean[] closed = {false};
+            d.hook = new Hook() {
+                @Override public void before(String current, String name) throws IOException {
+                    if (closed[0] || !current.equals(op)) return;
+                    closed[0] = true;
+                    d.engine.close();
+                }
+            };
+            assertCause(SyncState.PENDING, SyncCause.CANCELLED, d.sync());
+            boolean cut = op.equals("connect") || op.equals("read");
+            for (int i = 0; cut && server.aborts.get() == aborts && i < 200; i++) Thread.sleep(10);
+            assertEquals(aborts + (cut ? 1 : 0), server.aborts.get(), op);
+        }
+    }
+
+    @Test
+    void connectionCutByClosingIsNotTakenForARefusal() throws Exception {
+        a.hook = new Hook() {
+            @Override public void before(String op, String name) throws IOException {
+                a.engine.close();
+                throw new RemoteException(Kind.AUTHENTICATION, "coupée");
+            }
+        };
+        assertCause(SyncState.PENDING, SyncCause.CANCELLED, a.sync());
+        assertNull(a.state.readBlock());
+    }
+
     @ParameterizedTest
     @EnumSource(ConflictStrategy.class)
     void chosenVersionReachesEveryDevice(ConflictStrategy choice) throws Exception {
@@ -190,7 +318,7 @@ class SyncEngineTest {
         syncAll(a);
         assertState(SyncState.CONFLICTS, b.sync());
 
-        assertTrue(b.engine.resolve(onlyConflict(b), choice));
+        assertTrue(b.resolve(onlyConflict(b), choice));
         assertTrue(b.engine.getConflicts().isEmpty());
         syncAll(b, a, b);
 
@@ -220,7 +348,7 @@ class SyncEngineTest {
 
         for (SyncConflict c : b.engine.getConflicts()) {
             // « Les deux » n'a pas de sens face à une suppression : garde la version vivante.
-            assertTrue(b.engine.resolve(c, ConflictStrategy.KEEP_BOTH));
+            assertTrue(b.resolve(c, ConflictStrategy.KEEP_BOTH));
         }
         syncAll(b, a);
         for (Device d : new Device[] {a, b}) {
@@ -237,7 +365,7 @@ class SyncEngineTest {
         syncAll(a);
         b.delete(id);
         assertState(SyncState.CONFLICTS, b.sync());
-        assertTrue(b.engine.resolve(onlyConflict(b), ConflictStrategy.KEEP_LOCAL));
+        assertTrue(b.resolve(onlyConflict(b), ConflictStrategy.KEEP_LOCAL));
         syncAll(b, a);
         assertEquals("deleted", a.value(id));
     }
@@ -273,14 +401,14 @@ class SyncEngineTest {
 
         SyncConflict shown = onlyConflict(b);
         b.edit(id, "de-b-bis");
-        assertFalse(b.engine.resolve(shown, ConflictStrategy.KEEP_REMOTE));
+        assertFalse(b.resolve(shown, ConflictStrategy.KEEP_REMOTE));
         assertEquals("de-b-bis", b.value(id));
 
         shown = onlyConflict(b);
         a.edit(id, "de-a-bis");
         syncAll(a);
         assertState(SyncState.CONFLICTS, b.sync());
-        assertFalse(b.engine.resolve(shown, ConflictStrategy.KEEP_LOCAL));
+        assertFalse(b.resolve(shown, ConflictStrategy.KEEP_LOCAL));
         assertEquals("de-a-bis", new String(((PasswordEntry) onlyConflict(b).getRemote()).getPassword()));
     }
 

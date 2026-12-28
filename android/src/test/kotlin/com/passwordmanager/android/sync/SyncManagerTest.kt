@@ -5,6 +5,7 @@ import com.passwordmanager.android.test.SyncFixture
 import com.passwordmanager.android.test.eventually
 import com.passwordmanager.android.test.passwordEntry
 import com.passwordmanager.sync.ConflictStrategy
+import com.passwordmanager.sync.RemoteException
 import com.passwordmanager.sync.SyncCause
 import com.passwordmanager.sync.SyncScheduler
 import com.passwordmanager.sync.SyncState
@@ -63,7 +64,7 @@ class SyncManagerTest {
         other.edit(id) { it.notes = "ailleurs" }
         other.sync()
         val before = manager.vaultChanges.value
-        manager.onForeground()
+        fixture.returnLater()
         timer.runNow()
         assertEquals("ailleurs", SessionHolder.vault!!.entries.first { it.id == id }.notes)
         assertEquals(before + 1, manager.vaultChanges.value)
@@ -81,12 +82,12 @@ class SyncManagerTest {
 
         fixture.enabled = true
         fixture.configured = false
-        manager.settingsChanged()
+        manager.settingsApplied()
         timer.runNow()
         assertEquals(SyncState.DISABLED, state)
 
         fixture.configured = true
-        manager.settingsChanged()
+        manager.settingsApplied()
         timer.runNow()
         assertEquals(SyncState.UP_TO_DATE, state)
     }
@@ -118,7 +119,7 @@ class SyncManagerTest {
         fixture.other.sync()
         val file = fixture.store.files.toMap()
         server.onConnected = { SessionHolder.lock() }
-        manager.onForeground()
+        fixture.returnLater()
         timer.runNow()
         assertNull(manager.status.value)
         file.forEach { (name, bytes) -> assertTrue(bytes.contentEquals(fixture.store.files[name])) }
@@ -153,7 +154,7 @@ class SyncManagerTest {
         assertFalse(manager.status.value!!.needsAttention)
         assertTrue(timer.delays().isNotEmpty())
         server.failure = null
-        manager.onForeground()
+        fixture.returnLater()
         timer.runNow()
         assertEquals(SyncState.UP_TO_DATE, state)
     }
@@ -165,7 +166,7 @@ class SyncManagerTest {
         assertEquals(SyncCause.AUTHENTICATION, manager.status.value!!.cause)
         addAndSave("Banque")
         manager.onBackground()
-        manager.onForeground()
+        fixture.returnLater()
         timer.runUpTo(Long.MAX_VALUE)
         SessionHolder.lock()
         fixture.unlockAndSync()
@@ -180,18 +181,71 @@ class SyncManagerTest {
     @Test
     fun `cle refusee pendant un test de connexion, la synchro ne la represente pas`() {
         fixture.unlockAndSync()
+        server.refuseKey()
+        assertEquals(RemoteException.Kind.AUTHENTICATION, manager.testConnection()!!.failure())
         val connections = server.connections
-        manager.connectionRefused()
         timer.runNow()
         assertEquals(SyncCause.AUTHENTICATION, manager.status.value!!.cause)
         SessionHolder.lock()
         fixture.unlockAndSync()
         assertEquals(connections, server.connections)
 
-        manager.settingsChanged()
+        manager.settingsApplied()
+        timer.runNow()
+        assertEquals(connections, server.connections, "mêmes réglages, même refus")
+        server.failure = null
+        fixture.settings = "corriges"
+        manager.settingsApplied()
         timer.runNow()
         assertEquals(connections + 1, server.connections)
         assertEquals(SyncState.UP_TO_DATE, state)
+    }
+
+    @Test
+    fun `premier essai refuse avant toute synchro, la cle n'est pas representee`() {
+        fixture.enabled = false
+        fixture.unlockAndSync()
+        fixture.enabled = true
+        server.refuseKey()
+        manager.testConnection()
+        manager.settingsApplied()
+        timer.runUpTo(Long.MAX_VALUE)
+        assertEquals(1, server.connections)
+        assertEquals(SyncCause.AUTHENTICATION, manager.status.value!!.cause)
+    }
+
+    @Test
+    fun `cle refusee deux fois, puis corrigee, la synchro reprend`() {
+        server.refuseKey()
+        fixture.unlockAndSync()
+        manager.testConnection()
+        timer.runNow()
+        server.failure = null
+        fixture.settings = "corriges"
+        manager.settingsApplied()
+        timer.runNow()
+        assertEquals(SyncState.UP_TO_DATE, state)
+    }
+
+    @Test
+    fun `un essai reussi relance la synchro suspendue`() {
+        server.refuseKey()
+        fixture.unlockAndSync()
+        server.failure = null
+        assertTrue(manager.testConnection()!!.ok())
+        timer.runNow()
+        assertEquals(SyncState.UP_TO_DATE, state)
+    }
+
+    @Test
+    fun `retour rapide au premier plan, pas de synchro inutile`() {
+        fixture.unlockAndSync()
+        manager.onForeground()
+        timer.runNow()
+        assertEquals(1, server.connections)
+        fixture.returnLater()
+        timer.runNow()
+        assertEquals(2, server.connections)
     }
 
     @Test
@@ -219,7 +273,7 @@ class SyncManagerTest {
 
         server.failure = null
         val conflict = manager.conflicts().single()
-        assertTrue(manager.resolve(conflict, ConflictStrategy.KEEP_REMOTE))
+        assertTrue(manager.resolveAll(mapOf(conflict to ConflictStrategy.KEEP_REMOTE)).isEmpty())
         assertEquals("ailleurs", SessionHolder.vault!!.entries.first { it.id == id }.notes)
         timer.runNow()
         assertEquals(SyncState.UP_TO_DATE, state)
@@ -232,7 +286,7 @@ class SyncManagerTest {
         fixture.other.sync()
         fixture.other.changePassword("Nouveau-P@ss1")
         fixture.other.sync()
-        manager.onForeground()
+        fixture.returnLater()
         timer.runNow()
         assertTrue(manager.status.value!!.passwordChangePending)
 

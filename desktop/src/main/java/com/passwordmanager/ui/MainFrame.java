@@ -119,9 +119,7 @@ public class MainFrame extends JFrame {
         Runtime.getRuntime().addShutdownHook(shutdownHook);
         sync.setScreen(new DesktopSync.Screen() {
             @Override public void vaultChanged() { onSyncedVault(); }
-            @Override public void statusChanged(SyncStatus status, boolean answersUser) {
-                syncController.statusChanged(status, answersUser);
-            }
+            @Override public void statusChanged(SyncStatus status) { syncController.statusChanged(status); }
         });
     }
 
@@ -165,8 +163,7 @@ public class MainFrame extends JFrame {
 
         // SSH keys are no longer a top-level page — they live in a Settings tab (after Sync).
         settingsPanel = new CoffreSettingsPanel(appConfig, configManager,
-            vaultService.getSshKeyService().getActiveList(), vaultService,
-            this::applySettings, this::doLock,
+            vaultService, this::applySettings, this::doLock,
             () -> { saveVault(); coffrePasswordsPanel.refresh(); }, sshKeyPanel, sync);
 
         // Audit is now a first-class page (rebuilt on each visit so its metrics stay current).
@@ -405,21 +402,24 @@ public class MainFrame extends JFrame {
     private void saveVault() {
         if (closed) return;
         try {
-            vaultManager.saveVault(vault, username, session);
-            unsaved = false;
-            sync.userSaved();
+            writeVault();
         } catch (Exception ex) {
-            unsaved = true;
             showError(lang.getString("common.error") + ": " + ex.getMessage());
         }
+    }
+
+    private void writeVault() throws Exception {
+        unsaved = true;
+        vaultManager.saveVault(vault, username, session);
+        unsaved = false;
+        sync.userSaved();
     }
 
     /** Tout est enregistré au fil de l'eau ; ne reste à écrire que ce qui avait échoué. */
     private void retryFailedSave() {
         if (!unsaved) return;
         try {
-            vaultManager.saveVault(vault, username, session);
-            sync.userSaved();
+            writeVault();
         } catch (Exception ex) {
             LOGGER.log(Level.SEVERE, "Vault could not be saved before closing", ex);
         }

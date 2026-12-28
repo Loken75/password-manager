@@ -7,6 +7,9 @@ import com.passwordmanager.config.StorageMode;
 public record SyncSettings(boolean remote, String host, int port, String user, String keyPath,
                            String vaultKeyId, String remotePath) {
 
+    /** Clé du coffre à choisir, aucune ne l'étant : l'essai échouera sans se rabattre sur un fichier. */
+    public static final String NO_VAULT_KEY = "aucune";
+
     public static SyncSettings of(AppConfig config) {
         return new SyncSettings(config.getStorageMode() == StorageMode.REMOTE, config.getSftpHost(),
             config.getSftpPort(), config.getSftpUser(), config.getSftpKeyPath(),

@@ -30,6 +30,13 @@ public interface RemoteVaultRepository {
     /** Ferme la connexion et efface la clé ; sans effet si elle n'est pas ouverte. */
     void disconnect();
 
+    /**
+     * Coupe la connexion en cours, depuis un autre thread, pour faire échouer au plus vite l'appel
+     * qui attend le réseau. {@link #disconnect()} reste à faire par le thread qui l'utilise. Sans
+     * effet si la connexion ne sait pas le faire.
+     */
+    default void abort() {}
+
     /** Lit tout le fichier ; {@code TOO_LARGE} au-delà de {@code maxBytes}, {@code NOT_FOUND} s'il est absent. */
     byte[] read(String name, long maxBytes) throws IOException;
 
@@ -55,6 +62,9 @@ public interface RemoteVaultRepository {
      * {@code UNSUPPORTED} si le serveur ne sait pas le faire : jamais de suppression préalable.
      */
     void replace(String from, String to) throws IOException;
+
+    /** Lève {@code UNSUPPORTED} si {@link #replace} n'est pas possible sur ce serveur. Sans rien écrire. */
+    void requireAtomicReplace() throws IOException;
 
     /** Refuse tout nom qui sortirait du dossier distant. Un seul niveau de sous-dossier est admis. */
     static void validateName(String name) {

@@ -2,12 +2,19 @@ package com.passwordmanager.android.data
 
 import com.jcraft.jsch.ChannelSftp
 import com.jcraft.jsch.JSchException
+import com.jcraft.jsch.KeyPair
 import com.jcraft.jsch.SftpException
+import com.jcraft.jsch.TestSession
+import com.passwordmanager.android.test.FakeConfigRepository
 import com.passwordmanager.sync.RemoteException
 import com.passwordmanager.sync.RemoteException.Kind
+import com.passwordmanager.vault.Vault
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.net.ConnectException
@@ -49,5 +56,36 @@ class AndroidSftpRepositoryTest {
         assertEquals(Kind.OFFLINE,
             repo.classifyConnectError(JSchException("auth.exemple", UnknownHostException("auth.exemple"))))
         assertEquals(Kind.OFFLINE, repo.classifyConnectError(JSchException("timeout: socket is not established")))
+    }
+
+    @Test
+    fun `session SSH ouverte mais sans canal SFTP, elle est refermee`() {
+        lateinit var session: TestSession
+        val key = ByteArrayOutputStream().also {
+            KeyPair.genKeyPair(SshCrypto.newJsch(), KeyPair.ED25519, 0).writeOpenSSHv1PrivateKey(it, null)
+        }.toByteArray()
+        val repository = AndroidSftpRepository(
+            "127.0.0.1", 22, "coffre", key, null, "/coffres",
+            SshHostKeyStore(File("inexistant/known_hosts")), newSession = { TestSession(it).also { s -> session = s } }
+        )
+        assertThrows(JSchException::class.java) { repository.connect() }
+        assertTrue(session.connected)
+        repository.disconnect()
+        assertFalse(session.connected)
+    }
+
+    /** Pas de repli sur un fichier : rien ne doit être présenté au serveur. */
+    @Test
+    fun `cle du coffre choisie mais absente, la connexion echoue d'elle-meme`() {
+        val config = FakeConfigRepository().apply {
+            setSftpHost("127.0.0.1")
+            setSftpUser("coffre")
+            setSftpKeyPath("une/cle")
+            setSftpKeyId("disparue")
+        }
+        val vault = Vault("alice")
+        val repository = AndroidSftpRepository.fromConfig(config, vault, SshHostKeyStore(File("inexistant/known_hosts")))!!
+        val error = assertThrows(IllegalStateException::class.java) { repository.connect() }
+        assertEquals(Kind.AUTHENTICATION, repository.classifyConnectError(error))
     }
 }

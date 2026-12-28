@@ -41,7 +41,7 @@ private fun promptOf(host: String, port: Int, blob: ByteArray, changed: Boolean)
 /**
  * Connects a JSch session with strict host-key pinning backed by [SshHostKeyStore].
  *
- * - Pinned & matching  -> connects and returns the session.
+ * - Pinned & matching  -> connects the session.
  * - No pin (first use) -> throws [UnknownHostKeyException]; the caller asks the user to confirm.
  * - Pinned but changed -> throws [HostKeyChangedException]; the caller warns the user.
  *
@@ -51,16 +51,14 @@ private fun promptOf(host: String, port: Int, blob: ByteArray, changed: Boolean)
 object SftpHostKeyVerifier {
 
     fun connect(
-        jsch: JSch,
+        session: Session,
         host: String,
         port: Int,
-        user: String,
         store: SshHostKeyStore,
         timeoutMs: Int
-    ): Session {
+    ) {
         val repo = PinningHostKeyRepository(store, host, port)
-        jsch.hostKeyRepository = repo
-        val session = jsch.getSession(user, host, port)
+        session.hostKeyRepository = repo
         // Strict: an unknown or changed key makes connect() fail; we surface the
         // recorded key to the caller for an explicit user decision.
         session.setConfig("StrictHostKeyChecking", "yes")
@@ -85,7 +83,6 @@ object SftpHostKeyVerifier {
         session.serverAliveCountMax = 2
         try {
             session.connect(timeoutMs)
-            return session
         } catch (e: Exception) {
             val blob = repo.lastKey
             if (blob != null) {

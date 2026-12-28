@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.FutureTask;
@@ -130,9 +131,9 @@ class DesktopSyncSftpTest {
             changes.incrementAndGet();
         }
 
-        @Override public void statusChanged(SyncStatus status, boolean answersUser) {
+        @Override public void statusChanged(SyncStatus status) {
             states.add(status.getState());
-            if (answersUser) answers.incrementAndGet();
+            if (status.answersUser()) answers.incrementAndGet();
         }
 
         SyncReport syncAndWait() throws Exception {
@@ -206,7 +207,7 @@ class DesktopSyncSftpTest {
 
         List<SyncConflict> conflicts = pc[1].sync.getEngine().getConflicts();
         assertEquals(1, conflicts.size());
-        assertTrue(pc[1].sync.getEngine().resolve(conflicts.get(0), ConflictStrategy.KEEP_REMOTE));
+        assertTrue(pc[1].sync.getEngine().resolveAll(Map.of(conflicts.get(0), ConflictStrategy.KEEP_REMOTE)).isEmpty());
         conflicts.get(0).wipe();
         assertEquals(SyncState.UP_TO_DATE, pc[1].syncAndWait().getState());
         assertArrayEquals("ici".toCharArray(), pc[1].only().getPassword());
@@ -221,7 +222,7 @@ class DesktopSyncSftpTest {
         assertEquals(SyncState.CONFLICTS, pc[1].syncAndWait().getState());
         List<SyncConflict> conflicts = pc[1].sync.getEngine().getConflicts();
         assertTrue(conflicts.get(0).getRemote().isDeleted());
-        assertTrue(pc[1].sync.getEngine().resolve(conflicts.get(0), ConflictStrategy.KEEP_LOCAL));
+        assertTrue(pc[1].sync.getEngine().resolveAll(Map.of(conflicts.get(0), ConflictStrategy.KEEP_LOCAL)).isEmpty());
         pc[1].syncAndWait();
         pc[0].syncAndWait();
         assertArrayEquals("modifie".toCharArray(), pc[0].only().getPassword(), "l'entrée revient sur l'autre PC");
@@ -293,13 +294,70 @@ class DesktopSyncSftpTest {
         acceptKey = false;
         Device a = new Device("a");
         a.syncAndWait();
+        assertEquals(1, keyOffers.get());
         acceptKey = true;
         SyncSettings current = SyncSettings.of(a.config);
-        a.sync.connectionVerified(new SyncSettings(true, "ailleurs", 22, "x", "", "", "/"));
+        SyncSettings elsewhere = new SyncSettings(true, current.host(), current.port(), current.user(),
+            current.keyPath(), "", "/");
+        assertTrue(a.sync.testConnection(elsewhere).ok());
+        int offers = keyOffers.get();
         Thread.sleep(300);
-        assertEquals(1, keyOffers.get());
-        a.sync.connectionVerified(current);
+        assertEquals(offers, keyOffers.get());
+        assertEquals(SyncState.ERROR, a.sync.getStatus().getState());
+        assertTrue(a.sync.testConnection(current).ok());
         waitFor("reprise", () -> a.sync.getStatus().getState() == SyncState.UP_TO_DATE);
+    }
+
+    @Test
+    void refusedTestSuspendsAutomaticSyncOnlyForTheSettingsInUse() throws Exception {
+        Device a = new Device("a");
+        a.syncAndWait();
+        acceptKey = false;
+        SyncSettings current = SyncSettings.of(a.config);
+        a.sync.testConnection(new SyncSettings(true, current.host(), current.port(), "autre",
+            current.keyPath(), "", current.remotePath()));
+        assertEquals(SyncState.UP_TO_DATE, a.sync.getStatus().getState());
+
+        assertEquals(RemoteException.Kind.AUTHENTICATION, a.sync.testConnection(current).failure());
+        assertEquals(SyncState.ERROR, a.sync.getStatus().getState());
+        int offers = keyOffers.get();
+        a.edit(() -> { a.passwords.addEntry(entry("Site", "x")); return null; });
+        a.sync.finishThenStop(5_000);
+        assertEquals(offers, keyOffers.get());
+        Device reopened = new Device("a");
+        reopened.sync.start();
+        waitFor("blocage retrouvé", () -> reopened.sync.getStatus().getState() == SyncState.ERROR);
+        assertEquals(offers, keyOffers.get(), "le refus survit au redémarrage");
+    }
+
+    /** Pas de repli sur le fichier de clé, même s'il est bon. */
+    @Test
+    void missingVaultKeyPresentsNothing() throws Exception {
+        Device a = new Device("a");
+        a.config.setSftpVaultKeyId(SyncSettings.NO_VAULT_KEY);
+        onEdt(() -> { a.sync.settingsApplied(a.config); return null; });
+        SyncReport report = a.syncAndWait();
+        assertEquals(SyncCause.AUTHENTICATION, report.getCause());
+        assertEquals(RemoteException.Kind.AUTHENTICATION,
+            a.sync.testConnection(SyncSettings.of(a.config)).failure());
+        assertEquals(0, keyOffers.get());
+    }
+
+    /** Un serveur qui accepte la connexion et se tait : verrouiller ne doit pas l'attendre. */
+    @Test
+    void lockingCutsAConnectionThatHangs() throws Exception {
+        try (java.net.ServerSocket silent = new java.net.ServerSocket(0)) {
+            Device a = new Device("a");
+            a.config.setSftpPort(silent.getLocalPort());
+            a.sync.settingsApplied(a.config);
+            silent.accept();
+            long start = System.nanoTime();
+            onEdt(() -> { a.sync.stop(); return null; });
+            Device again = new Device("a");
+            again.sync.start();
+            waitFor("déverrouillage suivant", () -> again.sync.getStatus().getState() == SyncState.UP_TO_DATE);
+            assertTrue(System.nanoTime() - start < 8_000_000_000L);
+        }
     }
 
     @Test

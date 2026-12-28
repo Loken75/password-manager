@@ -49,10 +49,10 @@ final class SyncController {
 
     JComponent getIndicator() { return indicator; }
 
-    void statusChanged(SyncStatus status, boolean answersUser) {
+    void statusChanged(SyncStatus status) {
         show(status);
         // Pas par-dessus une fenêtre ouverte entre-temps : l'état reste cliquable.
-        if (answersUser && !isDialogOpen()) respond(status, false);
+        if (status.answersUser() && !isDialogOpen()) respond(status, false);
     }
 
     private void show(SyncStatus status) {
@@ -109,10 +109,23 @@ final class SyncController {
                 if (ask(view.detail, "sync.recreate", "sync.later") == 0) sync.recreateRemote();
                 break;
             default:
-                int answer = ask(view.detail, "sync.retry", "sync.open_settings", "common.close");
-                if (answer == 0) sync.syncNow();
-                if (answer == 1) openSettings.run();
+                explain(status, view.detail);
         }
+    }
+
+    /** Une erreur n'empêche pas de prendre les décisions déjà en attente. */
+    private void explain(SyncStatus status, String detail) {
+        boolean password = status.getLastReport().isPasswordChangePending();
+        boolean conflicts = status.getLastReport().getConflictCount() > 0;
+        String decide = password ? "sync.enter_password" : "sync.resolve";
+        int answer = password || conflicts
+            ? ask(detail, "sync.retry", "sync.open_settings", "common.close", decide)
+            : ask(detail, "sync.retry", "sync.open_settings", "common.close");
+        if (answer == 0) sync.syncNow();
+        if (answer == 1) openSettings.run();
+        if (answer != 3) return;
+        if (password) askRemotePassword(false);
+        else openConflicts(false);
     }
 
     // ------------------------------------------------------------------
@@ -150,17 +163,13 @@ final class SyncController {
             return;
         }
         inBackground(() -> {
-            boolean allApplied = true;
             try {
-                for (Map.Entry<SyncConflict, ConflictStrategy> choice : choices.entrySet()) {
-                    allApplied &= sync.getEngine().resolve(choice.getKey(), choice.getValue());
-                }
-                return allApplied;
+                return sync.getEngine().resolveAll(choices).isEmpty();
             } finally {
                 wipe(conflicts);
             }
         }, allApplied -> {
-            sync.userSaved();
+            sync.decisionTaken();
             if (!allApplied) openConflicts(true);
         });
     }
@@ -211,7 +220,7 @@ final class SyncController {
 
     /** L'enveloppe choisie reste à envoyer ou à noter ; les conflits éventuels suivent. */
     private void settled() {
-        sync.userSaved();
+        sync.decisionTaken();
         SyncReport last = sync.getStatus().getLastReport();
         if (last != null && last.getConflictCount() > 0) openConflicts(false);
     }

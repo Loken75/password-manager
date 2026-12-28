@@ -21,8 +21,16 @@ public final class SyncReport {
         return new SyncReport(state, cause, 0, false, error);
     }
 
+    /** Le même résultat, avec ce qui attend l'utilisateur. */
+    SyncReport withPending(int conflicts, boolean passwordChange) {
+        return conflicts == conflictCount && passwordChange == passwordChangePending ? this
+            : new SyncReport(state, cause, conflicts, passwordChange, error);
+    }
+
     public SyncState getState() { return state; }
     public SyncCause getCause() { return cause; }
+
+    /** Conflits à trancher, connus aussi hors ligne et après un redémarrage. */
     public int getConflictCount() { return conflictCount; }
 
     /**

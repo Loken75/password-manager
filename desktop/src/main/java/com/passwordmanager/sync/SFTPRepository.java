@@ -9,6 +9,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -21,7 +23,9 @@ import java.util.Locale;
  */
 public class SFTPRepository implements RemoteVaultRepository {
     private static final int KEEP_ALIVE_MILLIS = 15_000;
+    private static final int CONNECT_TIMEOUT_MILLIS = 30_000;
     private static final String POSIX_RENAME = "posix-rename@openssh.com";
+    private final AbortableSocket socket = new AbortableSocket();
     private Session session;
     private ChannelSftp sftpChannel;
     private final String host;
@@ -65,6 +69,7 @@ public class SFTPRepository implements RemoteVaultRepository {
         KnownHosts.Recorder hostKeys = new KnownHosts.Recorder(jsch.getHostKeyRepository());
 
         session = jsch.getSession(user, host, port);
+        session.setSocketFactory(abortable());
         session.setHostKeyRepository(hostKeys);
         session.setConfig("StrictHostKeyChecking", "yes");
         limitAuthenticationAttempts(session);
@@ -72,7 +77,7 @@ public class SFTPRepository implements RemoteVaultRepository {
         session.setServerAliveInterval(KEEP_ALIVE_MILLIS);
         session.setServerAliveCountMax(2);
         try {
-            session.connect(30000);
+            session.connect(CONNECT_TIMEOUT_MILLIS);
         } catch (JSchException e) {
             HostKeyException refused = hostKeys.refusal(e);
             if (refused != null) throw refused;
@@ -108,6 +113,26 @@ public class SFTPRepository implements RemoteVaultRepository {
         session.setConfig("PubkeyAcceptedAlgorithms", String.join(",", algorithms));
     }
 
+    /** Le délai de {@link Session#connect(int)} ne vaut pas pour une socket ouverte par nos soins. */
+    private SocketFactory abortable() {
+        return new SocketFactory() {
+            @Override public Socket createSocket(String host, int port) throws IOException {
+                return socket.open(host, port, CONNECT_TIMEOUT_MILLIS);
+            }
+            @Override public InputStream getInputStream(Socket opened) throws IOException {
+                return opened.getInputStream();
+            }
+            @Override public OutputStream getOutputStream(Socket opened) throws IOException {
+                return opened.getOutputStream();
+            }
+        };
+    }
+
+    @Override
+    public void abort() {
+        socket.abort();
+    }
+
     private boolean isConnected() {
         return session != null && session.isConnected()
             && sftpChannel != null && sftpChannel.isConnected();
@@ -118,30 +143,6 @@ public class SFTPRepository implements RemoteVaultRepository {
         if (sftpChannel != null && sftpChannel.isConnected()) sftpChannel.disconnect();
         if (session != null && session.isConnected()) session.disconnect();
         SecureWiper.wipe(privateKeyBytes);
-    }
-
-    /** Résultat d'un essai de connexion : {@code failure} est {@code null} si tout va bien. */
-    public record ConnectionTest(Kind failure, Exception error) {
-        public boolean ok() { return failure == null; }
-    }
-
-    /**
-     * Une seule connexion, donc une seule présentation de la clé. Vérifie aussi que le dossier
-     * distant existe et que le serveur sait remplacer un fichier d'un coup.
-     */
-    public ConnectionTest testConnection() {
-        try {
-            connect();
-            list("");
-            requireAtomicReplace();
-            return new ConnectionTest(null, null);
-        } catch (RemoteException e) {
-            return new ConnectionTest(e.getKind(), e);
-        } catch (Exception e) {
-            return new ConnectionTest(classifyConnectError(e), e);
-        } finally {
-            disconnect();
-        }
     }
 
     // ------------------------------------------------------------------
@@ -273,8 +274,16 @@ public class SFTPRepository implements RemoteVaultRepository {
         String source = remote(from);
         String target = remote(to);
         sftp(() -> {
-            requireAtomicReplace();
+            checkAtomicReplace();
             sftpChannel.rename(source, target);
+            return null;
+        });
+    }
+
+    @Override
+    public void requireAtomicReplace() throws IOException {
+        sftp(() -> {
+            checkAtomicReplace();
             return null;
         });
     }
@@ -283,7 +292,7 @@ public class SFTPRepository implements RemoteVaultRepository {
      * JSch n'utilise posix-rename que si le serveur l'annonce ; sinon il envoie le renommage SFTP
      * simple, qui ne garantit pas le remplacement.
      */
-    private void requireAtomicReplace() throws RemoteException {
+    private void checkAtomicReplace() throws RemoteException {
         if (sftpChannel.getExtension(POSIX_RENAME) == null) {
             throw new RemoteException(Kind.UNSUPPORTED, "Server lacks " + POSIX_RENAME);
         }
