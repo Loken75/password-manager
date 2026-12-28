@@ -1,13 +1,10 @@
 package com.passwordmanager.android.data
 
-import com.passwordmanager.util.DateUtils
 import com.passwordmanager.util.SecureWiper
 import com.passwordmanager.vault.AppEntry
 import com.passwordmanager.vault.PasswordEntry
 import com.passwordmanager.vault.SshKeyEntry
-import com.passwordmanager.vault.Vault
 import com.passwordmanager.vault.VaultItem
-import java.util.UUID
 
 /** Champs d'une entrée que l'utilisateur peut comparer. */
 enum class EntryField {
@@ -72,41 +69,4 @@ private fun sameSecret(a: VaultItem, b: VaultItem): Boolean {
         SecureWiper.wipe(left)
         SecureWiper.wipe(right)
     }
-}
-
-/**
- * Verse dans [target] les entrées d'un autre fichier de coffre, sans jamais remplacer une entrée
- * présente. Déjà là à l'identique : ignorée. Même identifiant mais contenu différent : ajoutée à
- * côté. Supprimée ici : restaurée. Les dates sont renouvelées, pour que la synchro y voie une
- * modification d'aujourd'hui et la propage. Les marques de suppression ne sont pas importées.
- *
- * Les entrées retenues passent de [source] à [target] ; ne pas effacer [source] ensuite.
- *
- * @return nombre d'entrées ajoutées ou restaurées
- */
-fun importEntries(target: Vault, source: Vault): Int = synchronized(target) {
-    importAll(source.entries, target.entries, target::addEntry) +
-        importAll(source.appEntries, target.appEntries, target::addAppEntry) +
-        importAll(source.sshKeyEntries, target.sshKeyEntries, target::addSshKeyEntry)
-}
-
-private fun <T : VaultItem> importAll(incoming: List<T>, existing: List<T>, put: (T) -> Unit): Int {
-    var count = 0
-    for (item in incoming) {
-        if (item.isDeleted) continue
-        val present = existing.find { it.id == item.id }
-        if (present != null && !present.isDeleted) {
-            if (differingFields(present, item).isEmpty()) {
-                item.wipe()
-                continue
-            }
-            item.id = UUID.randomUUID().toString()
-        }
-        item.updatedAt = DateUtils.nextTimestamp(
-            DateUtils.laterOf(item.updatedAt, DateUtils.laterOf(present?.updatedAt, present?.deletedAt))
-        )
-        put(item)
-        count++
-    }
-    return count
 }

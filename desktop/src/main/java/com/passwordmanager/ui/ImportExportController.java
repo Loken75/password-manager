@@ -2,12 +2,11 @@ package com.passwordmanager.ui;
 
 import com.passwordmanager.crypto.VaultSession;
 import com.passwordmanager.i18n.LanguageManager;
+import com.passwordmanager.sync.EntryImporter;
 import com.passwordmanager.util.FileSecurityUtils;
 import com.passwordmanager.util.SecureCharsets;
 import com.passwordmanager.util.SecureWiper;
-import com.passwordmanager.vault.AppEntry;
 import com.passwordmanager.vault.Vault;
-import com.passwordmanager.vault.PasswordEntry;
 import com.passwordmanager.vault.VaultManager;
 import com.passwordmanager.vault.VaultService;
 
@@ -167,19 +166,7 @@ public class ImportExportController {
                     return;
                 }
                 try {
-                    int count = 0;
-                    for (PasswordEntry entry : sourceVault.getEntries()) {
-                        vault.addEntry(entry);
-                        count++;
-                    }
-                    for (AppEntry entry : sourceVault.getAppEntries()) {
-                        vault.addAppEntry(entry);
-                        count++;
-                    }
-                    for (com.passwordmanager.vault.SshKeyEntry entry : sourceVault.getSshKeyEntries()) {
-                        vault.addSshKeyEntry(entry);
-                        count++;
-                    }
+                    int count = EntryImporter.importInto(vault, sourceVault);
                     saveVaultCallback.run();
                     refreshCallback.run();
                     JOptionPane.showMessageDialog(parentComponent,

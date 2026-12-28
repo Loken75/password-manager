@@ -13,8 +13,8 @@ import com.passwordmanager.android.data.DebugSampleData
 import com.passwordmanager.android.data.FaviconCache
 import com.passwordmanager.android.data.FaviconRepository
 import com.passwordmanager.android.data.SessionHolder
-import com.passwordmanager.android.data.importEntries
 import com.passwordmanager.config.StorageMode
+import com.passwordmanager.sync.EntryImporter
 import com.passwordmanager.util.SecureWiper
 import com.passwordmanager.vault.SortField
 import com.passwordmanager.vault.PasswordEntry
@@ -480,7 +480,7 @@ class VaultListViewModel @Inject constructor(
                 val sourceVault = sessionHolder.getRepository().importEncryptedVault(password, tempFile.absolutePath)
 
                 val vault = sessionHolder.vault ?: return@launch
-                val count = importEntries(vault, sourceVault)
+                val count = EntryImporter.importInto(vault, sourceVault)
                 sessionHolder.save()
                 refreshEntries()
                 _uiState.update { it.copy(message = "import_success:$count") }
