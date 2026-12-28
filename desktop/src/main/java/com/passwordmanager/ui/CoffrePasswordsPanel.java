@@ -3,6 +3,7 @@ package com.passwordmanager.ui;
 import com.passwordmanager.crypto.PasswordStrengthAnalyzer;
 import com.passwordmanager.crypto.PasswordStrengthAnalyzer.Strength;
 import com.passwordmanager.i18n.LanguageManager;
+import com.passwordmanager.sync.EntryEdit;
 import com.passwordmanager.ui.components.BentoCard;
 import com.passwordmanager.ui.components.Buttons;
 import com.passwordmanager.ui.components.ControlIcon;
@@ -823,15 +824,17 @@ public class CoffrePasswordsPanel extends JPanel {
     public void editSelected() {
         PasswordEntry sel = getSelected();
         if (sel == null) return;
-        EntryDialog dlg = new EntryDialog((Frame) SwingUtilities.getWindowAncestor(this),
-            lang.getString("vault.edit_entry"), sel, vaultService.getVault().getCategories());
-        dlg.setVisible(true);
-        if (dlg.isConfirmed()) {
-            vaultService.updateEntry(dlg.getEntry());
-            warmFavicon(dlg.getEntry());
+        try (EntryEdit<PasswordEntry> edit = new EntryEdit<>(vaultService.getPasswordService(), sel)) {
+            EntryDialog dlg = new EntryDialog((Frame) SwingUtilities.getWindowAncestor(this),
+                lang.getString("vault.edit_entry"), edit.getDraft(), vaultService.getVault().getCategories());
+            dlg.setVisible(true);
+            if (!dlg.isConfirmed()) return;
+            PasswordEntry saved = EntrySaver.save(this, vaultService.getPasswordService(), edit);
+            if (saved == null) return;
+            warmFavicon(saved);
             refresh();
-            showDetail(dlg.getEntry());
-            markRecent(dlg.getEntry().getId());
+            showDetail(saved);
+            markRecent(saved.getId());
             notifyChanged();
         }
     }

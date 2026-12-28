@@ -1,6 +1,7 @@
 package com.passwordmanager.ui;
 
 import com.passwordmanager.i18n.LanguageManager;
+import com.passwordmanager.sync.EntryEdit;
 import com.passwordmanager.ui.components.Avatar;
 import com.passwordmanager.ui.components.Buttons;
 import com.passwordmanager.ui.components.ControlIcon;
@@ -424,10 +425,16 @@ public class CoffreAppsPanel extends JPanel {
     public void editSelected() {
         AppEntry sel = getSelected();
         if (sel == null) return;
-        AppEntryDialog dlg = new AppEntryDialog((Frame) SwingUtilities.getWindowAncestor(this),
-            lang.getString("vault.edit_entry"), sel);
-        dlg.setVisible(true);
-        if (dlg.isConfirmed()) { appService.updateEntry(dlg.getEntry()); refresh(); updateDetailOrBulk(); notifyChanged(); }
+        try (EntryEdit<AppEntry> edit = new EntryEdit<>(appService, sel)) {
+            AppEntryDialog dlg = new AppEntryDialog((Frame) SwingUtilities.getWindowAncestor(this),
+                lang.getString("vault.edit_entry"), edit.getDraft());
+            dlg.setVisible(true);
+            if (dlg.isConfirmed() && EntrySaver.save(this, appService, edit) != null) {
+                refresh();
+                updateDetailOrBulk();
+                notifyChanged();
+            }
+        }
     }
 
     private void deleteEntry(AppEntry e) {

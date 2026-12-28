@@ -11,8 +11,6 @@ import com.passwordmanager.util.SecureWiper;
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.text.BadLocationException;
-import javax.swing.text.Document;
 import java.awt.*;
 import java.util.Arrays;
 import java.util.List;
@@ -122,7 +120,7 @@ public class EntryDialog extends JDialog {
             gen.setVisible(true);
             char[] gp = gen.getGeneratedPassword();
             if (gp != null) {
-                setPasswordFieldValue(passwordField, gp);
+                SecretText.set(passwordField, gp);
                 SecureWiper.wipe(gp);
             }
         });
@@ -168,7 +166,7 @@ public class EntryDialog extends JDialog {
         emailField.setText(e.getEmail() != null ? e.getEmail() : "");
         char[] pwd = e.getPassword();
         if (pwd != null) {
-            setPasswordFieldValue(passwordField, pwd);
+            SecretText.set(passwordField, pwd);
             SecureWiper.wipe(pwd);
         } else {
             passwordField.setText("");
@@ -259,31 +257,12 @@ public class EntryDialog extends JDialog {
      * shrink the exposure window; it does not guarantee the chars are overwritten.
      */
     private void wipeSecretFields() {
-        try {
-            javax.swing.text.Document doc = passwordField.getDocument();
-            doc.remove(0, doc.getLength());
-        } catch (javax.swing.text.BadLocationException ignored) {
-            // offsets are always valid here
-        }
+        SecretText.clear(passwordField);
     }
 
     @Override
     public void dispose() {
         wipeSecretFields();
         super.dispose();
-    }
-
-    /**
-     * Sets a JPasswordField value from char[] without creating an intermediate String.
-     * Uses the Document model directly to avoid String interning.
-     */
-    private static void setPasswordFieldValue(JPasswordField field, char[] value) {
-        Document doc = field.getDocument();
-        try {
-            doc.remove(0, doc.getLength());
-            doc.insertString(0, new String(value), null);
-        } catch (BadLocationException ignored) {
-            // Should not happen with valid offsets
-        }
     }
 }

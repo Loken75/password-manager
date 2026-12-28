@@ -7,8 +7,6 @@ import com.passwordmanager.ui.theme.DesignTokens;
 import com.passwordmanager.util.SecureWiper;
 
 import javax.swing.*;
-import javax.swing.text.BadLocationException;
-import javax.swing.text.Document;
 import java.awt.*;
 
 /**
@@ -130,7 +128,7 @@ public class SshKeyEntryDialog extends JDialog {
         keyTypeCombo.setSelectedItem(e.getKeyType() != null ? e.getKeyType() : "ED25519");
         char[] pk = e.getPrivateKey();
         if (pk != null) {
-            setPasswordFieldValue(privateKeyField, pk);
+            SecretText.set(privateKeyField, pk);
             SecureWiper.wipe(pk);
         }
         publicKeyArea.setText(e.getPublicKey() != null ? e.getPublicKey() : "");
@@ -175,29 +173,12 @@ public class SshKeyEntryDialog extends JDialog {
      * shrink the exposure window; it does not guarantee the chars are overwritten.
      */
     private void wipeSecretFields() {
-        try {
-            javax.swing.text.Document doc = privateKeyField.getDocument();
-            doc.remove(0, doc.getLength());
-        } catch (javax.swing.text.BadLocationException ignored) {
-            // offsets are always valid here
-        }
+        SecretText.clear(privateKeyField);
     }
 
     @Override
     public void dispose() {
         wipeSecretFields();
         super.dispose();
-    }
-
-    private static void setPasswordFieldValue(JPasswordField field, char[] value) {
-        Document doc = field.getDocument();
-        try {
-            doc.remove(0, doc.getLength());
-            if (value != null) {
-                doc.insertString(0, new String(value), null);
-            }
-        } catch (BadLocationException ignored) {
-            // Should not happen with valid offsets
-        }
     }
 }

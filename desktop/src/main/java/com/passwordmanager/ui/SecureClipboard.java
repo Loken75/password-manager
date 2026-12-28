@@ -41,6 +41,21 @@ public final class SecureClipboard {
     }
 
     /**
+     * Vide le presse-papiers pendant l'arrêt de la JVM. AWT s'arrête en parallèle et l'appel natif
+     * peut alors ne jamais revenir : on ne l'attend qu'un instant, pour ne pas laisser un processus.
+     */
+    static void clearAtShutdown() {
+        Thread clearing = new Thread(SecureClipboard::clear, "clipboard-clear");
+        clearing.setDaemon(true);
+        clearing.start();
+        try {
+            clearing.join(1_000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
      * A Transferable that holds sensitive char[] data and wipes it
      * when the clipboard is overwritten by another owner.
      */

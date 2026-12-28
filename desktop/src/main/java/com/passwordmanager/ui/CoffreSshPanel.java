@@ -1,15 +1,14 @@
 package com.passwordmanager.ui;
 
-import com.jcraft.jsch.JSch;
-import com.jcraft.jsch.KeyPair;
 import com.passwordmanager.i18n.LanguageManager;
+import com.passwordmanager.sync.EntryEdit;
+import com.passwordmanager.sync.SshKeys;
 import com.passwordmanager.ui.components.Avatar;
 import com.passwordmanager.ui.components.Buttons;
 import com.passwordmanager.ui.components.EntryCardPanel;
 import com.passwordmanager.ui.components.RoundedPanel;
 import com.passwordmanager.ui.components.SecretFieldPanel;
 import com.passwordmanager.ui.theme.DesignTokens;
-import com.passwordmanager.util.SecureCharsets;
 import com.passwordmanager.util.SecureWiper;
 import com.passwordmanager.vault.SshKeyEntry;
 import com.passwordmanager.vault.SshKeyService;
@@ -24,7 +23,6 @@ import java.awt.datatransfer.StringSelection;
 import java.awt.event.ActionEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -425,10 +423,16 @@ public class CoffreSshPanel extends JPanel {
     public void editSelected() {
         SshKeyEntry sel = getSelected();
         if (sel == null) return;
-        SshKeyEntryDialog dlg = new SshKeyEntryDialog((Frame) SwingUtilities.getWindowAncestor(this),
-            lang.getString("vault.edit_entry"), sel);
-        dlg.setVisible(true);
-        if (dlg.isConfirmed()) { sshKeyService.updateEntry(dlg.getEntry()); refresh(); updateDetailOrBulk(); notifyChanged(); }
+        try (EntryEdit<SshKeyEntry> edit = new EntryEdit<>(sshKeyService, sel)) {
+            SshKeyEntryDialog dlg = new SshKeyEntryDialog((Frame) SwingUtilities.getWindowAncestor(this),
+                lang.getString("vault.edit_entry"), edit.getDraft());
+            dlg.setVisible(true);
+            if (dlg.isConfirmed() && EntrySaver.save(this, sshKeyService, edit) != null) {
+                refresh();
+                updateDetailOrBulk();
+                notifyChanged();
+            }
+        }
     }
 
     private void deleteEntry(SshKeyEntry e) {
@@ -516,24 +520,7 @@ public class CoffreSshPanel extends JPanel {
 
         new SwingWorker<SshKeyEntry, Void>() {
             @Override protected SshKeyEntry doInBackground() throws Exception {
-                JSch jsch = new JSch();
-                int keyType = "RSA".equals(type) ? KeyPair.RSA : KeyPair.ED25519;
-                int keySize = "RSA".equals(type) ? 4096 : 0;
-                KeyPair kpair = KeyPair.genKeyPair(jsch, keyType, keySize);
-                ByteArrayOutputStream privOut = new ByteArrayOutputStream();
-                ByteArrayOutputStream pubOut = new ByteArrayOutputStream();
-                kpair.writePrivateKey(privOut);
-                kpair.writePublicKey(pubOut, name);
-                String fingerprint = kpair.getFingerPrint();
-                kpair.dispose();
-                byte[] privBytes = privOut.toByteArray();
-                char[] privChars = SecureCharsets.toChars(privBytes);
-                java.util.Arrays.fill(privBytes, (byte) 0);
-                privOut.reset();
-                String pubString = pubOut.toString(java.nio.charset.StandardCharsets.UTF_8);
-                SshKeyEntry entry = new SshKeyEntry(name, privChars, pubString, type, fingerprint);
-                SecureWiper.wipe(privChars);
-                return entry;
+                return SshKeys.generate(name, type);
             }
             @Override protected void done() {
                 try {
@@ -562,22 +549,7 @@ public class CoffreSshPanel extends JPanel {
 
         new SwingWorker<SshKeyEntry, Void>() {
             @Override protected SshKeyEntry doInBackground() throws Exception {
-                byte[] pemBytes = Files.readAllBytes(file.toPath());
-                try {
-                    KeyPair kpair = KeyPair.load(new JSch(), pemBytes, null);
-                    ByteArrayOutputStream pubOut = new ByteArrayOutputStream();
-                    kpair.writePublicKey(pubOut, keyName);
-                    String fingerprint = kpair.getFingerPrint();
-                    String keyType = keyTypeName(kpair.getKeyType());
-                    kpair.dispose();
-                    char[] privChars = SecureCharsets.toChars(pemBytes);
-                    SshKeyEntry entry = new SshKeyEntry(keyName, privChars,
-                        pubOut.toString(java.nio.charset.StandardCharsets.UTF_8), keyType, fingerprint);
-                    SecureWiper.wipe(privChars);
-                    return entry;
-                } finally {
-                    java.util.Arrays.fill(pemBytes, (byte) 0);
-                }
+                return SshKeys.read(keyName, Files.readAllBytes(file.toPath()));
             }
             @Override protected void done() {
                 try {
@@ -621,21 +593,7 @@ public class CoffreSshPanel extends JPanel {
 
         new SwingWorker<SshKeyEntry, Void>() {
             @Override protected SshKeyEntry doInBackground() throws Exception {
-                try {
-                    KeyPair kpair = KeyPair.load(new JSch(), pemBytes, null);
-                    ByteArrayOutputStream pubOut = new ByteArrayOutputStream();
-                    kpair.writePublicKey(pubOut, name);
-                    String fingerprint = kpair.getFingerPrint();
-                    String keyType = keyTypeName(kpair.getKeyType());
-                    kpair.dispose();
-                    char[] privChars = SecureCharsets.toChars(pemBytes);
-                    SshKeyEntry entry = new SshKeyEntry(name, privChars,
-                        pubOut.toString(java.nio.charset.StandardCharsets.UTF_8), keyType, fingerprint);
-                    SecureWiper.wipe(privChars);
-                    return entry;
-                } finally {
-                    java.util.Arrays.fill(pemBytes, (byte) 0);
-                }
+                return SshKeys.read(name, pemBytes);
             }
             @Override protected void done() {
                 try {
@@ -648,15 +606,6 @@ public class CoffreSshPanel extends JPanel {
                 }
             }
         }.execute();
-    }
-
-    private static String keyTypeName(int t) {
-        switch (t) {
-            case KeyPair.RSA: return "RSA";
-            case KeyPair.ED25519: return "ED25519";
-            case KeyPair.ECDSA: return "ECDSA";
-            default: return "UNKNOWN";
-        }
     }
 
     private static String formatDate(String iso) {

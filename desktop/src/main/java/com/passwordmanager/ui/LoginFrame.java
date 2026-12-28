@@ -3,7 +3,10 @@ package com.passwordmanager.ui;
 import com.passwordmanager.config.AppConfig;
 import com.passwordmanager.config.AppVersion;
 import com.passwordmanager.config.ConfigManager;
+import com.passwordmanager.crypto.VaultDecryptionException;
 import com.passwordmanager.i18n.LanguageManager;
+import com.passwordmanager.sync.DeviceSyncState;
+import com.passwordmanager.sync.SyncEngine;
 import com.passwordmanager.ui.components.Buttons;
 import com.passwordmanager.ui.components.RoundedPanel;
 import com.passwordmanager.ui.theme.DesignTokens;
@@ -387,7 +390,7 @@ public class LoginFrame extends JFrame {
         BackgroundTask.run(this,
             () -> {
                 try {
-                    return vaultManager.loadVault(user, password);
+                    return open(user, password);
                 } finally {
                     Arrays.fill(password, '\0');
                 }
@@ -402,7 +405,7 @@ public class LoginFrame extends JFrame {
             ex -> {
                 loginButton.setEnabled(true);
                 passwordField.setEnabled(true);
-                if (ex instanceof com.passwordmanager.crypto.VaultDecryptionException) {
+                if (ex instanceof VaultDecryptionException) {
                     int attempts = failedAttemptsMap.getOrDefault(user, 0) + 1;
                     failedAttemptsMap.put(user, attempts);
                     statusLabel.setText(lang.getString("error.invalid_password"));
@@ -426,6 +429,18 @@ public class LoginFrame extends JFrame {
                     showError(lang.getString("common.error") + ": " + ex.getMessage());
                 }
             });
+    }
+
+    /** Ouvre avec le mot de passe local, sinon avec celui changé sur un autre appareil. */
+    private VaultLoadResult open(String user, char[] password) throws Exception {
+        try {
+            return vaultManager.loadVault(user, password);
+        } catch (VaultDecryptionException e) {
+            VaultLoadResult opened = SyncEngine.unlockWithRemotePassword(vaultManager,
+                DeviceSyncState.open(user, vaultManager.getVaultDirectory()), user, password);
+            if (opened == null) throw e;
+            return opened;
+        }
     }
 
     private void doCreateUser() {

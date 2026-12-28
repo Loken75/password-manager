@@ -5,7 +5,11 @@ import com.passwordmanager.config.ConfigManager;
 import com.passwordmanager.config.StorageMode;
 import com.passwordmanager.config.ThemeMode;
 import com.passwordmanager.i18n.LanguageManager;
-import com.passwordmanager.sync.SFTPRepository;
+import com.passwordmanager.sync.DesktopSync;
+import com.passwordmanager.sync.HostKeyException;
+import com.passwordmanager.sync.RemoteException;
+import com.passwordmanager.sync.SFTPRepository.ConnectionTest;
+import com.passwordmanager.sync.SyncSettings;
 import com.passwordmanager.ui.components.Buttons;
 import com.passwordmanager.ui.theme.DesignTokens;
 import com.passwordmanager.vault.PasswordEntry;
@@ -14,9 +18,11 @@ import com.passwordmanager.vault.VaultService;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.datatransfer.StringSelection;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Settings as a full in-shell panel (not a dialog): a header with Back, tabbed sections
@@ -24,15 +30,20 @@ import java.util.List;
  * Replaces the old SettingsDialog. Ported logic; validation + persistence unchanged.
  */
 public class CoffreSettingsPanel extends JPanel {
+    private static final String DEFAULT_REMOTE_PATH = "/coffres";
     private final LanguageManager lang = LanguageManager.getInstance();
     private final AppConfig config;
     private final ConfigManager configManager;
-    private final List<SshKeyEntry> vaultKeys;
+    /** Clés proposées, dans l'ordre de {@link #vaultKeyCombo}. */
+    private List<SshKeyEntry> vaultKeys;
     private final VaultService vaultService;
     private final Runnable onApply;
     private final Runnable onWorkspaceChange;
     private final Runnable onCategoriesChanged;
     private final Component sshKeysTab;
+    private final DesktopSync sync;
+    private JTabbedPane tabs;
+    private JComponent syncTab;
 
     private JComboBox<String> langCombo, themeCombo;
     private JSpinner autoLockSpinner, clipboardSpinner;
@@ -47,7 +58,8 @@ public class CoffreSettingsPanel extends JPanel {
 
     public CoffreSettingsPanel(AppConfig config, ConfigManager configManager, List<SshKeyEntry> vaultKeys,
                                VaultService vaultService, Runnable onApply,
-                               Runnable onWorkspaceChange, Runnable onCategoriesChanged, Component sshKeysTab) {
+                               Runnable onWorkspaceChange, Runnable onCategoriesChanged, Component sshKeysTab,
+                               DesktopSync sync) {
         this.config = config;
         this.configManager = configManager;
         this.vaultKeys = vaultKeys;
@@ -56,6 +68,7 @@ public class CoffreSettingsPanel extends JPanel {
         this.onWorkspaceChange = onWorkspaceChange;
         this.onCategoriesChanged = onCategoriesChanged;
         this.sshKeysTab = sshKeysTab;
+        this.sync = sync;
         initComponents();
     }
 
@@ -72,11 +85,12 @@ public class CoffreSettingsPanel extends JPanel {
         header.add(title, BorderLayout.WEST);
         add(header, BorderLayout.NORTH);
 
-        JTabbedPane tabs = new JTabbedPane();
+        tabs = new JTabbedPane();
         tabs.addTab(lang.getString("settings.general"), buildGeneral());
         tabs.addTab(lang.getString("settings.categories"), buildCategories());
         tabs.addTab(lang.getString("settings.security"), buildSecurity());
-        tabs.addTab(lang.getString("settings.sync"), buildSync());
+        syncTab = wrapScroll(buildSync());
+        tabs.addTab(lang.getString("settings.sync"), syncTab);
         if (sshKeysTab != null) tabs.addTab(lang.getString("tab.ssh_keys"), sshKeysTab);
         add(tabs, BorderLayout.CENTER);
 
@@ -87,6 +101,38 @@ public class CoffreSettingsPanel extends JPanel {
         applyBtn.addActionListener(e -> apply());
         footer.add(applyBtn);
         add(footer, BorderLayout.SOUTH);
+    }
+
+    /** Montre l'onglet de synchronisation. */
+    void showSync() {
+        tabs.setSelectedComponent(syncTab);
+    }
+
+    /**
+     * Clés SSH et catégories ont pu changer (saisie ou synchro). La clé choisie le reste, même
+     * pas encore appliquée ; les autres champs ne sont pas touchés.
+     */
+    void refreshFromVault() {
+        String selected = selectedVaultKey() != null ? selectedVaultKey().getId() : config.getSftpVaultKeyId();
+        vaultKeys = vaultService.getSshKeyService().getActiveList();
+        fillVaultKeys(selected);
+        rebuildCategoryList();
+    }
+
+    private void fillVaultKeys(String selectedId) {
+        vaultKeyCombo.removeAllItems();
+        int selected = vaultKeys.isEmpty() || !selectedId.isEmpty() ? -1 : 0;
+        for (int i = 0; i < vaultKeys.size(); i++) {
+            SshKeyEntry vk = vaultKeys.get(i);
+            vaultKeyCombo.addItem(vk.getTitle() + " (" + vk.getKeyType() + ")");
+            if (vk.getId().equals(selectedId)) selected = i;
+        }
+        vaultKeyCombo.setSelectedIndex(selected);
+    }
+
+    private SshKeyEntry selectedVaultKey() {
+        int index = vaultKeyCombo.getSelectedIndex();
+        return index >= 0 && index < vaultKeys.size() ? vaultKeys.get(index) : null;
     }
 
     private JComponent wrapScroll(JPanel inner) {
@@ -231,9 +277,11 @@ public class CoffreSettingsPanel extends JPanel {
             lang.getString("category.delete"), JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (c != JOptionPane.YES_OPTION) return;
         // Reassign entries in this category to uncategorized (mirrors the Android behaviour).
+        List<String> ids = new ArrayList<>();
         for (PasswordEntry e : vaultService.search("")) {
-            if (category.equals(e.getCategory())) e.setCategory("");
+            if (category.equals(e.getCategory())) ids.add(e.getId());
         }
+        vaultService.bulkChangeCategory(ids, "");
         vaultService.removeCategory(category);
         rebuildCategoryList();
         if (onCategoriesChanged != null) onCategoriesChanged.run();
@@ -316,15 +364,22 @@ public class CoffreSettingsPanel extends JPanel {
         fileKeyPanel.add(keyPathField, BorderLayout.CENTER);
         fileKeyPanel.add(browseBtn, BorderLayout.EAST);
         vaultKeyCombo = new JComboBox<>();
-        int selectedVaultKeyIdx = -1;
-        for (int i = 0; i < vaultKeys.size(); i++) {
-            SshKeyEntry vk = vaultKeys.get(i);
-            vaultKeyCombo.addItem(vk.getTitle() + " (" + vk.getKeyType() + ")");
-            if (vk.getId().equals(config.getSftpVaultKeyId())) selectedVaultKeyIdx = i;
-        }
-        if (selectedVaultKeyIdx >= 0) vaultKeyCombo.setSelectedIndex(selectedVaultKeyIdx);
+        fillVaultKeys(config.getSftpVaultKeyId());
+        // La clé publique est à donner au serveur : la copier d'ici évite d'aller la chercher.
+        JButton copyPublicKey = Buttons.copyButton(lang.getString("settings.copy_public_key"),
+            lang.getString("common.copied"), () -> {
+                SshKeyEntry chosen = selectedVaultKey();
+                if (chosen != null && chosen.getPublicKey() != null) {
+                    Toolkit.getDefaultToolkit().getSystemClipboard()
+                        .setContents(new StringSelection(chosen.getPublicKey().trim()), null);
+                }
+            });
+        JPanel vaultKeyPanel = new JPanel(new BorderLayout(5, 0));
+        vaultKeyPanel.setOpaque(false);
+        vaultKeyPanel.add(vaultKeyCombo, BorderLayout.CENTER);
+        vaultKeyPanel.add(copyPublicKey, BorderLayout.EAST);
         keyPanel.add(fileKeyPanel, "file");
-        keyPanel.add(vaultKeyCombo, "vault");
+        keyPanel.add(vaultKeyPanel, "vault");
         CardLayout keyCardLayout = (CardLayout) keyPanel.getLayout();
         keyCardLayout.show(keyPanel, config.isUsingVaultKey() ? "vault" : "file");
         p.add(keyPanel, c);
@@ -340,41 +395,75 @@ public class CoffreSettingsPanel extends JPanel {
         c.gridy = 7; c.gridx = 0; c.weightx = 0;
         p.add(new JLabel(lang.getString("settings.remote_path")), c);
         c.gridx = 1; c.weightx = 1;
-        remotePathField = new JTextField(config.getSftpRemotePath(), 20);
+        // Jamais configuré : proposer le dossier du serveur prévu plutôt que l'ancien défaut.
+        remotePathField = new JTextField(
+            config.getSftpHost().isEmpty() ? DEFAULT_REMOTE_PATH : config.getSftpRemotePath(), 20);
         p.add(remotePathField, c);
 
         c.gridy = 8; c.gridx = 1;
+        JLabel help = new JLabel("<html><body style='width:380px'>" + lang.getString("settings.sync_help")
+            + "</body></html>");
+        help.setForeground(DesignTokens.onSurfaceFaint());
+        p.add(help, c);
+
+        c.gridy = 9; c.gridx = 1;
         JButton testBtn = new JButton(lang.getString("settings.test_connection"));
         testBtn.addActionListener(e -> testConnection(testBtn));
         p.add(testBtn, c);
 
-        c.gridy = 9; c.weighty = 1;
+        c.gridy = 10; c.weighty = 1;
         p.add(Box.createVerticalGlue(), c);
         return p;
     }
 
+    /** Réglages saisis, pas forcément appliqués. */
+    private SyncSettings enteredSettings() {
+        SshKeyEntry chosen = keySourceVault.isSelected() ? selectedVaultKey() : null;
+        return new SyncSettings(true, hostField.getText().trim(), (Integer) portSpinner.getValue(),
+            userField.getText().trim(), chosen == null ? keyPathField.getText().trim() : "",
+            chosen == null ? "" : chosen.getId(), remotePathField.getText().trim());
+    }
+
+    /**
+     * Un seul essai par clic : le serveur bannit l'adresse après quelques refus. Si le serveur est
+     * inconnu, la clé SSH n'a pas été présentée ; l'essai n'est refait qu'après confirmation.
+     */
     private void testConnection(JButton testBtn) {
         testBtn.setEnabled(false);
         testBtn.setText(lang.getString("settings.test_connection") + "...");
-        SFTPRepository repo = new SFTPRepository(hostField.getText(), (Integer) portSpinner.getValue(),
-            userField.getText(), keyPathField.getText(), remotePathField.getText());
-        new SwingWorker<Boolean, Void>() {
-            @Override protected Boolean doInBackground() { return repo.testConnection(); }
+        SyncSettings entered = enteredSettings();
+        SshKeyEntry chosen = entered.usesVaultKey() ? selectedVaultKey() : null;
+        byte[] vaultKey = chosen == null ? null : DesktopSync.keyBytes(chosen);
+        new SwingWorker<ConnectionTest, Void>() {
+            @Override protected ConnectionTest doInBackground() { return entered.open(vaultKey).testConnection(); }
             @Override protected void done() {
                 testBtn.setEnabled(true);
                 testBtn.setText(lang.getString("settings.test_connection"));
+                if (sync.isStopped()) return; // verrouillé pendant l'essai
+                ConnectionTest result;
                 try {
-                    boolean ok = get();
-                    JOptionPane.showMessageDialog(CoffreSettingsPanel.this,
-                        ok ? lang.getString("settings.connection_ok") : lang.getString("settings.connection_fail"),
-                        lang.getString("settings.test_connection"),
-                        ok ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.ERROR_MESSAGE);
+                    result = get();
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(CoffreSettingsPanel.this, lang.getString("settings.connection_fail"),
-                        lang.getString("settings.test_connection"), JOptionPane.ERROR_MESSAGE);
+                    result = new ConnectionTest(RemoteException.Kind.OTHER, ex);
                 }
+                if (result.error() instanceof HostKeyException) {
+                    if (SyncController.confirmHostKey(CoffreSettingsPanel.this, (HostKeyException) result.error())) {
+                        testConnection(testBtn);
+                    }
+                    return;
+                }
+                JOptionPane.showMessageDialog(CoffreSettingsPanel.this,
+                    "<html><body style='width:340px'>" + lang.getString(testMessageKey(result)) + "</body></html>",
+                    lang.getString("settings.test_connection"),
+                    result.ok() ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.ERROR_MESSAGE);
+                if (result.ok()) sync.connectionVerified(entered);
             }
         }.execute();
+    }
+
+    private static String testMessageKey(ConnectionTest result) {
+        return result.ok() ? "settings.connection_ok"
+            : "settings.connection." + result.failure().name().toLowerCase(Locale.ROOT);
     }
 
     private void apply() {
@@ -397,7 +486,7 @@ public class CoffreSettingsPanel extends JPanel {
                         lang.getString("common.error"), JOptionPane.ERROR_MESSAGE);
                     return;
                 }
-            } else if (vaultKeys.isEmpty() || vaultKeyCombo.getSelectedIndex() < 0) {
+            } else if (selectedVaultKey() == null) {
                 showValidationError(lang.getString("settings.ssh_key")); return;
             }
             if (remotePathField.getText().trim().isEmpty()) { showValidationError(lang.getString("settings.remote_path")); return; }
@@ -413,8 +502,8 @@ public class CoffreSettingsPanel extends JPanel {
         config.setSftpHost(hostField.getText());
         config.setSftpPort((Integer) portSpinner.getValue());
         config.setSftpUser(userField.getText());
-        if (keySourceVault.isSelected() && vaultKeyCombo.getSelectedIndex() >= 0) {
-            config.setSftpVaultKeyId(vaultKeys.get(vaultKeyCombo.getSelectedIndex()).getId());
+        if (keySourceVault.isSelected() && selectedVaultKey() != null) {
+            config.setSftpVaultKeyId(selectedVaultKey().getId());
             config.setSftpKeyPath("");
         } else {
             config.setSftpVaultKeyId("");

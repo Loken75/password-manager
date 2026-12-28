@@ -39,12 +39,18 @@ final class SftpTestServer implements AutoCloseable {
 
     /** Variante qui laisse le test décider des clés acceptées, et compter les tentatives. */
     static SftpTestServer start(Path rootDir, PublickeyAuthenticator authenticator) throws Exception {
+        return start(rootDir, authenticator, 0, "RSA", 2048);
+    }
+
+    /** Variante à port et clé d'hôte choisis : redémarrage après une coupure, imposteur. */
+    static SftpTestServer start(Path rootDir, PublickeyAuthenticator authenticator, int port,
+                                String hostKeyAlgorithm, int hostKeySize) throws Exception {
         SshServer sshd = SshServer.setUpDefaultServer();
         sshd.setHost("127.0.0.1");
-        sshd.setPort(0); // ephemeral
+        sshd.setPort(port); // 0 : port libre
         SimpleGeneratorHostKeyProvider hostKeys = new SimpleGeneratorHostKeyProvider();
-        hostKeys.setAlgorithm("RSA");
-        hostKeys.setKeySize(2048);
+        hostKeys.setAlgorithm(hostKeyAlgorithm);
+        hostKeys.setKeySize(hostKeySize);
         sshd.setKeyPairProvider(hostKeys);
         sshd.setPublickeyAuthenticator(authenticator);
         sshd.setSubsystemFactories(Collections.singletonList(new SftpSubsystemFactory()));
@@ -62,6 +68,12 @@ final class SftpTestServer implements AutoCloseable {
 
     /** The host public key in OpenSSH form ("ssh-rsa AAAA..."), for a known_hosts line. */
     String knownHostsEntry() { return knownHostsEntry; }
+
+    /** Enregistre la clé de ce serveur dans le known_hosts du profil courant ({@code user.home}). */
+    static void trust(SftpTestServer server) throws Exception {
+        java.nio.file.Files.writeString(KnownHosts.ensureFile(),
+            "[127.0.0.1]:" + server.port() + " " + server.knownHostsEntry() + "\n");
+    }
 
     /** Writes a fresh client SSH private key (JSch/PEM format) to the given path. */
     static void writeClientKey(Path privateKeyPath) throws Exception {

@@ -35,6 +35,8 @@ public class SecretFieldPanel extends JPanel {
         field.setEchoChar(MASK);
         field.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 14));
         field.setEditable(false);
+        // Sinon une clé SSH perd ses retours à la ligne, et sa copie est inutilisable.
+        field.getDocument().putProperty("filterNewlines", Boolean.FALSE);
 
         revealButton.setToolTipText("Afficher / masquer");
         revealButton.getAccessibleContext().setAccessibleName("Afficher ou masquer le secret");

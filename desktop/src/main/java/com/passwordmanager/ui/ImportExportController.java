@@ -121,6 +121,7 @@ public class ImportExportController {
         BackgroundTask.run(parentComponent,
             () -> new String(Files.readAllBytes(importFile.toPath()), StandardCharsets.UTF_8),
             content -> {
+                if (vault.isWiped()) return; // verrouillé pendant la lecture
                 try {
                     int count = "csv".equals(format)
                         ? vaultManager.importFromCsv(vault, content)
@@ -161,6 +162,10 @@ public class ImportExportController {
                 }
             },
             sourceVault -> {
+                if (vault.isWiped()) { // verrouillé pendant le déchiffrement
+                    sourceVault.wipe();
+                    return;
+                }
                 try {
                     int count = 0;
                     for (PasswordEntry entry : sourceVault.getEntries()) {

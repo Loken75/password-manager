@@ -7,8 +7,6 @@ import com.passwordmanager.ui.theme.DesignTokens;
 import com.passwordmanager.util.SecureWiper;
 
 import javax.swing.*;
-import javax.swing.text.BadLocationException;
-import javax.swing.text.Document;
 import java.awt.*;
 import java.security.SecureRandom;
 
@@ -85,7 +83,7 @@ public class AppEntryDialog extends JDialog {
 
         generateBtn.addActionListener(e -> {
             char[] generated = generateRandomPin();
-            setPasswordFieldValue(pinField, generated);
+            SecretText.set(pinField, generated);
             SecureWiper.wipe(generated);
         });
 
@@ -133,7 +131,7 @@ public class AppEntryDialog extends JDialog {
         usernameField.setText(e.getUsername() != null ? e.getUsername() : "");
         char[] pin = e.getPin();
         if (pin != null) {
-            setPasswordFieldValue(pinField, pin);
+            SecretText.set(pinField, pin);
             SecureWiper.wipe(pin);
         } else {
             pinField.setText("");
@@ -188,31 +186,12 @@ public class AppEntryDialog extends JDialog {
      * window; it does not guarantee the chars are overwritten.
      */
     private void wipeSecretFields() {
-        try {
-            javax.swing.text.Document doc = pinField.getDocument();
-            doc.remove(0, doc.getLength());
-        } catch (javax.swing.text.BadLocationException ignored) {
-            // offsets are always valid here
-        }
+        SecretText.clear(pinField);
     }
 
     @Override
     public void dispose() {
         wipeSecretFields();
         super.dispose();
-    }
-
-    /**
-     * Sets a JPasswordField value from char[] without creating an intermediate String.
-     * Uses the Document model directly to avoid String interning.
-     */
-    private static void setPasswordFieldValue(JPasswordField field, char[] value) {
-        Document doc = field.getDocument();
-        try {
-            doc.remove(0, doc.getLength());
-            doc.insertString(0, new String(value), null);
-        } catch (BadLocationException ignored) {
-            // Should not happen with valid offsets
-        }
     }
 }
