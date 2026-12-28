@@ -51,6 +51,16 @@ class ConfigManagerTest {
         assertEquals(30, config.getClipboardClearSeconds());
     }
 
+    /** Sans cela, une clé choisie dans le coffre n'était plus utilisée après un redémarrage. */
+    @Test
+    void vaultKeyChoiceSurvivesARestart() {
+        ConfigManager manager = new ConfigManager(tempDir.resolve("config.properties").toString());
+        AppConfig config = new AppConfig();
+        config.setSftpVaultKeyId("cle-42");
+        manager.saveConfig(config);
+        assertEquals("cle-42", manager.loadConfig().getSftpVaultKeyId());
+    }
+
     @Test
     void saveAndLoadRoundTrip() {
         String configPath = tempDir.resolve("config.properties").toString();

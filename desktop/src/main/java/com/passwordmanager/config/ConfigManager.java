@@ -56,6 +56,7 @@ public class ConfigManager {
         config.setSftpPort(parseIntSafe(props.getProperty("sftp.port"), 22));
         config.setSftpUser(ConfigEncryptor.decrypt(props.getProperty("sftp.user", "")));
         config.setSftpKeyPath(ConfigEncryptor.decrypt(props.getProperty("sftp.key_path", "")));
+        config.setSftpVaultKeyId(ConfigEncryptor.decrypt(props.getProperty("sftp.vault_key_id", "")));
         config.setSftpRemotePath(ConfigEncryptor.decrypt(props.getProperty("sftp.remote_path", "/vault/data")));
         config.setLocalVaultDirectory(props.getProperty("local.vault_directory", config.getLocalVaultDirectory()));
         java.util.List<String> recents = new java.util.ArrayList<>();
@@ -86,6 +87,7 @@ public class ConfigManager {
         props.setProperty("sftp.port", String.valueOf(config.getSftpPort()));
         props.setProperty("sftp.user", ConfigEncryptor.encrypt(config.getSftpUser()));
         props.setProperty("sftp.key_path", ConfigEncryptor.encrypt(config.getSftpKeyPath()));
+        props.setProperty("sftp.vault_key_id", ConfigEncryptor.encrypt(config.getSftpVaultKeyId()));
         props.setProperty("sftp.remote_path", ConfigEncryptor.encrypt(config.getSftpRemotePath()));
         props.setProperty("local.vault_directory", config.getLocalVaultDirectory());
         java.util.List<String> recents = config.getRecentWorkspaces();
