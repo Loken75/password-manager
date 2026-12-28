@@ -63,7 +63,7 @@ Les quatre jobs s'executent **en parallele** et sont independants.
 1. Checkout du code
 2. Setup JDK 21 (Temurin) + Android SDK (le SBOM agrege resout le classpath release `:android`) + Gradle
 3. `./gradlew cyclonedxBom` — genere un SBOM CycloneDX agrege (`build/reports/bom.json`)
-4. Scan Trivy du SBOM (`aquasecurity/trivy-action`, `scan-type: sbom`) — **echoue** (`exit-code: 1`) sur toute vulnerabilite **HIGH/CRITICAL**
+4. Scan Trivy du SBOM (`aquasecurity/trivy-action` v0.36.0, epinglee par SHA de commit, `scan-type: sbom`) — **echoue** (`exit-code: 1`) sur toute vulnerabilite **HIGH/CRITICAL**
 5. Upload du SBOM en artifact (`sbom-cyclonedx`, `if: always()`)
 
 ### Mises a jour de dependances (Dependabot)
