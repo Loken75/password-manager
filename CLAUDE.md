@@ -84,3 +84,20 @@ Both clients keep secrets in `char[]`, clear the clipboard on a timer/lock, and 
 - Match the existing security posture: secrets as `char[]`/`byte[]` (never `String`), defensive copies on sensitive getters, explicit wiping, soft-delete tombstones, unmodifiable collection views. These are load-bearing, not stylistic.
 - A change to vault behavior usually needs to land in `:core` and be surfaced in **both** clients (the README feature-parity table tracks desktop vs Android gaps).
 - Known open issues and planned work are tracked in `docs/TODO.md` (untracked, French).
+- Choix arrêtés par l'utilisateur : `docs/DECISIONS.md`, à lire avant de proposer un changement.
+
+## Shared crypto library (depuis le 2026-09-11)
+
+Les primitives AES-256-GCM, PBKDF2 et DEK/KEK vivent dans la bibliothèque Loken314r-vault-crypto
+(`com.loken:loken314r-vault-crypto`, paquets `com.loken.vaultcrypto`). `KeyDerivation` et `CryptoService` de `:core`
+n'en sont que des façades : elles gardent l'API et les exceptions vérifiées du module. Le format de coffre est
+inchangé, figé par le `KnownAnswerTest` de la bibliothèque.
+
+- Sources : `D:\Projets\Développement\commun\bibliotheques\vault-crypto` sous Windows,
+  `/var/mnt/data/Projets/Développement/commun/bibliotheques/vault-crypto` sous Linux.
+- Résolution : `depot-maven/`, dépôt Maven de fichiers versionné ici et déclaré dans `settings.gradle.kts`, réservé à
+  cet artefact. Le build et la CI n'utilisent pas `~/.m2`.
+- Changer une primitive : modifier la bibliothèque, monter sa `version`, y lancer `./gradlew publishToMavenLocal`,
+  copier les quatre fichiers (JAR, JAR de sources, `.pom`, `.module`) de `~/.m2` vers `depot-maven/` au même chemin,
+  puis monter la version dans `core/build.gradle.kts`. Ne jamais remplacer le contenu d'une version existante.
+- Ce dépôt est public : le JAR et ses sources le sont donc aussi.
