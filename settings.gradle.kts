@@ -11,6 +11,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        mavenLocal()   // com.loken:vault-crypto (commun/bibliotheques/vault-crypto, publishToMavenLocal)
     }
 }
 

@@ -25,6 +25,8 @@ tasks.named("processResources") {
 }
 
 dependencies {
+    // Primitives de coffre partagées (AES-GCM, PBKDF2, enveloppe DEK/KEK) — extraites le 2026-09-11
+    api("com.loken:vault-crypto:1.0.0")
     api("com.google.code.gson:gson:2.13.2")
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.14.2")
