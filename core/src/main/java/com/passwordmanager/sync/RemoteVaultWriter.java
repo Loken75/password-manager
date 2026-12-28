@@ -53,6 +53,7 @@ final class RemoteVaultWriter {
     /** @param expected contenu distant lu au début du tour, {@code null} s'il était absent */
     Outcome replace(byte[] expected, byte[] data, BeforeCommit beforeCommit) throws IOException {
         if (!acquireLock()) return Outcome.LOCKED;
+        boolean renamed = false;
         try {
             deleteLeftovers();
             remote.write(temp, data);
@@ -65,9 +66,10 @@ final class RemoteVaultWriter {
             beforeCommit.run();
             if (!exists(lockToken)) return Outcome.LOCKED;
             remote.replace(temp, vaultName);
+            renamed = true;
             return Outcome.WRITTEN;
         } finally {
-            quietly(() -> remote.delete(temp));
+            if (!renamed) quietly(() -> remote.delete(temp));
             releaseLock();
         }
     }

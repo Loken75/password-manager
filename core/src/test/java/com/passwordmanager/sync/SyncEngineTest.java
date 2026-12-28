@@ -792,6 +792,20 @@ class SyncEngineTest {
     }
 
     @Test
+    void publishedCopyIsNotDeletedAgain() throws Exception {
+        List<String> deleted = new java.util.ArrayList<>();
+        sharedEntry("v0");
+        a.add("A", "x");
+        a.hook = new Hook() {
+            @Override public void before(String op, String name) {
+                if (op.equals("delete")) deleted.add(name);
+            }
+        };
+        syncAll(a);
+        assertTrue(deleted.stream().noneMatch(name -> name.contains(".tmp-")), deleted.toString());
+    }
+
+    @Test
     void corruptedUploadIsNotPublished() throws Exception {
         String id = sharedEntry("v0");
         a.edit(id, "v1");
