@@ -407,6 +407,13 @@
     <string name="sync_version_remote">On the server</string>
     <string name="sync_deleted_local">Deleted on this device</string>
     <string name="sync_deleted_remote">Deleted on the server</string>
+    <string name="sync_conflicts_all_local">Keep everything from this device</string>
+    <string name="sync_conflicts_all_remote">Take everything from the server</string>
+    <string name="sync_conflicts_deletions_none">No entry will be deleted.</string>
+    <plurals name="sync_conflicts_deletions">
+        <item quantity="one">%1$d entry will be deleted.</item>
+        <item quantity="other">%1$d entries will be deleted.</item>
+    </plurals>
     <string name="sync_choose_local">Keep the version of this device</string>
     <string name="sync_choose_remote">Keep the server version</string>
     <string name="sync_choose_both">Keep both</string>

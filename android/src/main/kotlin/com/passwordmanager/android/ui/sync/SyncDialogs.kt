@@ -62,6 +62,7 @@ fun SyncDialogs(viewModel: SyncViewModel) {
                 changed = dialog.changed,
                 enabled = !state.busy,
                 onChoose = viewModel::choose,
+                onChooseAll = viewModel::chooseAll,
                 onApply = viewModel::applyChoices,
                 onBack = viewModel::dismiss
             )

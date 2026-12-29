@@ -4,7 +4,9 @@ import com.passwordmanager.util.SecureWiper;
 import com.passwordmanager.vault.VaultItem;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Entrée changée des deux côtés, en attente du choix de l'utilisateur. Contient des copies en
@@ -43,6 +45,28 @@ public final class SyncConflict {
         char[] secret = type.copySecret(item);
         SecureWiper.wipe(secret);
         return secret != null && secret.length > 0;
+    }
+
+    /** Vrai si ce choix ferait disparaître l'entrée : la version gardée est une suppression. */
+    public boolean isDeletedBy(ConflictStrategy choice) {
+        return choice == ConflictStrategy.KEEP_LOCAL ? local.isDeleted()
+            : choice == ConflictStrategy.KEEP_REMOTE && remote.isDeleted();
+    }
+
+    /** Le même choix pour tous. Rien n'est appliqué : l'utilisateur peut encore modifier chacun. */
+    public static Map<SyncConflict, ConflictStrategy> chooseAll(List<SyncConflict> conflicts, ConflictStrategy choice) {
+        Map<SyncConflict, ConflictStrategy> choices = new LinkedHashMap<>();
+        for (SyncConflict conflict : conflicts) choices.put(conflict, choice);
+        return choices;
+    }
+
+    /** Nombre d'entrées que ces choix supprimeraient, à annoncer avant de les appliquer. */
+    public static int countDeletions(Map<SyncConflict, ConflictStrategy> choices) {
+        int count = 0;
+        for (Map.Entry<SyncConflict, ConflictStrategy> choice : choices.entrySet()) {
+            if (choice.getKey().isDeletedBy(choice.getValue())) count++;
+        }
+        return count;
     }
 
     public void wipe() {

@@ -7,6 +7,7 @@ import com.passwordmanager.vault.VaultItem;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -98,5 +99,27 @@ class SyncConflictTest {
             case PUBLIC_KEY:  ((SshKeyEntry) item).setPublicKey(value); break;
             default:          ((SshKeyEntry) item).setPrivateKey(value.toCharArray());
         }
+    }
+
+    @Test
+    void theSameChoiceForAllAnnouncesItsDeletions() {
+        PasswordEntry deletedHere = password("s", "");
+        deletedHere.markDeleted();
+        PasswordEntry deletedThere = password("s", "");
+        deletedThere.markDeleted();
+        List<SyncConflict> conflicts = List.of(
+            new SyncConflict(EntryType.PASSWORD, password("a", ""), password("b", "")),
+            new SyncConflict(EntryType.PASSWORD, deletedHere, password("b", "")),
+            new SyncConflict(EntryType.PASSWORD, password("a", ""), deletedThere),
+            new SyncConflict(EntryType.PASSWORD, password("c", ""), deletedThere));
+
+        Map<SyncConflict, ConflictStrategy> choices = SyncConflict.chooseAll(conflicts, ConflictStrategy.KEEP_LOCAL);
+        assertEquals(conflicts, List.copyOf(choices.keySet()));
+        assertEquals(1, SyncConflict.countDeletions(choices));
+        assertEquals(2, SyncConflict.countDeletions(SyncConflict.chooseAll(conflicts, ConflictStrategy.KEEP_REMOTE)));
+
+        choices.put(conflicts.get(1), ConflictStrategy.KEEP_REMOTE); // chacun reste modifiable
+        assertEquals(0, SyncConflict.countDeletions(choices));
+        assertEquals(0, SyncConflict.countDeletions(SyncConflict.chooseAll(conflicts, ConflictStrategy.KEEP_BOTH)));
     }
 }

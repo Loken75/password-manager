@@ -188,6 +188,15 @@ class SyncViewModel @Inject constructor(
         }
     }
 
+    /** Le même choix pour tous ; chacun reste modifiable, et rien ne part avant [applyChoices]. */
+    fun chooseAll(choice: ConflictStrategy) {
+        _uiState.update {
+            val dialog = it.dialog
+            if (it.busy || dialog !is SyncDialog.Conflicts) it
+            else it.copy(dialog = dialog.copy(choices = SyncConflict.chooseAll(dialog.items, choice)))
+        }
+    }
+
     fun applyChoices() {
         val choices = (_uiState.value.dialog as? SyncDialog.Conflicts)?.choices.orEmpty()
         if (choices.isEmpty()) return

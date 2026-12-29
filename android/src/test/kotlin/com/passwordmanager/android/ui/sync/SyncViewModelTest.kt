@@ -192,6 +192,28 @@ class SyncViewModelTest {
     }
 
     @Test
+    fun `un geste remplit tous les choix, chacun reste modifiable, rien ne part avant d'appliquer`() {
+        makeConflict()
+        makeConflict()
+        makeConflict { fixture.other.delete(it) }
+        manualSync()
+        viewModel.perform(SyncAction.RESOLVE_CONFLICTS)
+        val items = assertIs<SyncDialog.Conflicts>(dialog).items
+
+        viewModel.chooseAll(ConflictStrategy.KEEP_REMOTE)
+        val filled = assertIs<SyncDialog.Conflicts>(dialog).choices
+        assertEquals(items.associateWith { ConflictStrategy.KEEP_REMOTE }, filled)
+        assertEquals(1, SyncConflict.countDeletions(filled))
+        assertEquals(listOf("ici", "ici", "ici"), SessionHolder.vault!!.entries.map { it.notes })
+
+        viewModel.choose(items.first { it.remote.isDeleted }, ConflictStrategy.KEEP_LOCAL)
+        assertEquals(0, SyncConflict.countDeletions(assertIs<SyncDialog.Conflicts>(dialog).choices))
+        viewModel.applyChoices()
+        assertNull(dialog)
+        assertEquals(listOf("ailleurs", "ailleurs", "ici"), SessionHolder.vault!!.entries.map { it.notes }.sorted())
+    }
+
+    @Test
     fun `supprimee ailleurs et modifiee ici, l'appli demande`() {
         val id = makeConflict { fixture.other.delete(it) }
         manualSync()

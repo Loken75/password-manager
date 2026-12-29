@@ -13,9 +13,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.passwordmanager.android.R
@@ -38,6 +41,7 @@ fun ConflictResolutionScreen(
     changed: Boolean,
     enabled: Boolean,
     onChoose: (SyncConflict, ConflictStrategy) -> Unit,
+    onChooseAll: (ConflictStrategy) -> Unit,
     onApply: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -56,12 +60,15 @@ fun ConflictResolutionScreen(
             )
         },
         bottomBar = {
-            Button(
-                onClick = onApply,
-                enabled = enabled && choices.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().padding(16.dp)
-            ) {
-                Text(stringResource(R.string.sync_conflicts_apply) + " (${choices.size}/${conflicts.size})")
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                if (choices.isNotEmpty()) Deletions(SyncConflict.countDeletions(choices))
+                Button(
+                    onClick = onApply,
+                    enabled = enabled && choices.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.sync_conflicts_apply) + " (${choices.size}/${conflicts.size})")
+                }
             }
         }
     ) { padding ->
@@ -79,12 +86,36 @@ fun ConflictResolutionScreen(
                     color = if (changed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                 )
             }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChooseAll(R.string.sync_conflicts_all_local, enabled) { onChooseAll(ConflictStrategy.KEEP_LOCAL) }
+                    ChooseAll(R.string.sync_conflicts_all_remote, enabled) { onChooseAll(ConflictStrategy.KEEP_REMOTE) }
+                }
+            }
             items(conflicts, key = { "${it.type}/${it.entryId}" }) { conflict ->
                 // Relu : les copies précédentes ont été effacées, ne rien garder d'elles.
                 key(conflict) { ConflictCard(conflict, choices[conflict], enabled) { onChoose(conflict, it) } }
             }
         }
     }
+}
+
+@Composable
+private fun ChooseAll(label: Int, enabled: Boolean, onClick: () -> Unit) {
+    FilledTonalButton(onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(label))
+    }
+}
+
+/** Annoncé avant d'appliquer, et relu par TalkBack à chaque changement. */
+@Composable
+private fun Deletions(count: Int) {
+    Text(
+        text = if (count == 0) stringResource(R.string.sync_conflicts_deletions_none)
+        else pluralStringResource(R.plurals.sync_conflicts_deletions, count, count),
+        color = if (count == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }
+    )
 }
 
 @Composable
