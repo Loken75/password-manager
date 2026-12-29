@@ -16,8 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Les mêmes systèmes que la publication : un échec doit se voir avant l'étiquette.
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Un échec doit se voir avant l'étiquette. macOS n'est testé qu'à la publication, sans la bloquer.
+        os: [ubuntu-latest, windows-latest]
 
     steps:
       - name: Checkout

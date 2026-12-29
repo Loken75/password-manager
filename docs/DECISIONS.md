@@ -12,3 +12,4 @@ Choix arrêtés par l'utilisateur pour ce projet. Une ligne datée par décision
 - 2026-12-29 — Conflits, sur PC et Android : on peut appliquer en une fois la version de cet appareil, ou celle du serveur, à tous les conflits. C'est toujours l'utilisateur qui choisit.
 - 2026-12-29 — Police, sur PC et Android : les caractères proches (O et 0 ; I, l, 1 et |) doivent se distinguer facilement.
 - 2026-12-29 — La v1.7.0 comprend aussi l'effacement du presse-papiers sur PC et les défauts trouvés sur les deux applis pendant l'étude du design.
+- 2026-12-29 — macOS n'est pas utilisé par l'auteur : ses tests ne bloquent plus ni une fusion ni une publication. L'archive macOS reste publiée quand ses tests passent.
