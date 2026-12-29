@@ -59,7 +59,7 @@ fun ConflictResolutionScreen(
             Button(
                 onClick = onApply,
                 enabled = enabled && choices.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)
+                modifier = Modifier.fillMaxWidth().padding(16.dp)
             ) {
                 Text(stringResource(R.string.sync_conflicts_apply) + " (${choices.size}/${conflicts.size})")
             }

@@ -1,6 +1,7 @@
 package com.passwordmanager.android.ui.sync
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,8 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.passwordmanager.android.R
 import com.passwordmanager.android.data.HostKeyPrompt
@@ -32,7 +31,10 @@ import com.passwordmanager.android.sync.SyncInfo
 import com.passwordmanager.android.ui.components.ConfirmDialog
 import com.passwordmanager.android.ui.components.PasswordField
 
-/** Dialogues de synchro, tous ouverts par un geste de l'utilisateur. */
+/**
+ * Dialogues de synchro. À placer après le contenu de l'écran : les conflits le recouvrent en entier,
+ * dans la même fenêtre. Dans un `Dialog`, le bas de la page sortait de l'écran sous Android 15 et plus.
+ */
 @Composable
 fun SyncDialogs(viewModel: SyncViewModel) {
     val info by viewModel.info.collectAsStateWithLifecycle()
@@ -52,10 +54,8 @@ fun SyncDialogs(viewModel: SyncViewModel) {
         SyncDialog.Details -> info?.let {
             DetailsDialog(it, state.busy, viewModel::syncNow, viewModel::perform, viewModel::dismiss)
         }
-        is SyncDialog.Conflicts -> Dialog(
-            onDismissRequest = viewModel::dismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
+        is SyncDialog.Conflicts -> {
+            BackHandler(onBack = viewModel::dismiss)
             ConflictResolutionScreen(
                 conflicts = dialog.items,
                 choices = dialog.choices,
