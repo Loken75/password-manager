@@ -10,6 +10,7 @@ import com.passwordmanager.android.test.FakeConfigRepository
 import com.passwordmanager.android.test.FakeWorkspaceManager
 import com.passwordmanager.android.test.MainDispatcherExtension
 import com.passwordmanager.android.test.SyncFixture
+import com.passwordmanager.android.test.eventually
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -53,6 +54,24 @@ class LoginViewModelTest {
         repo.createVault("testuser", TEST_PASSWORD.toCharArray(), listOf("Email", "Work"))
 
         viewModel = LoginViewModel(repo, SessionHolder, biometricHelper, configRepo, workspaceManager, syncFixture.manager, Dispatchers.Unconfined)
+    }
+
+    /** La touche du clavier appelle la connexion même quand le bouton est grisé. */
+    @Test
+    fun `valider pendant l'attente imposee ne fait rien`() {
+        repeat(3) {
+            viewModel.updatePassword("faux")
+            viewModel.login {}
+            eventually { !viewModel.uiState.value.isLoading }
+        }
+        viewModel.updatePassword("faux")
+        viewModel.login {}
+        assertTrue(viewModel.uiState.value.isRateLimited)
+        viewModel.updatePassword(TEST_PASSWORD)
+        viewModel.login {}
+        assertTrue(viewModel.uiState.value.isRateLimited)
+        assertNull(viewModel.uiState.value.error, "rien n'est relancé")
+        assertFalse(SessionHolder.isUnlocked())
     }
 
     @AfterEach
@@ -397,5 +416,19 @@ class LoginViewModelTest {
 
     companion object {
         private const val TEST_PASSWORD = "TestP@ssw0rd!123"
+    }
+
+    @Test
+    fun `le coffre cree est choisi avec son reglage d'empreinte, pas celui d'un autre`() {
+        configRepo.setBiometricEnabled(workspaceManager.biometricAccount("testuser"), true)
+        viewModel.loadUsers()
+        assertTrue(viewModel.uiState.value.biometricEnabledForUser)
+        viewModel.updateNewUsername("zoe")
+        viewModel.updateNewPassword("NewP@ssw0rd!123")
+        viewModel.updateNewPasswordConfirm("NewP@ssw0rd!123")
+        viewModel.createUser(listOf("Email"))
+        eventually { viewModel.uiState.value.createSuccess }
+        assertEquals("zoe", viewModel.uiState.value.selectedUser)
+        assertFalse(viewModel.uiState.value.biometricEnabledForUser)
     }
 }

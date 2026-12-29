@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.Color
  * they must stay fixed regardless of Material You dynamic color: security status signals and the
  * favorite accent. Source: docs/design-system/tokens.json (semantic.*.color.status / color.favorite).
  *
- * `*Text` variants are the darker tones meeting WCAG 4.5:1 for colored text on light surfaces;
+ * `*Text` variants meet WCAG 4.5:1 for colored text on every surface (`ContrastTest`);
  * the plain variant is the fill used for bars/icons/badges.
  */
 data class AppColors(
@@ -42,13 +42,13 @@ internal val LightAppColors = AppColors(
 
 internal val DarkAppColors = AppColors(
     statusVeryStrong = Palette.blue60,
-    statusVeryStrongText = Palette.blue60,
+    statusVeryStrongText = Palette.blue70,
     statusStrong = Palette.green60,
     statusStrongText = Palette.green60,
     statusMedium = Palette.amber60,
     statusMediumText = Palette.amber60,
     statusWeak = Palette.red60,
-    statusWeakText = Palette.red60,
+    statusWeakText = Palette.red70,
     onStatus = Palette.neutral100,
     favorite = Palette.gold60,
 )

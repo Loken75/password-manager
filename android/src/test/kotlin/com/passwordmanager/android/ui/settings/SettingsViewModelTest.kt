@@ -105,6 +105,33 @@ class SettingsViewModelTest {
         assertEquals(120, viewModel.uiState.value.clipboardClearSeconds)
     }
 
+    @Test
+    fun `une duree reglee autrement reste proposee, a sa place`() {
+        assertEquals(listOf(10, 30, 60), withCurrent(listOf(10, 30, 60), 30))
+        assertEquals(listOf(10, 30, 45, 60), withCurrent(listOf(10, 30, 60), 45))
+    }
+
+    @Test
+    fun `le serveur regle sur l'autre ecran se voit au retour`() {
+        configRepo.setStorageMode(StorageMode.REMOTE)
+        configRepo.setSftpHost("serveur.example")
+        viewModel.refresh()
+        assertEquals(StorageMode.REMOTE, viewModel.uiState.value.storageMode)
+        assertEquals("serveur.example", viewModel.uiState.value.sftpHost)
+    }
+
+    @Test
+    fun `le port peut etre vide pour le retaper, et garde alors l'ancien`() {
+        configRepo.setSftpPort(2222)
+        viewModel.setSftpPort("")
+        assertEquals("", viewModel.uiState.value.sftpPort)
+        viewModel.applySyncSettings()
+        assertEquals(2222, configRepo.getSftpPort())
+
+        viewModel.setSftpPort("22a")
+        assertEquals("", viewModel.uiState.value.sftpPort)
+    }
+
     // --- Biometric toggle ---
 
     @Test

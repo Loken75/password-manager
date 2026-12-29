@@ -7,7 +7,9 @@ import com.passwordmanager.android.test.FakeConfigRepository
 import com.passwordmanager.android.test.MainDispatcherExtension
 import com.passwordmanager.android.test.TestSessionHelper
 import com.passwordmanager.sync.EntryEdit
+import com.passwordmanager.sync.EntryType
 import com.passwordmanager.util.FaviconService
+import com.passwordmanager.vault.AppEntry
 import com.passwordmanager.vault.Vault
 import com.passwordmanager.vault.PasswordEntry
 import org.junit.jupiter.api.AfterEach
@@ -135,6 +137,91 @@ class EntryEditViewModelTest {
         assertTrue(viewModel.uiState.value.favorite)
         viewModel.toggleFavorite()
         assertFalse(viewModel.uiState.value.favorite)
+    }
+
+    // --- Quitter sans enregistrer ---
+
+    private fun isEdited() = viewModel.isEdited(viewModel.uiState.value)
+
+    @Test
+    fun `ouvrir n'est pas une saisie, taper en est une, revenir au texte de depart non`() {
+        viewModel.loadEntry(null)
+        assertFalse(isEdited())
+        viewModel.save()
+        assertFalse(isEdited(), "l'erreur affichée n'est pas une saisie")
+        viewModel.updateTitle("Banque")
+        assertTrue(isEdited())
+        viewModel.updateTitle("")
+        assertFalse(isEdited())
+        viewModel.setGeneratedPassword("généré")
+        assertTrue(isEdited())
+    }
+
+    @Test
+    fun `reprendre la version recue remet le depart`() {
+        val entry = openGmail()
+        assertTrue(isEdited())
+        entry.title = "Recu"
+        viewModel.save()
+        viewModel.useReceived()
+        assertFalse(isEdited())
+        viewModel.toggleFavorite()
+        assertTrue(isEdited())
+    }
+
+    // --- Applications ---
+
+    private fun openBanque(): AppEntry {
+        val entry = AppEntry("Banque", "u", "1234".toCharArray(), "")
+        SessionHolder.vaultService!!.appService.addEntry(entry)
+        viewModel.loadEntry(entry.id)
+        return entry
+    }
+
+    @Test
+    fun `la saisie d'une application survit a la rotation et n'ecrase pas une version recue sans demander`() {
+        val entry = openBanque()
+        assertEquals(EntryType.APP, viewModel.uiState.value.type)
+        assertFalse(isEdited())
+        viewModel.updateNotes("ma saisie")
+        assertTrue(isEdited())
+        viewModel.loadEntry(entry.id)
+        assertEquals("ma saisie", viewModel.uiState.value.notes)
+
+        entry.pin = "9999".toCharArray()
+        assertFalse(viewModel.save())
+        assertEquals(EntryEdit.Change.MODIFIED, viewModel.uiState.value.received)
+        assertEquals("9999", String(entry.pin))
+        assertTrue(viewModel.keepMine())
+        val saved = vault.appEntries.single()
+        assertEquals("1234", String(saved.pin))
+        assertEquals("ma saisie", saved.notes)
+        assertEquals("u", saved.username)
+        assertTrue(vault.entries.isEmpty())
+    }
+
+    @Test
+    fun `une nouvelle entree peut changer de type sans perdre la saisie`() {
+        viewModel.loadEntry(null, EntryType.APP)
+        viewModel.setType(EntryType.PASSWORD)
+        assertFalse(isEdited(), "choisir le type n'est pas une saisie")
+        viewModel.updateTitle("Digicode")
+        viewModel.setType(EntryType.APP)
+        viewModel.generatePin()
+        val pin = viewModel.uiState.value.password
+        assertTrue(Regex("[0-9]{4,6}").matches(pin))
+        assertTrue(viewModel.save())
+        val saved = vault.appEntries.single()
+        assertEquals("Digicode", saved.title)
+        assertEquals(pin, String(saved.pin))
+        assertTrue(vault.entries.isEmpty())
+    }
+
+    @Test
+    fun `le type d'une entree existante ne change pas`() {
+        openBanque()
+        viewModel.setType(EntryType.PASSWORD)
+        assertEquals(EntryType.APP, viewModel.uiState.value.type)
     }
 
     // --- Synchro pendant la saisie ---

@@ -1,30 +1,42 @@
 package com.passwordmanager.android.ui.navigation
 
-import androidx.compose.animation.*
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
-import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -38,13 +50,17 @@ import com.passwordmanager.android.ui.generator.GeneratorScreen
 import com.passwordmanager.android.ui.login.LoginScreen
 import com.passwordmanager.android.ui.settings.CategoryManagementScreen
 import com.passwordmanager.android.ui.settings.ChangeMasterPasswordScreen
+import com.passwordmanager.android.ui.settings.ServerSettingsScreen
 import com.passwordmanager.android.ui.settings.SettingsScreen
+import com.passwordmanager.android.ui.settings.SshKeyManagementScreen
 import com.passwordmanager.android.ui.sync.SyncDialog
 import com.passwordmanager.android.ui.sync.SyncDialogs
-import com.passwordmanager.android.ui.sync.SyncStatusBar
 import com.passwordmanager.android.ui.sync.SyncViewModel
-import com.passwordmanager.android.ui.settings.SshKeyManagementScreen
-import com.passwordmanager.android.ui.vault.*
+import com.passwordmanager.android.ui.vault.EntryDetailScreen
+import com.passwordmanager.android.ui.vault.EntryEditScreen
+import com.passwordmanager.android.ui.vault.VaultListScreen
+import com.passwordmanager.sync.EntryType
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 /**
  * In-memory holder for a generated password, avoiding String storage in savedStateHandle
@@ -70,36 +86,28 @@ object GeneratedPasswordHolder {
 object Routes {
     const val LOGIN = "login"
 
-    // Tab routes
     const val TAB_VAULT = "tab_vault"
     const val TAB_GENERATOR = "tab_generator"
     const val TAB_AUDIT = "tab_audit"
     const val TAB_SETTINGS = "tab_settings"
 
-    // Modal routes (no bottom bar)
+    // Écrans ouverts par-dessus un onglet, sans la barre du bas
     const val ENTRY_DETAIL = "entry_detail/{entryId}"
-    const val ENTRY_EDIT = "entry_edit?entryId={entryId}"
-    const val APP_DETAIL = "app_detail/{entryId}"
-    const val APP_EDIT = "app_edit?entryId={entryId}"
-    const val GENERATOR = "generator?returnPassword={returnPassword}"
+    const val ENTRY_EDIT = "entry_edit?entryId={entryId}&type={type}"
+
+    /** Ouvert depuis une saisie : rend le mot de passe par [GeneratedPasswordHolder]. */
+    const val GENERATOR = "generator"
+    const val SERVER_SETTINGS = "server_settings"
     const val CHANGE_MASTER_PASSWORD = "change_master_password"
     const val CATEGORY_MANAGEMENT = "category_management"
     const val SSH_KEY_MANAGEMENT = "ssh_key_management"
 
     fun entryDetail(entryId: String) = "entry_detail/$entryId"
-    fun entryEdit(entryId: String? = null) =
-        if (entryId != null) "entry_edit?entryId=$entryId" else "entry_edit"
-    fun appDetail(entryId: String) = "app_detail/$entryId"
-    fun appEdit(entryId: String? = null) =
-        if (entryId != null) "app_edit?entryId=$entryId" else "app_edit"
-    fun generator(returnPassword: Boolean = false) = "generator?returnPassword=$returnPassword"
+    fun entryEdit(entryId: String) = "entry_edit?entryId=$entryId"
+    fun newEntry(type: EntryType) = "entry_edit?type=${type.name}"
 }
 
-enum class BottomNavTab(
-    val route: String,
-    val icon: ImageVector,
-    val labelResId: Int
-) {
+enum class BottomNavTab(val route: String, val icon: ImageVector, @StringRes val label: Int) {
     VAULT(Routes.TAB_VAULT, Icons.Default.Shield, R.string.nav_vault),
     GENERATOR(Routes.TAB_GENERATOR, Icons.Default.Key, R.string.nav_generator),
     AUDIT(Routes.TAB_AUDIT, Icons.Default.Security, R.string.nav_audit),
@@ -113,352 +121,193 @@ fun AppNavigation() {
     val navController = rememberNavController()
     val isUnlocked by SessionHolder.isUnlockedFlow.collectAsStateWithLifecycle()
 
-    // Navigate to login when session is locked
+    // Verrouiller ramène à l'ouverture, où qu'on soit.
     LaunchedEffect(isUnlocked) {
-        if (!isUnlocked) {
-            navController.navigate(Routes.LOGIN) {
-                popUpTo(0) { inclusive = true }
-            }
-        }
+        if (!isUnlocked) navController.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } }
     }
 
-    val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = navBackStackEntry?.destination?.route
-    val showBottomNav = currentRoute in tabRoutes
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val onTab = currentRoute in tabRoutes
 
-    Scaffold(
-        bottomBar = {
-            if (showBottomNav) {
-                NavigationBar {
-                    BottomNavTab.entries.forEach { tab ->
-                        NavigationBarItem(
-                            selected = currentRoute == tab.route,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(stringResource(tab.labelResId)) }
-                        )
-                    }
-                    // Logout action (not a destination): locks the session, which routes back to login
-                    NavigationBarItem(
-                        selected = false,
-                        onClick = { SessionHolder.lock() },
-                        icon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null) },
-                        label = { Text(stringResource(R.string.nav_logout)) }
-                    )
-                }
-            }
-        }
-    ) { outerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = Routes.LOGIN,
-            modifier = Modifier.padding(outerPadding),
-            enterTransition = { fadeIn(animationSpec = tween(300)) },
-            exitTransition = { fadeOut(animationSpec = tween(300)) }
-        ) {
-            // ── Login ──
-            composable(Routes.LOGIN) {
-                LoginScreen(
-                    onLoginSuccess = {
-                        navController.navigate(Routes.TAB_VAULT) {
-                            popUpTo(Routes.LOGIN) { inclusive = true }
-                        }
-                    }
-                )
-            }
-
-            // ── Tab: Vault (with sub-tabs for Passwords, Applications, Cards) ──
-            composable(Routes.TAB_VAULT) {
-                VaultTabHost(
-                    onPasswordEntryClick = { entryId -> navController.navigate(Routes.entryDetail(entryId)) },
-                    onNewPasswordEntry = { navController.navigate(Routes.entryEdit()) },
-                    onAppEntryClick = { entryId -> navController.navigate(Routes.appDetail(entryId)) },
-                    onNewAppEntry = { navController.navigate(Routes.appEdit()) }
-                )
-            }
-
-            // ── Tab: Generator ──
-            composable(Routes.TAB_GENERATOR) {
-                GeneratorScreen(
-                    onBack = {},
-                    onUsePassword = null,
-                    showBackNavigation = false
-                )
-            }
-
-            // ── Tab: Audit ──
-            composable(Routes.TAB_AUDIT) {
-                SecurityAuditScreen(
-                    onBack = {},
-                    onEntryClick = { entryId ->
-                        navController.navigate(Routes.entryDetail(entryId))
-                    },
-                    showBackNavigation = false
-                )
-            }
-
-            // ── Tab: Settings ──
-            composable(Routes.TAB_SETTINGS) {
-                SettingsScreen(
-                    onBack = {},
-                    onChangeMasterPassword = {
-                        navController.navigate(Routes.CHANGE_MASTER_PASSWORD)
-                    },
-                    onManageCategories = {
-                        navController.navigate(Routes.CATEGORY_MANAGEMENT)
-                    },
-                    onManageSshKeys = {
-                        navController.navigate(Routes.SSH_KEY_MANAGEMENT)
-                    },
-                    showBackNavigation = false
-                )
-            }
-
-            // ── Modal: Entry Detail ──
-            composable(
-                route = Routes.ENTRY_DETAIL,
-                arguments = listOf(navArgument("entryId") { type = NavType.StringType }),
-                enterTransition = {
-                    slideInVertically(initialOffsetY = { it }, animationSpec = tween(300)) + fadeIn(animationSpec = tween(300))
-                },
-                exitTransition = { fadeOut(animationSpec = tween(300)) },
-                popEnterTransition = { fadeIn(animationSpec = tween(300)) },
-                popExitTransition = {
-                    slideOutVertically(targetOffsetY = { it }, animationSpec = tween(300)) + fadeOut(animationSpec = tween(300))
-                }
-            ) { backStackEntry ->
-                val entryId = backStackEntry.arguments?.getString("entryId") ?: return@composable
-                EntryDetailScreen(
-                    entryId = entryId,
-                    onBack = { navController.popBackStack() },
-                    onEdit = { navController.navigate(Routes.entryEdit(entryId)) },
-                    onDeleted = { navController.popBackStack() },
-                    onDuplicated = { dupId ->
-                        navController.popBackStack()
-                        navController.navigate(Routes.entryDetail(dupId))
-                    }
-                )
-            }
-
-            // ── Modal: Entry Edit ──
-            composable(
-                route = Routes.ENTRY_EDIT,
-                arguments = listOf(
-                    navArgument("entryId") {
-                        type = NavType.StringType
-                        nullable = true
-                        defaultValue = null
-                    }
-                ),
-                enterTransition = {
-                    slideInVertically(initialOffsetY = { it }, animationSpec = tween(300)) + fadeIn(animationSpec = tween(300))
-                },
-                exitTransition = { fadeOut(animationSpec = tween(300)) },
-                popEnterTransition = { fadeIn(animationSpec = tween(300)) },
-                popExitTransition = {
-                    slideOutVertically(targetOffsetY = { it }, animationSpec = tween(300)) + fadeOut(animationSpec = tween(300))
-                }
-            ) { backStackEntry ->
-                val entryId = backStackEntry.arguments?.getString("entryId")
-                EntryEditScreen(
-                    entryId = entryId,
-                    onBack = { navController.popBackStack() },
-                    onSaved = { navController.popBackStack() },
-                    onNavigateToGenerator = {
-                        navController.navigate(Routes.generator(returnPassword = true))
-                    }
-                )
-            }
-
-            // ── Modal: App Detail ──
-            composable(
-                route = Routes.APP_DETAIL,
-                arguments = listOf(navArgument("entryId") { type = NavType.StringType }),
-                enterTransition = {
-                    slideInVertically(initialOffsetY = { it }, animationSpec = tween(300)) + fadeIn(animationSpec = tween(300))
-                },
-                exitTransition = { fadeOut(animationSpec = tween(300)) },
-                popEnterTransition = { fadeIn(animationSpec = tween(300)) },
-                popExitTransition = {
-                    slideOutVertically(targetOffsetY = { it }, animationSpec = tween(300)) + fadeOut(animationSpec = tween(300))
-                }
-            ) { backStackEntry ->
-                val entryId = backStackEntry.arguments?.getString("entryId") ?: return@composable
-                AppDetailScreen(
-                    entryId = entryId,
-                    onBack = { navController.popBackStack() },
-                    onEdit = { navController.navigate(Routes.appEdit(entryId)) },
-                    onDeleted = { navController.popBackStack() },
-                    onDuplicated = { dupId ->
-                        navController.popBackStack()
-                        navController.navigate(Routes.appDetail(dupId))
-                    }
-                )
-            }
-
-            // ── Modal: App Edit ──
-            composable(
-                route = Routes.APP_EDIT,
-                arguments = listOf(
-                    navArgument("entryId") {
-                        type = NavType.StringType
-                        nullable = true
-                        defaultValue = null
-                    }
-                ),
-                enterTransition = {
-                    slideInVertically(initialOffsetY = { it }, animationSpec = tween(300)) + fadeIn(animationSpec = tween(300))
-                },
-                exitTransition = { fadeOut(animationSpec = tween(300)) },
-                popEnterTransition = { fadeIn(animationSpec = tween(300)) },
-                popExitTransition = {
-                    slideOutVertically(targetOffsetY = { it }, animationSpec = tween(300)) + fadeOut(animationSpec = tween(300))
-                }
-            ) { backStackEntry ->
-                val entryId = backStackEntry.arguments?.getString("entryId")
-                AppEditScreen(
-                    entryId = entryId,
-                    onBack = { navController.popBackStack() },
-                    onSaved = { navController.popBackStack() }
-                )
-            }
-
-            // ── Modal: Generator (return password mode) ──
-            composable(
-                route = Routes.GENERATOR,
-                arguments = listOf(
-                    navArgument("returnPassword") {
-                        type = NavType.BoolType
-                        defaultValue = false
-                    }
-                ),
-                enterTransition = {
-                    slideInVertically(initialOffsetY = { it }, animationSpec = tween(300)) + fadeIn(animationSpec = tween(300))
-                },
-                popExitTransition = {
-                    slideOutVertically(targetOffsetY = { it }, animationSpec = tween(300)) + fadeOut(animationSpec = tween(300))
-                }
-            ) { backStackEntry ->
-                val returnPassword = backStackEntry.arguments?.getBoolean("returnPassword") ?: false
-                GeneratorScreen(
-                    onBack = { navController.popBackStack() },
-                    showBackNavigation = true,
-                    onUsePassword = if (returnPassword) { password ->
-                        GeneratedPasswordHolder.set(password.copyOf())
-                        password.fill('\u0000')
-                        navController.popBackStack()
-                    } else null
-                )
-            }
-
-            // ── Modal: Category Management ──
-            composable(
-                route = Routes.CATEGORY_MANAGEMENT,
-                enterTransition = {
-                    slideInVertically(initialOffsetY = { it }, animationSpec = tween(300)) + fadeIn(animationSpec = tween(300))
-                },
-                popExitTransition = {
-                    slideOutVertically(targetOffsetY = { it }, animationSpec = tween(300)) + fadeOut(animationSpec = tween(300))
-                }
-            ) {
-                CategoryManagementScreen(
-                    onBack = { navController.popBackStack() }
-                )
-            }
-
-            // ── Modal: SSH Key Management ──
-            composable(
-                route = Routes.SSH_KEY_MANAGEMENT,
-                enterTransition = {
-                    slideInVertically(initialOffsetY = { it }, animationSpec = tween(300)) + fadeIn(animationSpec = tween(300))
-                },
-                popExitTransition = {
-                    slideOutVertically(targetOffsetY = { it }, animationSpec = tween(300)) + fadeOut(animationSpec = tween(300))
-                }
-            ) {
-                SshKeyManagementScreen(
-                    onBack = { navController.popBackStack() }
-                )
-            }
-
-            // ── Modal: Change Master Password ──
-            composable(
-                route = Routes.CHANGE_MASTER_PASSWORD,
-                enterTransition = {
-                    slideInVertically(initialOffsetY = { it }, animationSpec = tween(300)) + fadeIn(animationSpec = tween(300))
-                },
-                popExitTransition = {
-                    slideOutVertically(targetOffsetY = { it }, animationSpec = tween(300)) + fadeOut(animationSpec = tween(300))
-                }
-            ) {
-                ChangeMasterPasswordScreen(
-                    onBack = { navController.popBackStack() },
-                    onChanged = { navController.popBackStack() }
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun VaultTabHost(
-    onPasswordEntryClick: (String) -> Unit,
-    onNewPasswordEntry: () -> Unit,
-    onAppEntryClick: (String) -> Unit,
-    onNewAppEntry: () -> Unit
-) {
-    val pagerState = rememberPagerState(pageCount = { 2 })
-    val coroutineScope = rememberCoroutineScope()
-    // Page switching is now driven by the top-bar VaultPageSelector dropdown
-    // on each screen (swipe is still available via the pager).
-    val onSelectPage: (Int) -> Unit = { index ->
-        coroutineScope.launch { pagerState.animateScrollToPage(index) }
-    }
-
+    // Un seul pour toute l'appli : l'état se voit depuis le coffre et depuis les réglages.
     val syncViewModel: SyncViewModel = hiltViewModel()
-    val syncInfo by syncViewModel.info.collectAsStateWithLifecycle()
-    val onSyncNow: (() -> Unit)? = if (syncInfo != null) syncViewModel::syncNow else null
     val syncState by syncViewModel.uiState.collectAsStateWithLifecycle()
     // Recouvert par les conflits : TalkBack ne doit pas y aller.
-    val covered = syncState.dialog is SyncDialog.Conflicts
+    val covered = onTab && syncState.dialog is SyncDialog.Conflicts
+    val searchRequests = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.fillMaxSize()
-                .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)
-        ) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.weight(1f)
-            ) { page ->
-                when (page) {
-                    0 -> VaultListScreen(
-                        onEntryClick = onPasswordEntryClick,
-                        onNewEntry = onNewPasswordEntry,
-                        onSelectPage = onSelectPage,
-                        isCurrentPage = pagerState.currentPage == 0,
-                        onSyncNow = onSyncNow
-                    )
-                    1 -> AppListScreen(
-                        onEntryClick = onAppEntryClick,
-                        onNewEntry = onNewAppEntry,
-                        onSelectPage = onSelectPage,
-                        isCurrentPage = pagerState.currentPage == 1,
-                        onSyncNow = onSyncNow
-                    )
+        // Les marges de la fenêtre sont prises par chaque écran (voir Layout.kt), et celle du bas par
+        // la barre d'onglets quand elle est là : `consumeWindowInsets` évite de la compter deux fois.
+        Scaffold(
+            modifier = if (covered) Modifier.clearAndSetSemantics {} else Modifier,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                if (onTab) TabBar(currentRoute) { tab ->
+                    if (tab.route == currentRoute) {
+                        if (tab == BottomNavTab.VAULT) searchRequests.tryEmit(Unit)
+                    } else {
+                        navController.openTab(tab)
+                    }
                 }
             }
-            syncInfo?.let { SyncStatusBar(it, onClick = syncViewModel::openDetails) }
+        ) { padding ->
+            NavHost(
+                navController = navController,
+                startDestination = Routes.LOGIN,
+                modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+                enterTransition = { fadeIn(tween(DURATION)) },
+                exitTransition = { fadeOut(tween(DURATION)) }
+            ) {
+                composable(Routes.LOGIN) {
+                    LoginScreen(
+                        onLoginSuccess = {
+                            navController.navigate(Routes.TAB_VAULT) { popUpTo(Routes.LOGIN) { inclusive = true } }
+                        }
+                    )
+                }
+                tabs(navController, syncViewModel, searchRequests)
+                entryScreens(navController)
+                settingsScreens(navController)
+            }
         }
-        SyncDialogs(syncViewModel)
+        // Une saisie ou une fiche ouverte n'est jamais recouverte : la question attend le retour.
+        if (onTab) SyncDialogs(syncViewModel)
     }
 }
+
+@Composable
+private fun TabBar(currentRoute: String?, onSelect: (BottomNavTab) -> Unit) {
+    NavigationBar {
+        BottomNavTab.entries.forEach { tab ->
+            NavigationBarItem(
+                selected = currentRoute == tab.route,
+                onClick = { onSelect(tab) },
+                icon = { Icon(tab.icon, contentDescription = null) },
+                label = { Text(stringResource(tab.label), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            )
+        }
+    }
+}
+
+/**
+ * Le coffre reste dessous : le retour y ramène, une seule fois. L'état des autres onglets n'est pas gardé,
+ * car il survivrait au verrouillage.
+ */
+private fun NavHostController.openTab(tab: BottomNavTab) = navigate(tab.route) {
+    popUpTo(Routes.TAB_VAULT)
+    launchSingleTop = true
+}
+
+private fun NavGraphBuilder.tabs(
+    navController: NavHostController,
+    syncViewModel: SyncViewModel,
+    searchRequests: MutableSharedFlow<Unit>
+) {
+    composable(Routes.TAB_VAULT) {
+        val sync by syncViewModel.info.collectAsStateWithLifecycle()
+        VaultListScreen(
+            sync = sync,
+            searchRequests = searchRequests,
+            onOpen = { navController.navigate(Routes.entryDetail(it)) },
+            onCreate = { navController.navigate(Routes.newEntry(it)) },
+            onSyncDetails = syncViewModel::openDetails,
+            onSyncAction = syncViewModel::perform,
+            onLock = SessionHolder::lock
+        )
+    }
+    composable(Routes.TAB_GENERATOR) { GeneratorScreen() }
+    composable(Routes.TAB_AUDIT) {
+        SecurityAuditScreen(onEntryClick = { navController.navigate(Routes.entryDetail(it)) })
+    }
+    composable(Routes.TAB_SETTINGS) {
+        val sync by syncViewModel.info.collectAsStateWithLifecycle()
+        SettingsScreen(
+            sync = sync,
+            onSyncDetails = syncViewModel::openDetails,
+            onChangeMasterPassword = { navController.navigate(Routes.CHANGE_MASTER_PASSWORD) },
+            onServer = { navController.navigate(Routes.SERVER_SETTINGS) },
+            onManageCategories = { navController.navigate(Routes.CATEGORY_MANAGEMENT) },
+            onManageSshKeys = { navController.navigate(Routes.SSH_KEY_MANAGEMENT) }
+        )
+    }
+}
+
+private fun NavGraphBuilder.entryScreens(navController: NavHostController) {
+    overlay(Routes.ENTRY_DETAIL, listOf(navArgument("entryId") { type = NavType.StringType })) { entry ->
+        val entryId = entry.arguments?.getString("entryId") ?: return@overlay
+        EntryDetailScreen(
+            entryId = entryId,
+            onBack = { navController.popBackStack() },
+            onEdit = { navController.navigate(Routes.entryEdit(entryId)) },
+            onDeleted = { navController.popBackStack() },
+            onDuplicated = { copyId ->
+                navController.popBackStack()
+                navController.navigate(Routes.entryDetail(copyId))
+            }
+        )
+    }
+    overlay(
+        Routes.ENTRY_EDIT,
+        listOf(
+            navArgument("entryId") {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            },
+            navArgument("type") { defaultValue = EntryType.PASSWORD.name }
+        )
+    ) { entry ->
+        EntryEditScreen(
+            entryId = entry.arguments?.getString("entryId"),
+            newType = EntryType.valueOf(entry.arguments?.getString("type") ?: EntryType.PASSWORD.name),
+            onBack = { navController.popBackStack() },
+            onSaved = { navController.popBackStack() },
+            onNavigateToGenerator = { navController.navigate(Routes.GENERATOR) }
+        )
+    }
+    overlay(Routes.GENERATOR) {
+        GeneratorScreen(
+            onBack = { navController.popBackStack() },
+            onUsePassword = { password ->
+                GeneratedPasswordHolder.set(password)
+                navController.popBackStack()
+            }
+        )
+    }
+}
+
+private fun NavGraphBuilder.settingsScreens(navController: NavHostController) {
+    overlay(Routes.SERVER_SETTINGS) {
+        ServerSettingsScreen(
+            onBack = { navController.popBackStack() },
+            onManageSshKeys = { navController.navigate(Routes.SSH_KEY_MANAGEMENT) }
+        )
+    }
+    overlay(Routes.CATEGORY_MANAGEMENT) { CategoryManagementScreen(onBack = { navController.popBackStack() }) }
+    overlay(Routes.SSH_KEY_MANAGEMENT) { SshKeyManagementScreen(onBack = { navController.popBackStack() }) }
+    overlay(Routes.CHANGE_MASTER_PASSWORD) {
+        ChangeMasterPasswordScreen(
+            onBack = { navController.popBackStack() },
+            onChanged = { navController.popBackStack() }
+        )
+    }
+}
+
+/** Écran qui monte par-dessus l'onglet, et redescend au retour. */
+private fun NavGraphBuilder.overlay(
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit
+) = composable(
+    route = route,
+    arguments = arguments,
+    enterTransition = { slideInVertically(tween(DURATION)) { it } + fadeIn(tween(DURATION)) },
+    exitTransition = { fadeOut(tween(DURATION)) },
+    popEnterTransition = { fadeIn(tween(DURATION)) },
+    popExitTransition = { slideOutVertically(tween(DURATION)) { it } + fadeOut(tween(DURATION)) },
+    content = content
+)
+
+private const val DURATION = 300

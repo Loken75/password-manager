@@ -48,6 +48,7 @@ class ChangeMasterPasswordViewModel @Inject constructor(
 
     fun changePassword() {
         val state = _uiState.value
+        if (state.isLoading) return
         if (state.newPassword != state.confirmPassword) {
             _uiState.update { it.copy(error = "security_password_mismatch") }
             return

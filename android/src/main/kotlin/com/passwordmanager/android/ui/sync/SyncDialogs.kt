@@ -116,7 +116,7 @@ private fun DetailsDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(statusTitle(info)) },
+        title = { Text(syncTitle(info)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -166,7 +166,8 @@ private fun RemotePasswordDialog(
                     isError = wrong,
                     supportingText = if (wrong) {
                         { Text(stringResource(R.string.sync_password_wrong)) }
-                    } else null
+                    } else null,
+                    onDone = { if (enabled && password.isNotEmpty()) onConfirm(password) }
                 )
                 Text(stringResource(R.string.sync_password_keep_message))
                 OutlinedButton(onClick = onKeepLocal, enabled = enabled, modifier = Modifier.fillMaxWidth()) {

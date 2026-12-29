@@ -23,7 +23,7 @@ class SessionGuardTest {
     private var now = 0L
     private var screenOn = true
     private val system = FakeSystemClipboard()
-    private val clipboard = SecretClipboard(system, scope)
+    private val clipboard = SecretClipboard(system, scope) { 30 }
     private val guard = SessionGuard(SessionHolder, fixture.manager, { 15 }, scope, { now }, clipboard, { screenOn })
 
     @BeforeEach
@@ -96,7 +96,7 @@ class SessionGuardTest {
 
     @Test
     fun `tout verrouillage efface le secret copie`() {
-        clipboard.copy("secret", 30)
+        clipboard.copy("secret")
         SessionHolder.lock()
         assertEquals("", system.content)
     }

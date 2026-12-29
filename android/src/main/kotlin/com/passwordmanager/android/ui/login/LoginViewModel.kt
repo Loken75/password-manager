@@ -179,6 +179,8 @@ class LoginViewModel @Inject constructor(
 
     fun login(onSuccess: () -> Unit) {
         val state = _uiState.value
+        // La touche du clavier passe par ici même quand le bouton est grisé.
+        if (state.isLoading || state.isRateLimited) return
         val user = state.selectedUser ?: return
         val password = state.password
 
@@ -400,6 +402,7 @@ class LoginViewModel @Inject constructor(
         val username = state.newUsername.trim()
         val password = state.newPassword
         val confirm = state.newPasswordConfirm
+        if (state.isLoading) return
 
         if (username.isBlank()) {
             _uiState.update { it.copy(createError = "error_empty_username") }
@@ -429,10 +432,11 @@ class LoginViewModel @Inject constructor(
             try {
                 repository.createVault(username, passwordChars, localizedCategories)
                 loadUsers()
+                // Avec son réglage d'empreinte, pas celui du premier coffre de la liste.
+                selectUser(username)
                 _uiState.update {
                     it.copy(
-                        isLoading = false, showCreateDialog = false,
-                        createSuccess = true, selectedUser = username,
+                        isLoading = false, showCreateDialog = false, createSuccess = true,
                         newPassword = "", newPasswordConfirm = ""
                     )
                 }

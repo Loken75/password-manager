@@ -92,4 +92,15 @@ class SecurityAuditViewModelTest {
         assertEquals(state.weakEntries.size + state.duplicateEntries.size + state.oldEntries.size, state.totalIssues)
         assertTrue(state.totalIssues > 0)
     }
+
+    @Test
+    fun `une entree qui cumule les defauts n'est a revoir qu'une fois`() {
+        val service = SessionHolder.vaultService!!
+        for (title in listOf("A", "B")) {
+            service.addEntry(PasswordEntry(title, "u", "azerty".toCharArray(), "", "", "Cat", null))
+        }
+        val state = SecurityAuditViewModel(SessionHolder).uiState.value
+        assertEquals(4, state.totalIssues)
+        assertEquals(2, state.toReview)
+    }
 }
