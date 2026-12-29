@@ -146,6 +146,17 @@ class ConfigManagerTest {
         assertEquals(EntryDisplay.TABLE, manager.loadConfig().getEntryDisplay());
     }
 
+    /** Témoin du défaut : le réglage était oublié à la fermeture, et les icônes de nouveau demandées. */
+    @Test
+    void refusedWebsiteIconsStayRefusedAfterARestart() {
+        ConfigManager manager = new ConfigManager(tempDir.resolve("config.properties").toString());
+        AppConfig config = manager.loadConfig();
+        assertTrue(config.isFaviconsEnabled());
+        config.setFaviconsEnabled(false);
+        manager.saveConfig(config);
+        assertFalse(manager.loadConfig().isFaviconsEnabled());
+    }
+
     @Test
     void unknownEntryDisplayFallsBackToTheList() throws Exception {
         Path file = tempDir.resolve("config.properties");
