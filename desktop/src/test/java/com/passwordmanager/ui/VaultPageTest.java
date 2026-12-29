@@ -304,7 +304,7 @@ class VaultPageTest {
         select("Atelier");
         List<String> texts = Screens.texts(detail());
         assertTrue(texts.contains("client, 2026"));
-        assertEquals(3, texts.stream().filter(lang.getString("entry.copy")::equals).count()); // identifiant, e-mail, secret
+        assertEquals(4, texts.stream().filter(lang.getString("entry.copy")::equals).count()); // identifiant, e-mail, secret, adresse
     }
 
     @Test

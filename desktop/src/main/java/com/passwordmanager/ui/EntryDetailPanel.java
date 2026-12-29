@@ -26,7 +26,6 @@ import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
-import javax.swing.SwingConstants;
 import javax.swing.UIManager;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -241,9 +240,10 @@ final class EntryDetailPanel extends JPanel {
         password.addBelow(strength);
         fields.row(password);
         if (!isBlank(entry.getUrl())) {
-            JButton open = Buttons.link(lang.getString("entry.open"), new LineIcon(LineIcon.Glyph.GLOBE, 16));
+            JButton open = Buttons.icon(new LineIcon(LineIcon.Glyph.GLOBE), lang.getString("menu.open.url"));
             open.addActionListener(e -> actions.openUrl());
-            fields.row(textField("entry.url", entry.getUrl(), open, true));
+            fields.row(textField("entry.url", entry.getUrl(),
+                beside(open, copyButton("entry.url", () -> SecureClipboard.copyText(entry.getUrl()))), true));
         }
         fields.row(categoryField(entry));
         if (entry.getTags() != null && !entry.getTags().isEmpty()) {
@@ -279,8 +279,16 @@ final class EntryDetailPanel extends JPanel {
             lang.getString("entry.copy") + " : " + lang.getString(nameKey), copy);
     }
 
+    private static JComponent beside(JButton left, JButton right) {
+        JPanel both = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        both.setOpaque(false);
+        both.add(left);
+        both.add(right);
+        return both;
+    }
+
     /** @param exact valeur à recopier au caractère près : en police à chasse fixe */
-    private JPanel textField(String key, String value, JButton action, boolean exact) {
+    private JPanel textField(String key, String value, JComponent action, boolean exact) {
         JTextArea text = exact ? Texts.wrapping(value, AppFonts.mono(), DesignTokens.onSurface()) : Texts.wrapping(value);
         text.setWrapStyleWord(!exact);
         return field(key, text, action);
@@ -313,7 +321,7 @@ final class EntryDetailPanel extends JPanel {
         return field("entry.category", left, null);
     }
 
-    private JPanel field(String key, JComponent value, JButton action) {
+    private JPanel field(String key, JComponent value, JComponent action) {
         JPanel named = new JPanel(new BorderLayout(0, 2));
         named.setOpaque(false);
         named.add(Texts.caption(lang.getString(key)), BorderLayout.NORTH);
@@ -322,7 +330,6 @@ final class EntryDetailPanel extends JPanel {
         field.setOpaque(false);
         field.add(named, BorderLayout.CENTER);
         if (action != null) {
-            action.setVerticalAlignment(SwingConstants.CENTER);
             field.add(top(action), BorderLayout.EAST);
         }
         return field;

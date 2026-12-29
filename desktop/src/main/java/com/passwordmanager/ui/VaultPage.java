@@ -62,7 +62,7 @@ final class VaultPage extends JPanel {
 
     private void initSearch() {
         LanguageManager lang = LanguageManager.getInstance();
-        String prompt = lang.getString("search.everywhere");
+        String prompt = lang.getString("search.prompt");
         search.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, prompt);
         search.putClientProperty(FlatClientProperties.TEXT_FIELD_LEADING_ICON,
             new LineIcon(LineIcon.Glyph.SEARCH, 16).colored(DesignTokens.onSurfaceFaint()));

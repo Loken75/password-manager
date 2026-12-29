@@ -55,8 +55,7 @@ public final class LineIcon implements Icon {
         TAG("M 4 4 h 7.5 l 8.5 8.500 l -7.500 7.500 l -8.500 -8.500 Z O 8 8 1"),
         CLOSE("M 6 6 l 12 12 M 18 6 L 6 18"),
         CHEVRON_RIGHT("M 10 7 l 5 5 l -5 5"),
-        CHEVRON_DOWN("M 7 10 l 5 5 l 5 -5"),
-        ALERT("M 12 4 L 21 19.5 H 3 Z M 12 10 v 4.5 M 12 17 v .2");
+        CHEVRON_DOWN("M 7 10 l 5 5 l 5 -5");
 
         private final String path;
         private Shape shape;
