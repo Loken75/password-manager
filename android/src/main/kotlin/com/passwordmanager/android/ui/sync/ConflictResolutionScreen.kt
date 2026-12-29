@@ -1,5 +1,6 @@
 package com.passwordmanager.android.ui.sync
 
+import com.passwordmanager.android.ui.components.rememberSecretReveal
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -129,7 +130,8 @@ private fun ConflictCard(
     val remote = conflict.remote
     val oneDeleted = local.isDeleted || remote.isDeleted
     val fields = remember { conflict.differingFields }
-    var secretsVisible by remember { mutableStateOf(false) }
+    val reveal = rememberSecretReveal()
+    val secretsVisible = reveal.visible
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -148,7 +150,7 @@ private fun ConflictCard(
                 }
                 // Une clé privée ne s'affiche jamais : son empreinte suffit à la reconnaître.
                 if (fields.any { it == EntryField.PASSWORD || it == EntryField.PIN }) {
-                    IconButton(onClick = { secretsVisible = !secretsVisible }) {
+                    IconButton(onClick = { reveal.toggle() }) {
                         Icon(
                             if (secretsVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                             contentDescription = stringResource(

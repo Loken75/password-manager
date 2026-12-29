@@ -55,15 +55,6 @@ class EntryDetailViewModelTest {
     }
 
     @Test
-    fun `togglePasswordVisibility flips state`() {
-        assertFalse(viewModel.uiState.value.passwordVisible)
-        viewModel.togglePasswordVisibility()
-        assertTrue(viewModel.uiState.value.passwordVisible)
-        viewModel.togglePasswordVisibility()
-        assertFalse(viewModel.uiState.value.passwordVisible)
-    }
-
-    @Test
     fun `deleteEntry returns true for existing`() {
         val entry = PasswordEntry("ToDelete", "u", "p".toCharArray(), "", "", "Cat", null)
         SessionHolder.vaultService!!.addEntry(entry)

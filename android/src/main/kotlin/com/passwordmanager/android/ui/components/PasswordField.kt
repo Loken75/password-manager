@@ -20,7 +20,7 @@ fun PasswordField(
     isError: Boolean = false,
     supportingText: @Composable (() -> Unit)? = null
 ) {
-    var visible by remember { mutableStateOf(false) }
+    val reveal = rememberSecretReveal()
 
     OutlinedTextField(
         value = value,
@@ -30,15 +30,15 @@ fun PasswordField(
         singleLine = true,
         isError = isError,
         supportingText = supportingText,
-        visualTransformation = if (visible) VisualTransformation.None
+        visualTransformation = if (reveal.visible) VisualTransformation.None
             else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         trailingIcon = {
-            IconButton(onClick = { visible = !visible }) {
+            IconButton(onClick = { reveal.toggle() }) {
                 Icon(
-                    imageVector = if (visible) Icons.Default.VisibilityOff
+                    imageVector = if (reveal.visible) Icons.Default.VisibilityOff
                         else Icons.Default.Visibility,
-                    contentDescription = if (visible) "Hide password" else "Show password"
+                    contentDescription = if (reveal.visible) "Hide password" else "Show password"
                 )
             }
         }

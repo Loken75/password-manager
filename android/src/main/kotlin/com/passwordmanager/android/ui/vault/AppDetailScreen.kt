@@ -1,5 +1,6 @@
 package com.passwordmanager.android.ui.vault
 
+import com.passwordmanager.android.ui.components.rememberSecretReveal
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -39,6 +40,7 @@ fun AppDetailScreen(
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val entry = state.entry
+    val reveal = rememberSecretReveal(entryId)
     val context = LocalContext.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
@@ -126,7 +128,7 @@ fun AppDetailScreen(
             AppDetailRow(
                 icon = Icons.Default.Pin,
                 label = stringResource(R.string.entry_pin),
-                value = if (state.pinVisible) {
+                value = if (reveal.visible) {
                     entry.pin?.let { pinChars ->
                         val text = String(pinChars)
                         SecureWiper.wipe(pinChars)
@@ -141,9 +143,9 @@ fun AppDetailScreen(
                     }
                 },
                 trailing = {
-                    IconButton(onClick = { viewModel.togglePinVisibility() }) {
+                    IconButton(onClick = { reveal.toggle() }) {
                         Icon(
-                            imageVector = if (state.pinVisible) Icons.Default.VisibilityOff
+                            imageVector = if (reveal.visible) Icons.Default.VisibilityOff
                             else Icons.Default.Visibility,
                             contentDescription = stringResource(R.string.entry_show_password)
                         )

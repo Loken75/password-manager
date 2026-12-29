@@ -16,7 +16,6 @@ import javax.inject.Inject
 
 data class AppDetailUiState(
     val entry: AppEntry? = null,
-    val pinVisible: Boolean = false,
     // Bumped on every (re)load so StateFlow always emits a distinct value even when the
     // underlying entry object is mutated in place (e.g. toggling favorite), forcing recomposition.
     val refreshToken: Long = 0
@@ -44,10 +43,6 @@ class AppDetailViewModel @Inject constructor(
             entry = entry,
             refreshToken = _uiState.value.refreshToken + 1
         )
-    }
-
-    fun togglePinVisibility() {
-        _uiState.value = _uiState.value.copy(pinVisible = !_uiState.value.pinVisible)
     }
 
     fun toggleFavorite(entryId: String) {
