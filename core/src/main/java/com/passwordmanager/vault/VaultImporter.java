@@ -90,10 +90,15 @@ public class VaultImporter {
             notesIdx = 4; categoryIdx = 5; tagsIdx = 6;
         }
 
+        // Ailleurs, une apostrophe en tête fait partie de la valeur.
+        boolean ownExport = String.join(",", headers).trim().equalsIgnoreCase(VaultExporter.CSV_COLUMNS);
         int count = 0;
         for (int i = 1; i < records.size(); i++) {
             if (count >= MAX_IMPORT_ENTRIES) break;
             String[] parts = records.get(i);
+            if (ownExport) {
+                for (int j = 0; j < parts.length; j++) parts[j] = CsvFormulaGuard.remove(parts[j]);
+            }
             // Skip empty records (all fields empty)
             if (isEmptyRecord(parts)) continue;
 

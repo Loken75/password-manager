@@ -3,11 +3,16 @@ package com.passwordmanager.vault;
 import com.google.gson.Gson;
 import com.passwordmanager.util.SecureWiper;
 
+import java.nio.CharBuffer;
+
 /**
  * Handles exporting vault data to CSV and JSON formats.
  * Returns char[] to allow callers to wipe sensitive data after use.
  */
 public class VaultExporter {
+    /** Colonnes de l'export ; l'import y reconnaît nos propres fichiers. */
+    static final String CSV_COLUMNS = "type,title,username,email,password,url,notes,category,tags,favorite,pin";
+
     private final Gson gson;
 
     public VaultExporter(Gson gson) {
@@ -21,7 +26,7 @@ public class VaultExporter {
 
     public char[] exportAsCsv(Vault vault) {
         StringBuilder sb = new StringBuilder();
-        sb.append("type,title,username,email,password,url,notes,category,tags,favorite,pin\n");
+        sb.append(CSV_COLUMNS).append('\n');
 
         // Password entries
         for (PasswordEntry e : vault.getEntries()) {
@@ -76,9 +81,9 @@ public class VaultExporter {
         if (value == null || value.length == 0) return;
 
         boolean needsQuoting = false;
-        boolean formulaRisk = "=+-@\t\r".indexOf(value[0]) >= 0;
+        boolean formulaRisk = CsvFormulaGuard.applies(CharBuffer.wrap(value));
         for (char c : value) {
-            if (c == ',' || c == '"' || c == '\n' || c == ';') {
+            if (c == ',' || c == '"' || c == '\n' || c == '\r' || c == ';') {
                 needsQuoting = true;
                 break;
             }
@@ -104,12 +109,13 @@ public class VaultExporter {
     private static String csvEscape(String value) {
         if (value == null) return "";
 
-        boolean formulaRisk = !value.isEmpty() && "=+-@\t\r".indexOf(value.charAt(0)) >= 0;
+        boolean formulaRisk = CsvFormulaGuard.applies(value);
         if (formulaRisk) {
             return "\"'" + value.replace("\"", "\"\"") + "\"";
         }
 
-        if (value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains(";")) {
+        if (value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r")
+                || value.contains(";")) {
             return "\"" + value.replace("\"", "\"\"") + "\"";
         }
         return value;
