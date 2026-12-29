@@ -16,10 +16,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -89,7 +87,25 @@ class ScreensInstrumentedTest {
         assertTrue(getUnclippedBoundsInRoot().bottom <= screen.bottom)
     }
 
-    private fun SemanticsNodeInteraction.assertTouchable() = assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+    /**
+     * Zone qui répond au doigt, et non le dessin : Material dessine un bouton d'icône sur 40 dp mais lui
+     * réserve 48 dp.
+     */
+    private fun SemanticsNodeInteraction.assertTouchable() = apply {
+        val touch = fetchSemanticsNode().touchBoundsInRoot
+        val least = with(rule.density) { 48.dp.toPx() } - 1f
+        assertTrue("zone de ${touch.width} x ${touch.height} px", touch.width >= least && touch.height >= least)
+    }
+
+    /** Chaque bouton a sa zone de 48 dp, sans empiéter sur celle d'un voisin. */
+    private fun assertTouchableApart(vararg descriptions: Int) {
+        val zones = descriptions.map {
+            rule.onNodeWithContentDescription(text(it)).assertTouchable().fetchSemanticsNode().touchBoundsInRoot.deflate(1f)
+        }
+        for (i in zones.indices) for (j in 0 until i) {
+            assertTrue("${text(descriptions[i])} / ${text(descriptions[j])}", !zones[i].overlaps(zones[j]))
+        }
+    }
 
     private val rows = listOf(
         VaultRow("1", EntryType.PASSWORD, "Gmail", "e@x.fr", favorite = true),
@@ -140,9 +156,7 @@ class ScreensInstrumentedTest {
     @Test
     fun verrouillerRechercherEtAjouterOntUneDescription() {
         show { VaultListContent(VaultListUiState(rows = rows, total = 2), null, VaultListActions()) }
-        for (id in listOf(R.string.menu_lock, R.string.vault_new_entry, R.string.vault_filter_sort)) {
-            rule.onNodeWithContentDescription(text(id)).assertTouchable()
-        }
+        assertTouchableApart(R.string.menu_lock, R.string.vault_new_entry, R.string.vault_filter_sort)
         rule.onNodeWithContentDescription(text(R.string.vault_new_entry)).assertInsideScreen()
     }
 
@@ -176,9 +190,7 @@ class ScreensInstrumentedTest {
         rule.onNodeWithText("la fin", substring = true).performScrollTo().assertIsDisplayed()
         // Le secret reste masqué tant qu'on ne le demande pas.
         rule.onNodeWithText("secret").assertDoesNotExist()
-        for (id in listOf(R.string.common_back, R.string.favorite_add, R.string.vault_edit_entry, R.string.vault_menu)) {
-            rule.onNodeWithContentDescription(text(id)).assertTouchable()
-        }
+        assertTouchableApart(R.string.common_back, R.string.favorite_add, R.string.vault_edit_entry, R.string.vault_menu)
     }
 
     @Test
