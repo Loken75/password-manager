@@ -1,13 +1,13 @@
 package com.passwordmanager.security;
 
 import com.passwordmanager.crypto.PasswordStrengthAnalyzer.Strength;
+import com.passwordmanager.util.DateUtils;
 import com.passwordmanager.vault.PasswordEntry;
 import com.passwordmanager.vault.Vault;
 import com.passwordmanager.vault.VaultQuery;
 import com.passwordmanager.vault.VaultService;
 
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -74,12 +74,8 @@ public final class AuditReport {
 
     /** En jours ; {@link Long#MAX_VALUE} si la date est illisible. */
     private static long age(String timestamp, LocalDate today) {
-        if (timestamp == null || timestamp.length() < 10) return Long.MAX_VALUE;
-        try {
-            return ChronoUnit.DAYS.between(LocalDate.parse(timestamp.substring(0, 10)), today);
-        } catch (DateTimeParseException e) {
-            return Long.MAX_VALUE;
-        }
+        LocalDate day = DateUtils.localDay(timestamp);
+        return day == null ? Long.MAX_VALUE : ChronoUnit.DAYS.between(day, today);
     }
 
     private static boolean isBlank(String text) { return text == null || text.isBlank(); }

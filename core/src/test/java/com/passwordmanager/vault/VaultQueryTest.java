@@ -32,10 +32,10 @@ class VaultQueryTest {
 
     private PasswordEntry password(String title, String username, String email, String secret, String category, String day) {
         PasswordEntry entry = new PasswordEntry(title, username, email, secret.toCharArray(), "", "", category, List.of("étiquette"));
-        entry.setCreatedAt(day + "T00:00:00Z");
-        entry.setUpdatedAt(day + "T00:00:00Z");
+        entry.setCreatedAt(day + "T12:00:00Z");
+        entry.setUpdatedAt(day + "T12:00:00Z");
         vault.addEntry(entry);
-        entry.setUpdatedAt(day + "T00:00:00Z");
+        entry.setUpdatedAt(day + "T12:00:00Z");
         return entry;
     }
 
@@ -88,5 +88,19 @@ class VaultQueryTest {
     void theEmailReplacesAnEmptyUsername() {
         assertEquals(List.of("camille@example.com", "entrée", "ED25519", "C-55", "camille"),
             new VaultQuery().run(vault).stream().map(VaultItem::getSubtitle).collect(Collectors.toList()));
+    }
+
+    /** Témoin du défaut : le filtre lisait le jour en UTC, l'écran montre celui de l'appareil. */
+    @Test
+    void aDateFilterUsesTheDayShownOnScreen() {
+        java.util.TimeZone before = java.util.TimeZone.getDefault();
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Paris"));
+            password("Nuit", "", "", "abc", "Maison", "2026-07-01").setCreatedAt("2026-07-09T22:30:00Z");
+            assertEquals(List.of("Nuit"), titles(new VaultQuery().createdOn(LocalDate.of(2026, 7, 10))));
+            assertEquals(List.of(), titles(new VaultQuery().createdOn(LocalDate.of(2026, 7, 9))));
+        } finally {
+            java.util.TimeZone.setDefault(before);
+        }
     }
 }

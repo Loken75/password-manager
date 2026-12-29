@@ -4,11 +4,11 @@ import com.passwordmanager.crypto.PasswordStrengthAnalyzer;
 import com.passwordmanager.crypto.PasswordStrengthAnalyzer.Strength;
 import com.passwordmanager.sync.EntryField;
 import com.passwordmanager.sync.EntryType;
+import com.passwordmanager.util.DateUtils;
 import com.passwordmanager.util.SecureWiper;
 
 import java.text.Normalizer;
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -113,21 +113,13 @@ public final class VaultQuery {
     }
 
     private boolean matchesDates(VaultItem item) {
-        LocalDate created = dateOf(item.getCreatedAt());
-        LocalDate modified = dateOf(item.getUpdatedAt());
+        if (createdSince == null && modifiedSince == null && createdOn == null && modifiedOn == null) return true;
+        LocalDate created = DateUtils.localDay(item.getCreatedAt());
+        LocalDate modified = DateUtils.localDay(item.getUpdatedAt());
         return (createdSince == null || (created != null && !created.isBefore(createdSince)))
             && (modifiedSince == null || (modified != null && !modified.isBefore(modifiedSince)))
             && (createdOn == null || createdOn.equals(created))
             && (modifiedOn == null || modifiedOn.equals(modified));
-    }
-
-    private static LocalDate dateOf(String timestamp) {
-        if (timestamp == null || timestamp.length() < 10) return null;
-        try {
-            return LocalDate.parse(timestamp.substring(0, 10));
-        } catch (DateTimeParseException e) {
-            return null;
-        }
     }
 
     private Comparator<Keyed> order() {
