@@ -1,5 +1,6 @@
 package com.passwordmanager.ui;
 
+import com.passwordmanager.crypto.PasswordGenerator;
 import com.passwordmanager.i18n.LanguageManager;
 import com.passwordmanager.ui.components.FormField;
 import com.passwordmanager.ui.components.LineIcon;
@@ -15,13 +16,10 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import java.awt.BorderLayout;
-import java.security.SecureRandom;
 
 /** Saisie du code PIN d'une application. */
 final class AppForm implements FormDialog.Form {
     private static final int WIDTH = 460;
-    private static final int MIN_PIN = 4;
-    private static final int MAX_PIN = 6;
 
     private final LanguageManager lang = LanguageManager.getInstance();
     final JTextField title = new JTextField();
@@ -37,7 +35,7 @@ final class AppForm implements FormDialog.Form {
         entry = draft;
         JButton generate = new JButton(lang.getString("entry.generate"), new LineIcon(LineIcon.Glyph.DICE, 16));
         generate.addActionListener(e -> {
-            char[] generated = randomPin();
+            char[] generated = PasswordGenerator.generatePin();
             SecretText.set(pin, generated);
             SecureWiper.wipe(generated);
         });
@@ -61,13 +59,6 @@ final class AppForm implements FormDialog.Form {
         char[] secret = draft.getPin();
         if (secret != null) SecretText.set(pin, secret);
         SecureWiper.wipe(secret);
-    }
-
-    static char[] randomPin() {
-        SecureRandom random = new SecureRandom();
-        char[] digits = new char[MIN_PIN + random.nextInt(MAX_PIN - MIN_PIN + 1)];
-        for (int i = 0; i < digits.length; i++) digits[i] = (char) ('0' + random.nextInt(10));
-        return digits;
     }
 
     /** L'entrée saisie, une fois {@link #submit} passé. */

@@ -133,27 +133,9 @@ final class EntryActions {
     void duplicate() {
         VaultItem item = browser.getSelected();
         if (item == null) return;
-        VaultItem copy = copyOf(item, lang.getString("menu.duplicate.prefix") + " " + item.getTitle());
+        VaultItem copy = EntryType.of(item).duplicate(item, lang.getString("menu.duplicate.prefix") + " " + item.getTitle());
         serviceOf(copy).addEntry(copy);
         saved(copy);
-    }
-
-    private static VaultItem copyOf(VaultItem item, String title) {
-        char[] secret = EntryType.of(item).copySecret(item);
-        try {
-            if (item instanceof PasswordEntry) {
-                PasswordEntry p = (PasswordEntry) item;
-                return new PasswordEntry(title, p.getUsername(), p.getEmail(), secret, p.getUrl(), p.getNotes(),
-                    p.getCategory(), p.getTags() == null ? null : new ArrayList<>(p.getTags()));
-            }
-            if (item instanceof AppEntry) return new AppEntry(title, ((AppEntry) item).getUsername(), secret, item.getNotes());
-            SshKeyEntry key = (SshKeyEntry) item;
-            SshKeyEntry copy = new SshKeyEntry(title, secret, key.getPublicKey(), key.getKeyType(), key.getFingerprint());
-            copy.setNotes(key.getNotes());
-            return copy;
-        } finally {
-            SecureWiper.wipe(secret);
-        }
     }
 
     /** Une catégorie choisie dans le détail vaut tout de suite. */

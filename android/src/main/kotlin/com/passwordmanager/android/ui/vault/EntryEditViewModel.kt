@@ -6,6 +6,7 @@ import com.passwordmanager.android.data.ConfigRepository
 import com.passwordmanager.android.data.FaviconCache
 import com.passwordmanager.android.data.FaviconRepository
 import com.passwordmanager.android.data.SessionHolder
+import com.passwordmanager.crypto.PasswordGenerator
 import com.passwordmanager.sync.EntryEdit
 import com.passwordmanager.sync.EntryType
 import com.passwordmanager.util.FaviconService
@@ -19,7 +20,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.security.SecureRandom
 import javax.inject.Inject
 
 /** Formulaire des deux types. Une application n'utilise que titre, identifiant, code et notes. */
@@ -134,8 +134,7 @@ class EntryEditViewModel @Inject constructor(
 
     /** Code de 4 à 6 chiffres. */
     fun generatePin() {
-        val random = SecureRandom()
-        val pin = CharArray(4 + random.nextInt(3)) { '0' + random.nextInt(10) }
+        val pin = PasswordGenerator.generatePin()
         _uiState.update { it.copy(password = String(pin)) }
         SecureWiper.wipe(pin)
     }

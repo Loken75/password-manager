@@ -15,7 +15,16 @@ public class PasswordGenerator {
     private static final String AMBIGUOUS = "0O1lI";
     private static final int MIN_LENGTH = 8;
     private static final int MAX_LENGTH = 128;
+    private static final int MIN_PIN = 4;
+    private static final int MAX_PIN = 6;
     private static final SecureRandom random = new SecureRandom();
+
+    /** Code de 4 à 6 chiffres. */
+    public static char[] generatePin() {
+        char[] pin = new char[MIN_PIN + random.nextInt(MAX_PIN - MIN_PIN + 1)];
+        for (int i = 0; i < pin.length; i++) pin[i] = (char) ('0' + random.nextInt(10));
+        return pin;
+    }
 
     /**
      * Generates a secure random password.

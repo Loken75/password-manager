@@ -73,7 +73,7 @@ class EntryFormsTest {
         SecretText.set(form.pin, "7351".toCharArray());
         assertTrue(submit(form));
         assertArrayEquals("7351".toCharArray(), form.getEntry().getPin());
-        assertTrue(new String(AppForm.randomPin()).matches("\\d{4,6}"));
+        assertTrue(new String(com.passwordmanager.crypto.PasswordGenerator.generatePin()).matches("\\d{4,6}"));
     }
 
     @Test

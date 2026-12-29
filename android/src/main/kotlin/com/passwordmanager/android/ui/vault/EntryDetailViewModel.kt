@@ -102,23 +102,15 @@ class EntryDetailViewModel @Inject constructor(
     }
 
     fun duplicateEntry(entryId: String, prefix: String = "Copy of"): String? {
-        val service = sessionHolder.vaultService ?: return null
         val item = sessionHolder.findEntry(entryId) ?: return null
-        val secret = EntryType.of(item).copySecret(item)
-        try {
-            val title = "$prefix ${item.title}"
-            val copy: VaultItem = when (item) {
-                is PasswordEntry -> PasswordEntry(
-                    title, item.username, item.email, secret, item.url, item.notes, item.category, ArrayList(item.tags)
-                ).also(service.passwordService::addEntry)
-                is AppEntry -> AppEntry(title, item.username, secret, item.notes).also(service.appService::addEntry)
-                else -> return null
-            }
-            save()
-            return copy.id
-        } finally {
-            SecureWiper.wipe(secret)
+        val copy = EntryType.of(item).duplicate(item, "$prefix ${item.title}")
+        when (copy) {
+            is PasswordEntry -> sessionHolder.vaultService?.passwordService?.addEntry(copy)
+            is AppEntry -> sessionHolder.vaultService?.appService?.addEntry(copy)
+            else -> return null
         }
+        save()
+        return copy.id
     }
 
     fun deleteEntry(entryId: String): Boolean {

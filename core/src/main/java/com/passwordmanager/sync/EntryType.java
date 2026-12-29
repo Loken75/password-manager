@@ -153,6 +153,13 @@ public enum EntryType {
         items.add(item);
     }
 
+    /** Nouvelle entrée au même contenu, sous un autre titre ; ni favori ni dates ne suivent. */
+    public VaultItem duplicate(VaultItem item, String title) {
+        VaultItem copy = copyFields(item);
+        copy.setTitle(title);
+        return copy;
+    }
+
     /** Copie indépendante, dates et marque de suppression comprises. */
     VaultItem copy(VaultItem item) {
         VaultItem copy = copyFields(item);
