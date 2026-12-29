@@ -81,9 +81,10 @@ sidebar desktop, en simple puce grise. La palette `category.*` (10 teintes) est
 | label | 12 | 16 | medium | chips, badges, libellés |
 | **mono** | 14–16 | — | regular | **mots de passe, clés, empreintes, PIN** |
 
-Familles : `Inter` / défauts plateforme en sans ; `JetBrains Mono` / défauts en mono.
-Repli système complet listé dans les tokens (pas de dépendance bloquante à une police
-embarquée).
+Familles : `Atkinson Hyperlegible Next` pour les textes, `Atkinson Hyperlegible Mono` pour les
+secrets, identifiants et empreintes. Elles sont dessinées pour que O et 0, ou I, l, 1 et | ne se
+confondent pas. Embarquées dans les deux applis avec leur licence (OFL) ; un caractère absent vient
+des polices du système.
 
 ## Forme (rayons)
 

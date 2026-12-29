@@ -8,6 +8,7 @@ import com.passwordmanager.ui.components.Buttons;
 import com.passwordmanager.ui.components.EntryCardPanel;
 import com.passwordmanager.ui.components.RoundedPanel;
 import com.passwordmanager.ui.components.SecretFieldPanel;
+import com.passwordmanager.ui.theme.AppFonts;
 import com.passwordmanager.ui.theme.DesignTokens;
 import com.passwordmanager.util.SecureWiper;
 import com.passwordmanager.vault.SshKeyEntry;
@@ -262,7 +263,7 @@ public class CoffreSshPanel extends JPanel {
             pub.setEditable(false);
             pub.setLineWrap(true);
             pub.setWrapStyleWord(false);
-            pub.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+            pub.setFont(AppFonts.mono());
             pub.setRows(3);
             JButton copyPub = Buttons.copyButton(lang.getString("entry.copy"), lang.getString("common.copied"),
                 () -> copyText(e.getPublicKey()));

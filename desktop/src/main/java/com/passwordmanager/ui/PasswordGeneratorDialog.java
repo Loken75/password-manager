@@ -5,6 +5,7 @@ import com.passwordmanager.i18n.LanguageManager;
 import com.passwordmanager.ui.components.Buttons;
 import com.passwordmanager.ui.components.RoundedPanel;
 import com.passwordmanager.ui.components.StrengthMeter;
+import com.passwordmanager.ui.theme.AppFonts;
 import com.passwordmanager.ui.theme.DesignTokens;
 import com.passwordmanager.util.SecureWiper;
 
@@ -53,7 +54,7 @@ public class PasswordGeneratorDialog extends JDialog {
         resultField.setEditable(false);
         resultField.setBorder(null);
         resultField.setOpaque(false);
-        resultField.setFont(new Font(Font.MONOSPACED, Font.BOLD, 15));
+        resultField.setFont(AppFonts.mono().deriveFont(16f));
         resultPanel.add(resultField, BorderLayout.CENTER);
         JPanel resultButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, DesignTokens.SPACE_SM, 0));
         resultButtons.setOpaque(false);

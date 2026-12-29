@@ -8,6 +8,7 @@ import com.passwordmanager.sync.KnownHosts;
 import com.passwordmanager.sync.SyncConflict;
 import com.passwordmanager.sync.SyncReport;
 import com.passwordmanager.sync.SyncStatus;
+import com.passwordmanager.ui.theme.AppFonts;
 import com.passwordmanager.ui.theme.DesignTokens;
 import com.passwordmanager.util.SecureWiper;
 
@@ -251,7 +252,7 @@ final class SyncController {
         JTextArea fingerprint = new JTextArea(hostKey.getHostPattern() + "\n" + hostKey.getKeyType() + "\n"
             + hostKey.getFingerprint());
         fingerprint.setEditable(false);
-        fingerprint.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
+        fingerprint.setFont(AppFonts.mono());
         JPanel panel = new JPanel(new BorderLayout(0, DesignTokens.SPACE_MD));
         panel.add(new JLabel(wrapped(lang.getString(
             hostKey.isChanged() ? "sync.hostkey.changed" : "sync.hostkey.unknown"))), BorderLayout.NORTH);

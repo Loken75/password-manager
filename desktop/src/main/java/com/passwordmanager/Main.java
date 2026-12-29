@@ -6,6 +6,7 @@ import com.formdev.flatlaf.FlatLightLaf;
 import com.passwordmanager.config.AppConfig;
 import com.passwordmanager.config.ConfigManager;
 import com.passwordmanager.ui.LoginFrame;
+import com.passwordmanager.ui.theme.AppFonts;
 
 import javax.swing.*;
 import java.awt.Toolkit;
@@ -26,6 +27,8 @@ public class Main {
         detectAppDirectory();
         ConfigManager configManager = new ConfigManager();
         AppConfig config = configManager.loadConfig();
+
+        AppFonts.install();
 
         // Apply the design-system FlatLaf theme (generated from docs/design-system/tokens.json).
         // Registered once; persists across runtime theme switches.

@@ -1,6 +1,7 @@
 package com.passwordmanager.ui.components;
 
 import com.passwordmanager.ui.SecureClipboard;
+import com.passwordmanager.ui.theme.AppFonts;
 import com.passwordmanager.ui.theme.DesignTokens;
 import com.passwordmanager.util.SecureWiper;
 
@@ -11,7 +12,6 @@ import javax.swing.JPanel;
 import javax.swing.JToggleButton;
 import javax.swing.Timer;
 import java.awt.BorderLayout;
-import java.awt.Font;
 
 /**
  * Secret value field: monospace, masked by default, with an explicit reveal (auto re-masks after
@@ -35,7 +35,7 @@ public class SecretFieldPanel extends JPanel {
         setOpaque(false);
 
         field.setEchoChar(MASK);
-        field.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 14));
+        field.setFont(AppFonts.mono());
         field.setEditable(false);
         // Sinon une clé SSH perd ses retours à la ligne, et sa copie est inutilisable.
         field.getDocument().putProperty("filterNewlines", Boolean.FALSE);
