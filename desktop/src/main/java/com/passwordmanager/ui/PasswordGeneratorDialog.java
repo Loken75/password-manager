@@ -10,7 +10,6 @@ import com.passwordmanager.util.SecureWiper;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.event.WindowAdapter;
 
 /**
  * Dialog for generating secure passwords.
@@ -22,8 +21,6 @@ public class PasswordGeneratorDialog extends JDialog {
     private JCheckBox upperCheck, lowerCheck, digitsCheck, specialCheck, ambiguousCheck;
     private StrengthMeter strengthMeter;
     private char[] generatedPassword;
-    private int clipboardClearSeconds = 30;
-    private Timer clipboardTimer;
 
     public PasswordGeneratorDialog(Dialog owner) {
         super(owner, LanguageManager.getInstance().getString("generator.title"), true);
@@ -119,35 +116,18 @@ public class PasswordGeneratorDialog extends JDialog {
             if (pwd != null && pwd.length > 0) {
                 SecureClipboard.copyPassword(pwd);
                 SecureWiper.wipe(pwd);
-                // Cancel any previous clipboard clear timer
-                if (clipboardTimer != null) {
-                    clipboardTimer.stop();
-                }
-                // Auto-clear clipboard after delay (Swing Timer runs on EDT)
-                clipboardTimer = new Timer(clipboardClearSeconds * 1000, evt ->
-                    SecureClipboard.clear());
-                clipboardTimer.setRepeats(false);
-                clipboardTimer.start();
             }
         });
         cancelBtn.addActionListener(e -> {
             generatedPassword = null;
-            cancelClipboardTimer();
             dispose();
         });
         useBtn.addActionListener(e -> {
             // generatedPassword is already set by doGenerate(), no need to read from UI field
-            cancelClipboardTimer();
             dispose();
         });
 
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        addWindowListener(new WindowAdapter() {
-            @Override
-            public void windowClosed(java.awt.event.WindowEvent e) {
-                cancelClipboardTimer();
-            }
-        });
 
         doGenerate();
 
@@ -168,13 +148,6 @@ public class PasswordGeneratorDialog extends JDialog {
         // but the field's Document model stores char[]. This is the minimal conversion path.
         resultField.setText(new String(generatedPassword));
         strengthMeter.update(generatedPassword);
-    }
-
-    private void cancelClipboardTimer() {
-        if (clipboardTimer != null) {
-            clipboardTimer.stop();
-            clipboardTimer = null;
-        }
     }
 
     public char[] getGeneratedPassword() { return generatedPassword; }

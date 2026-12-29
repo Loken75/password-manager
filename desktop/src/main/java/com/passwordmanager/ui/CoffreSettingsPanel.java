@@ -18,7 +18,6 @@ import com.passwordmanager.vault.VaultService;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.datatransfer.StringSelection;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
@@ -369,8 +368,7 @@ public class CoffreSettingsPanel extends JPanel {
             lang.getString("common.copied"), () -> {
                 SshKeyEntry chosen = selectedVaultKey();
                 if (chosen != null && chosen.getPublicKey() != null) {
-                    Toolkit.getDefaultToolkit().getSystemClipboard()
-                        .setContents(new StringSelection(chosen.getPublicKey().trim()), null);
+                    SecureClipboard.copyPublic(chosen.getPublicKey().trim());
                 }
             });
         JPanel vaultKeyPanel = new JPanel(new BorderLayout(5, 0));

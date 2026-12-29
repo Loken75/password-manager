@@ -22,7 +22,6 @@ import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.*;
-import java.awt.datatransfer.StringSelection;
 import java.awt.event.ActionEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -38,7 +37,6 @@ import java.util.List;
 public class CoffrePasswordsPanel extends JPanel {
     private final LanguageManager lang = LanguageManager.getInstance();
     private final VaultService vaultService;
-    private int clipboardClearSeconds;
     private Runnable onVaultChanged;
     private FaviconService faviconService;
     private boolean faviconsEnabled = true;
@@ -67,11 +65,9 @@ public class CoffrePasswordsPanel extends JPanel {
     private JPanel filterChipsHost;
     private final java.util.List<Runnable> filterResetters = new ArrayList<>();
 
-    private javax.swing.Timer clipboardTimer;
 
-    public CoffrePasswordsPanel(VaultService vaultService, int clipboardClearSeconds, Runnable onVaultChanged) {
+    public CoffrePasswordsPanel(VaultService vaultService, Runnable onVaultChanged) {
         this.vaultService = vaultService;
-        this.clipboardClearSeconds = clipboardClearSeconds;
         this.onVaultChanged = onVaultChanged;
         initComponents();
         refresh();
@@ -79,7 +75,6 @@ public class CoffrePasswordsPanel extends JPanel {
 
     public void setFaviconService(FaviconService s) { this.faviconService = s; }
     public void setFaviconsEnabled(boolean b) { this.faviconsEnabled = b; refresh(); }
-    public void setClipboardClearSeconds(int s) { this.clipboardClearSeconds = s; }
 
     private void initComponents() {
         setLayout(new BorderLayout());
@@ -676,11 +671,7 @@ public class CoffrePasswordsPanel extends JPanel {
         meter.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
         col.add(Box.createVerticalStrut(DesignTokens.SPACE_SM));
         col.add(meter);
-        JButton copyPw = Buttons.copyButton(lang.getString("entry.copy"), lang.getString("common.copied"),
-            () -> copyPassword(e));
-        copyPw.setAlignmentX(Component.LEFT_ALIGNMENT);
-        col.add(Box.createVerticalStrut(DesignTokens.SPACE_XS));
-        col.add(copyPw);
+        secret.setOnCopy(() -> markRecent(e.getId()));
 
         if (!isBlank(e.getUrl())) {
             col.add(caption(lang.getString("entry.url")));
@@ -972,32 +963,18 @@ public class CoffrePasswordsPanel extends JPanel {
         if (p == null) return;
         SecureClipboard.copyPassword(p);
         SecureWiper.wipe(p);
-        scheduleClipboardClear();
         markRecent(e.getId());
     }
 
     private void copyText(String text) {
         if (isBlank(text)) return;
-        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
-        scheduleClipboardClear();
+        SecureClipboard.copyText(text);
     }
 
     private void openUrl(String url) {
         if (isBlank(url)) return;
         if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://" + url;
         try { Desktop.getDesktop().browse(new URI(url)); } catch (Exception ignored) {}
-    }
-
-    private void scheduleClipboardClear() {
-        if (clipboardTimer != null) clipboardTimer.stop();
-        clipboardTimer = new javax.swing.Timer(clipboardClearSeconds * 1000, evt ->
-            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(""), null));
-        clipboardTimer.setRepeats(false);
-        clipboardTimer.start();
-    }
-
-    public void cancelClipboardTimer() {
-        if (clipboardTimer != null) { clipboardTimer.stop(); clipboardTimer = null; }
     }
 
     // ---- Favicons (cache-only display, network warm on create/edit) ----

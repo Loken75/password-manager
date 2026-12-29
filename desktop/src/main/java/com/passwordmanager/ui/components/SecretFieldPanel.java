@@ -2,6 +2,7 @@ package com.passwordmanager.ui.components;
 
 import com.passwordmanager.ui.SecureClipboard;
 import com.passwordmanager.ui.theme.DesignTokens;
+import com.passwordmanager.util.SecureWiper;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -27,6 +28,7 @@ public class SecretFieldPanel extends JPanel {
     private final JToggleButton revealButton = new JToggleButton("Afficher");
     private final JButton copyButton = new JButton("Copier");
     private final Timer autoHide;
+    private Runnable onCopy = () -> { };
 
     public SecretFieldPanel() {
         super(new BorderLayout(DesignTokens.SPACE_SM, 0));
@@ -48,7 +50,7 @@ public class SecretFieldPanel extends JPanel {
         copyButton.getAccessibleContext().setAccessibleName("Copier le secret");
         copyButton.setFocusPainted(false);
         copyButton.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 10));
-        copyButton.addActionListener(e -> SecureClipboard.copyPassword(field.getPassword()));
+        copyButton.addActionListener(e -> copyValue());
 
         JPanel actions = new JPanel(new BorderLayout(DesignTokens.SPACE_XS, 0));
         actions.setOpaque(false);
@@ -68,6 +70,18 @@ public class SecretFieldPanel extends JPanel {
 
     public char[] getValue() {
         return field.getPassword();
+    }
+
+    private void copyValue() {
+        char[] value = field.getPassword();
+        SecureClipboard.copyPassword(value);
+        SecureWiper.wipe(value);
+        onCopy.run();
+    }
+
+    /** Appelé après chaque copie du secret. */
+    public void setOnCopy(Runnable onCopy) {
+        this.onCopy = onCopy;
     }
 
     private void setRevealed(boolean revealed) {

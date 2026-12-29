@@ -18,7 +18,6 @@ import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.*;
-import java.awt.datatransfer.StringSelection;
 import java.awt.event.ActionEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -33,7 +32,6 @@ import java.util.List;
 public class CoffreAppsPanel extends JPanel {
     private final LanguageManager lang = LanguageManager.getInstance();
     private final AppService appService;
-    private int clipboardClearSeconds;
     private final Runnable onVaultChanged;
 
     private final JTextField searchField = new JTextField();
@@ -50,19 +48,15 @@ public class CoffreAppsPanel extends JPanel {
     private java.time.LocalDate createdSince, modifiedSince, createdOn, modifiedOn;
     private JPanel filterPanel;
     private final java.util.List<Runnable> filterResetters = new ArrayList<>();
-    private javax.swing.Timer clipboardTimer;
 
-    public CoffreAppsPanel(AppService appService, int clipboardClearSeconds, Runnable onVaultChanged) {
+    public CoffreAppsPanel(AppService appService, Runnable onVaultChanged) {
         this.appService = appService;
-        this.clipboardClearSeconds = clipboardClearSeconds;
         this.onVaultChanged = onVaultChanged;
         initComponents();
         refresh();
     }
 
-    public void setClipboardClearSeconds(int s) { this.clipboardClearSeconds = s; }
     public JTextField getSearchField() { return searchField; }
-    public void cancelClipboardTimer() { if (clipboardTimer != null) { clipboardTimer.stop(); clipboardTimer = null; } }
 
     private void initComponents() {
         setLayout(new BorderLayout());
@@ -485,21 +479,11 @@ public class CoffreAppsPanel extends JPanel {
         if (pin == null) return;
         SecureClipboard.copyPassword(pin);
         SecureWiper.wipe(pin);
-        scheduleClipboardClear();
     }
 
     private void copyText(String text) {
         if (text == null || text.isBlank()) return;
-        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
-        scheduleClipboardClear();
-    }
-
-    private void scheduleClipboardClear() {
-        if (clipboardTimer != null) clipboardTimer.stop();
-        clipboardTimer = new javax.swing.Timer(clipboardClearSeconds * 1000, evt ->
-            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(""), null));
-        clipboardTimer.setRepeats(false);
-        clipboardTimer.start();
+        SecureClipboard.copyText(text);
     }
 
     private void notifyChanged() { if (onVaultChanged != null) onVaultChanged.run(); }

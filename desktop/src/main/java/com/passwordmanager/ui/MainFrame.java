@@ -23,7 +23,6 @@ import com.passwordmanager.vault.*;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.datatransfer.StringSelection;
 import java.awt.event.*;
 import java.util.Arrays;
 import java.util.logging.Level;
@@ -103,6 +102,8 @@ public class MainFrame extends JFrame {
         this.appliedLang = appConfig.getLanguage();
         this.appliedTheme = appConfig.getTheme();
 
+        SecureClipboard.setClearSeconds(appConfig.getClipboardClearSeconds());
+
         // Initialize controllers
         this.importExportController = new ImportExportController(
             this, vault, username, session, vaultManager,
@@ -147,7 +148,7 @@ public class MainFrame extends JFrame {
         autoLockManager.installActivityListener();
 
         // Content panels (one per entry type)
-        coffrePasswordsPanel = new CoffrePasswordsPanel(vaultService, appConfig.getClipboardClearSeconds(),
+        coffrePasswordsPanel = new CoffrePasswordsPanel(vaultService,
             () -> { saveVault(); refreshTypeCounts(); });
         try {
             String cacheDir = System.getProperty("user.home") + "/.password-manager/data/favicons";
@@ -155,10 +156,10 @@ public class MainFrame extends JFrame {
             coffrePasswordsPanel.setFaviconsEnabled(appConfig.isFaviconsEnabled());
         } catch (Exception ignored) {}
 
-        appPanel = new CoffreAppsPanel(vaultService.getAppService(), appConfig.getClipboardClearSeconds(),
+        appPanel = new CoffreAppsPanel(vaultService.getAppService(),
             () -> { saveVault(); refreshTypeCounts(); });
 
-        sshKeyPanel = new CoffreSshPanel(vaultService.getSshKeyService(), appConfig.getClipboardClearSeconds(),
+        sshKeyPanel = new CoffreSshPanel(vaultService.getSshKeyService(),
             () -> { saveVault(); refreshTypeCounts(); });
 
         // SSH keys are no longer a top-level page — they live in a Settings tab (after Sync).
@@ -453,9 +454,7 @@ public class MainFrame extends JFrame {
         }
         syncMenuItem.setEnabled(appConfig.getStorageMode() == StorageMode.REMOTE);
         statusLabel.setText(getStatusText());
-        coffrePasswordsPanel.setClipboardClearSeconds(appConfig.getClipboardClearSeconds());
-        appPanel.setClipboardClearSeconds(appConfig.getClipboardClearSeconds());
-        sshKeyPanel.setClipboardClearSeconds(appConfig.getClipboardClearSeconds());
+        SecureClipboard.setClearSeconds(appConfig.getClipboardClearSeconds());
         coffrePasswordsPanel.setFaviconsEnabled(appConfig.isFaviconsEnabled());
         autoLockManager.startAutoLock();
     }
@@ -561,19 +560,7 @@ public class MainFrame extends JFrame {
 
     private void cleanup() {
         autoLockManager.cleanup();
-        coffrePasswordsPanel.cancelClipboardTimer();
-        appPanel.cancelClipboardTimer();
-        sshKeyPanel.cancelClipboardTimer();
         if (updateManager != null) updateManager.stop();
-    }
-
-    private void clearClipboard() {
-        try {
-            Toolkit.getDefaultToolkit().getSystemClipboard()
-                .setContents(new StringSelection(""), null);
-        } catch (Exception ignored) {
-            // Clipboard may not be accessible
-        }
     }
 
     /** Verrouille tout de suite : la synchro en cours s'arrête d'elle-même, sans plus toucher au coffre. */
@@ -584,7 +571,7 @@ public class MainFrame extends JFrame {
         retryFailedSave();
         wipeSession();
         cleanup();
-        clearClipboard();
+        SecureClipboard.clear();
         Runtime.getRuntime().removeShutdownHook(shutdownHook);
         dispose();
         new LoginFrame().setVisible(true);
@@ -600,7 +587,7 @@ public class MainFrame extends JFrame {
         retryFailedSave();
         sync.setScreen(null);
         cleanup();
-        clearClipboard();
+        SecureClipboard.clear();
         dispose();
         new Thread(() -> {
             try {
