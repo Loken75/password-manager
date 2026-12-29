@@ -189,6 +189,11 @@ final class VaultBrowser {
         for (VaultItem item : getSelectedItems()) selected.add(item.getId());
         String lead = idAt(selection.getLeadSelectionIndex());
 
+        // Une catégorie supprimée depuis, ici ou par la synchro, laisserait une liste vide sans raison visible.
+        List<String> categories = vault.getCategories();
+        if (section.kind() == Section.Kind.CATEGORY && !categories.contains(section.category())) section = Section.ALL;
+        filters.categories.retainAll(categories);
+
         List<VaultItem> found = query().run(vault);
         List<Row> next = new ArrayList<>(found.size());
         for (VaultItem item : found) next.add(new Row(item, VaultQuery.strengthOf(item)));

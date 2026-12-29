@@ -132,6 +132,10 @@ class VaultListViewModel @Inject constructor(
 
     fun refresh() {
         val vault = sessionHolder.vault ?: return
+        // Une catégorie supprimée depuis, ici ou par la synchro, laisserait une liste vide sans raison visible.
+        _uiState.update {
+            it.copy(filters = it.filters.copy(categories = it.filters.categories intersect vault.categories.toSet()))
+        }
         val state = _uiState.value
         val filters = state.filters
         val rows = VaultQuery()

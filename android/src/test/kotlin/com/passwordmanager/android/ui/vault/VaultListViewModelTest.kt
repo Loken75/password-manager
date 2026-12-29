@@ -190,4 +190,16 @@ class VaultListViewModelTest {
     private companion object {
         const val STRONG = "Tr0ub4dour&3xpl0it!Zq2026"
     }
+
+    /** Témoin du défaut : la liste restait vide, filtrée sur une catégorie disparue. */
+    @Test
+    fun `une categorie supprimee ne filtre plus`() {
+        SessionHolder.vaultService!!.addCategory("Loisirs")
+        viewModel.setFilters(VaultFilters(categories = setOf("Loisirs")))
+        assertEquals(emptyList(), titles)
+        SessionHolder.vaultService!!.removeCategory("Loisirs")
+        viewModel.refresh()
+        assertEquals(4, titles.size)
+        assertFalse(state.filters.active)
+    }
 }

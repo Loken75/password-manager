@@ -181,4 +181,16 @@ class VaultBrowserTest {
         assertEquals(com.passwordmanager.sync.EntryType.APP, Section.APPS.newEntryType());
         assertEquals(com.passwordmanager.sync.EntryType.SSH_KEY, Section.SSH_KEYS.newEntryType());
     }
+
+    /** Témoin du défaut : la liste restait vide, filtrée sur une catégorie disparue. */
+    @Test
+    void aDeletedCategoryNoLongerFilters() {
+        browser.show(Section.category("Loisirs"));
+        browser.getFilters().categories.add("Loisirs");
+        browser.filtersChanged();
+        service.removeCategory("Loisirs");
+        browser.refresh();
+        assertEquals(Section.ALL, browser.getSection());
+        assertEquals(5, titles().size());
+    }
 }
