@@ -25,6 +25,7 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JTable;
 import javax.swing.KeyStroke;
+import java.awt.event.InputEvent;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -359,7 +360,8 @@ class VaultPageTest {
         List<KeyStroke> shown = Screens.all(actions.contextMenu(), javax.swing.JMenuItem.class).stream()
             .map(javax.swing.JMenuItem::getAccelerator).filter(java.util.Objects::nonNull).collect(Collectors.toList());
         assertEquals(List.of(Shortcuts.EDIT, Shortcuts.COPY_IDENTIFIER, Shortcuts.COPY_SECRET, Shortcuts.DELETE), shown);
-        assertEquals("Modifier (Ctrl+E)", Shortcuts.tooltip("Modifier", Shortcuts.EDIT));
+        String ctrl = InputEvent.getModifiersExText(InputEvent.CTRL_DOWN_MASK); // « ⌃ » sous macOS
+        assertEquals("Modifier (" + ctrl + "+E)", Shortcuts.tooltip("Modifier", Shortcuts.EDIT));
     }
 
     /** Témoin du défaut : une catégorie importée était lue comme du HTML, et pouvait charger une image du réseau. */

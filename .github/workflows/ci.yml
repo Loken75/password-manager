@@ -11,8 +11,13 @@ permissions:
 
 jobs:
   test-core-desktop:
-    name: Core + Desktop tests
-    runs-on: ubuntu-latest
+    name: Core + Desktop tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Un échec doit se voir avant l'étiquette. macOS n'est testé qu'à la publication, sans la bloquer.
+        os: [ubuntu-latest, windows-latest]
 
     steps:
       - name: Checkout

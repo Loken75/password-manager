@@ -203,6 +203,9 @@ jobs:
   release:
     name: Create GitHub Release
     needs: [build-desktop, build-android, build-sbom]
+    # macOS est facultatif : build-desktop peut avoir échoué pour lui seul. Les autres archives sont
+    # exigées ci-dessous.
+    if: ${{ !cancelled() && needs.build-android.result == 'success' && needs.build-sbom.result == 'success' }}
     runs-on: ubuntu-latest
 
     steps:
@@ -216,6 +219,15 @@ jobs:
         with:
           path: release-assets/
           merge-multiple: true
+
+      - name: Require Windows, Linux and Android files
+        run: |
+          cd release-assets
+          base="password-manager-${{ steps.version.outputs.VERSION }}"
+          for f in "$base-linux-x64.tar.gz" "$base-windows-x64.zip" "$base-android.apk" "$base-sbom.json"; do
+            [ -s "$f" ] || { echo "::error::Fichier manquant : $f"; exit 1; }
+          done
+          [ -s "$base-macos-aarch64.tar.gz" ] || echo "::warning::Archive macOS absente de cette version."
 
       - name: Generate checksums
         run: |

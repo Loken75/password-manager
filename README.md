@@ -24,7 +24,7 @@ Gestionnaire de mots de passe multiplateforme securise. Stocke, organise et prot
 - Effacement securise du presse-papiers (`SecureClipboard` avec `char[]`, efface a la perte de propriete)
 - Protection anti brute-force sur l'ecran de connexion
 - Verification semi-automatique des mises a jour via l'API GitHub Releases
-- Police Atkinson Hyperlegible : O et 0, I, l, 1 et | se distinguent partout
+- Police Atkinson Hyperlegible : O et 0, I, l, 1 et | se distinguent partout (sous macOS, polices du système)
 - Conflits de synchronisation réglables un par un ou tous en une fois, toujours sur votre choix
 - **Desktop** : colonne de gauche (Tout, Favoris, Mots de passe, Applications, Clés SSH, catégories avec leurs compteurs, Audit, Réglages, état de la synchro) et une seule recherche pour tout le coffre
 - **Desktop** : deux affichages au choix, **Liste** (trois volets, détail à droite) et **Tableau** (colonnes triables, cases à cocher, aperçu en bas) ; on passe de l'un à l'autre dans les réglages, sans perdre la recherche ni la sélection

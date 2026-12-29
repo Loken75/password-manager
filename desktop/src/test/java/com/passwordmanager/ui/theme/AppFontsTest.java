@@ -3,6 +3,7 @@ package com.passwordmanager.ui.theme;
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.FlatLightLaf;
+import com.formdev.flatlaf.util.SystemInfo;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -13,6 +14,7 @@ import java.awt.Graphics2D;
 import java.awt.Shape;
 import java.awt.font.FontRenderContext;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -36,6 +38,10 @@ class AppFontsTest {
 
     @Test
     void theThemeUsesTheEmbeddedFonts() {
+        if (SystemInfo.isMacOS) { // polices du système, voir AppFonts
+            for (Font font : fonts()) assertFalse(font.getFamily().startsWith("Atkinson"), font.getFontName());
+            return;
+        }
         FlatDarkLaf.setup();
         assertEquals(AppFonts.TEXT, UIManager.getFont("Label.font").getFamily());
         FlatLightLaf.setup();
@@ -46,17 +52,20 @@ class AppFontsTest {
 
     @Test
     void similarCharactersHaveClearlyDifferentShapes() {
-        for (Font font : fonts()) {
+        List<String> tooClose = new ArrayList<>();
+        // Sous macOS, les textes sont dans la police d'Apple : seuls les secrets et identifiants comptent.
+        for (Font font : SystemInfo.isMacOS ? List.of(AppFonts.mono()) : fonts()) {
             for (String group : List.of("O0oQD", "Il1L|i!")) {
                 for (int i = 0; i < group.length(); i++) {
                     for (int j = i + 1; j < group.length(); j++) {
                         double difference = difference(font, group.charAt(i), group.charAt(j));
-                        assertTrue(difference > 0.12, font.getFontName() + " : " + group.charAt(i) + " et "
-                            + group.charAt(j) + " trop proches (" + difference + ")");
+                        if (!(difference > 0.12)) tooClose.add(font.getFontName() + " : " + group.charAt(i) + " et "
+                            + group.charAt(j) + " (" + difference + ")");
                     }
                 }
             }
         }
+        assertEquals(List.of(), tooClose);
     }
 
     @Test

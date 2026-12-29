@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryFlag;
 import java.nio.file.attribute.AclEntryPermission;
 import java.nio.file.attribute.AclEntryType;
 import java.nio.file.attribute.AclFileAttributeView;
@@ -12,6 +13,7 @@ import java.nio.file.attribute.UserPrincipal;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -66,13 +68,18 @@ public final class FileSecurityUtils {
             .setType(AclEntryType.ALLOW)
             .setPrincipal(owner)
             .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+            // Sans héritage, le propriétaire ne pourrait pas lire un fichier déposé dans le dossier.
+            .setFlags(Files.isDirectory(path)
+                ? EnumSet.of(AclEntryFlag.FILE_INHERIT, AclEntryFlag.DIRECTORY_INHERIT)
+                : EnumSet.noneOf(AclEntryFlag.class))
             .build();
 
         // Preserve SYSTEM entries, replace everything else with owner-only
         List<AclEntry> newAcl = new ArrayList<>();
         newAcl.add(ownerEntry);
         for (AclEntry existing : aclView.getAcl()) {
-            String principalName = existing.principal().getName();
+            // Windows en français écrit « AUTORITE NT\Système ».
+            String principalName = existing.principal().getName().toUpperCase(Locale.ROOT);
             if (principalName.endsWith("\\SYSTEM") || principalName.equals("SYSTEM")
                     || principalName.endsWith("\\SYSTÈME")) {
                 newAcl.add(existing);
