@@ -98,6 +98,12 @@ class SettingsViewModel @Inject constructor(
 
     init { refreshSshKeys() }
 
+    /** Relit ce qu'un autre écran a pu changer. À ne pas appeler pendant la saisie du serveur. */
+    fun refresh() {
+        refreshSshKeys()
+        _uiState.update { it.copy(storageMode = configRepo.getStorageMode(), sftpHost = configRepo.getSftpHost()) }
+    }
+
     fun refreshSshKeys() {
         val vault = sessionHolder.vault ?: return
         val keys = vault.sshKeyEntries.filter { !it.isDeleted }.map { SshKeyOption(it.id, it.title ?: "") }
@@ -257,7 +263,8 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setSftpPort(port: String) {
-        if (port.toIntOrNull() == null) return
+        // Vide le temps de le retaper : l'ancien port sert alors.
+        if (port.length > 5 || !port.all { it in '0'..'9' }) return
         _uiState.update { it.copy(sftpPort = port) }
     }
 

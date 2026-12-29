@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -205,7 +206,12 @@ fun LoginScreen(
             onDismissRequest = { viewModel.cancelWorkspaceSwitch() },
             title = { Text(stringResource(R.string.workspace_migrate_title)) },
             text = {
-                Text(stringResource(R.string.workspace_migrate_message, state.pendingWorkspaceVaultCount))
+                Text(
+                    pluralStringResource(
+                        R.plurals.workspace_migrate_message,
+                        state.pendingWorkspaceVaultCount, state.pendingWorkspaceVaultCount
+                    )
+                )
             },
             confirmButton = {
                 TextButton(onClick = { viewModel.confirmWorkspaceSwitch(migrate = true) }) {

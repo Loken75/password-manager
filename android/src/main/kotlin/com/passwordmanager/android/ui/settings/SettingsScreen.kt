@@ -1,531 +1,331 @@
 package com.passwordmanager.android.ui.settings
 
+import android.content.Context
 import android.content.Intent
-import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.*
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.passwordmanager.android.R
-import com.passwordmanager.android.ui.components.ConfirmDialog
+import com.passwordmanager.android.sync.SyncInfo
+import com.passwordmanager.android.ui.components.LabelRow
 import com.passwordmanager.android.ui.components.PasswordField
-import com.passwordmanager.android.ui.sync.HostKeyDialog
+import com.passwordmanager.android.ui.components.ScreenTopBar
+import com.passwordmanager.android.ui.components.SectionCard
+import com.passwordmanager.android.ui.components.SectionTitle
+import com.passwordmanager.android.ui.components.SwitchRow
+import com.passwordmanager.android.ui.components.screenPadding
+import com.passwordmanager.android.ui.sync.lastSyncText
+import com.passwordmanager.android.ui.sync.syncTitle
+import com.passwordmanager.android.ui.theme.spacing
+import com.passwordmanager.android.ui.transfer.Transfer
+import com.passwordmanager.android.ui.transfer.TransferDialogs
 import com.passwordmanager.config.StorageMode
 import com.passwordmanager.config.ThemeMode
-import com.passwordmanager.sync.RemoteException
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Ce que les réglages peuvent faire, pour les montrer sans ViewModel dans un test. */
+class SettingsActions(
+    val setTheme: (ThemeMode) -> Unit = {},
+    val setLanguage: (String) -> Unit = {},
+    val setAutoLock: (Int) -> Unit = {},
+    val setClipboardClear: (Int) -> Unit = {},
+    val setFavicons: (Boolean) -> Unit = {},
+    val setBiometric: (Boolean) -> Unit = {},
+    val changeMasterPassword: () -> Unit = {},
+    val syncDetails: () -> Unit = {},
+    val server: () -> Unit = {},
+    val sshKeys: () -> Unit = {},
+    val autofill: () -> Unit = {},
+    val categories: () -> Unit = {},
+    val import: () -> Unit = {},
+    val export: () -> Unit = {}
+)
+
 @Composable
 fun SettingsScreen(
-    onBack: () -> Unit,
+    sync: SyncInfo?,
+    onSyncDetails: () -> Unit,
     onChangeMasterPassword: () -> Unit,
-    onManageCategories: () -> Unit = {},
-    onManageSshKeys: () -> Unit = {},
-    showBackNavigation: Boolean = true,
+    onServer: () -> Unit,
+    onManageCategories: () -> Unit,
+    onManageSshKeys: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
+    var transfer by rememberSaveable { mutableStateOf<Transfer?>(null) }
 
-    // Refresh SSH key list when returning from SshKeyManagementScreen
+    // Le serveur se règle sur un autre écran.
     LifecycleResumeEffect(Unit) {
-        viewModel.refreshSshKeys()
+        viewModel.refresh()
         onPauseOrDispose { }
     }
 
-    // Les réglages s'appliquent en quittant l'écran : ni à chaque frappe, ni quand l'appli passe en
-    // arrière-plan ou que l'activité est recréée, la saisie pouvant alors être en cours.
-    DisposableEffect(Unit) {
-        onDispose {
-            val visible = (context as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED)
-            if (visible == true) viewModel.applySyncSettings()
-        }
+    SettingsContent(
+        state = state,
+        sync = sync,
+        snackbar = snackbar,
+        actions = SettingsActions(
+            setTheme = viewModel::setTheme,
+            setLanguage = viewModel::setLanguage,
+            setAutoLock = viewModel::setAutoLockMinutes,
+            setClipboardClear = viewModel::setClipboardClearSeconds,
+            setFavicons = viewModel::setFaviconsEnabled,
+            // L'activer demande d'abord le mot de passe maître.
+            setBiometric = { if (it) viewModel.showBiometricPasswordPrompt() else viewModel.disableBiometric() },
+            changeMasterPassword = onChangeMasterPassword,
+            syncDetails = onSyncDetails,
+            server = onServer,
+            sshKeys = onManageSshKeys,
+            autofill = { openAutofillSettings(context) },
+            categories = onManageCategories,
+            import = { transfer = Transfer.IMPORT },
+            export = { transfer = Transfer.EXPORT }
+        )
+    )
+    TransferDialogs(open = transfer, onClose = { transfer = null }, snackbar = snackbar)
+    if (state.showBiometricPasswordDialog) {
+        BiometricDialog(
+            state,
+            onChange = viewModel::updateBiometricPasswordInput,
+            onConfirm = { viewModel.confirmBiometricPassword(context as FragmentActivity) },
+            onDismiss = viewModel::dismissBiometricPasswordPrompt
+        )
     }
+}
 
-    val connectionText = state.connectionTestResult?.let { stringResource(connectionLabel(it)) }
-    LaunchedEffect(connectionText) {
-        if (connectionText != null) {
-            snackbarHostState.showSnackbar(connectionText)
-            viewModel.clearConnectionTestResult()
-        }
+private fun openAutofillSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).setData(Uri.parse("package:${context.packageName}"))
+    try {
+        context.startActivity(intent)
+    } catch (_: android.content.ActivityNotFoundException) {
+        // Pas de remplissage automatique sur cet appareil.
     }
+}
 
-    // SFTP host-key confirmation (first use or changed key)
-    state.hostKeyPrompt?.let { prompt ->
-        HostKeyDialog(prompt, onApprove = viewModel::confirmHostKey, onDismiss = viewModel::dismissHostKeyPrompt)
-    }
-
+@Composable
+fun SettingsContent(
+    state: SettingsUiState,
+    sync: SyncInfo?,
+    actions: SettingsActions,
+    snackbar: SnackbarHostState = remember { SnackbarHostState() }
+) {
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
-                navigationIcon = {
-                    if (showBackNavigation) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
-                        }
-                    }
-                }
-            )
-        }
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = { ScreenTopBar(stringResource(R.string.nav_settings)) }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp)
+                .screenPadding(padding)
                 .verticalScroll(rememberScrollState())
+                .padding(horizontal = MaterialTheme.spacing.screenEdge)
+                .padding(bottom = MaterialTheme.spacing.xl)
         ) {
-            // --- General section ---
-            Text(
-                text = stringResource(R.string.settings_general),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
-
-            // Language
-            var langExpanded by remember { mutableStateOf(false) }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.bodyLarge)
-                ExposedDropdownMenuBox(
-                    expanded = langExpanded,
-                    onExpandedChange = { langExpanded = it }
-                ) {
-                    OutlinedTextField(
-                        value = if (state.language == "fr") "Français" else "English",
-                        onValueChange = {},
-                        readOnly = true,
-                        modifier = Modifier.width(160.dp).menuAnchor(),
-                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) }
-                    )
-                    ExposedDropdownMenu(
-                        expanded = langExpanded,
-                        onDismissRequest = { langExpanded = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("English") },
-                            onClick = { viewModel.setLanguage("en"); langExpanded = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Français") },
-                            onClick = { viewModel.setLanguage("fr"); langExpanded = false }
-                        )
-                    }
+            Group(R.string.settings_security) {
+                if (state.biometricAvailable) {
+                    SwitchRow(stringResource(R.string.settings_biometric), state.biometricEnabled, actions.setBiometric)
+                    HorizontalDivider()
                 }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Theme
-            var themeExpanded by remember { mutableStateOf(false) }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(stringResource(R.string.settings_theme), style = MaterialTheme.typography.bodyLarge)
-                ExposedDropdownMenuBox(
-                    expanded = themeExpanded,
-                    onExpandedChange = { themeExpanded = it }
-                ) {
-                    OutlinedTextField(
-                        value = when (state.themeMode) {
-                            ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system)
-                            ThemeMode.LIGHT -> stringResource(R.string.settings_theme_light)
-                            ThemeMode.DARK -> stringResource(R.string.settings_theme_dark)
-                        },
-                        onValueChange = {},
-                        readOnly = true,
-                        modifier = Modifier.width(160.dp).menuAnchor(),
-                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) }
-                    )
-                    ExposedDropdownMenu(
-                        expanded = themeExpanded,
-                        onDismissRequest = { themeExpanded = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.settings_theme_system)) },
-                            onClick = { viewModel.setTheme(ThemeMode.SYSTEM); themeExpanded = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.settings_theme_light)) },
-                            onClick = { viewModel.setTheme(ThemeMode.LIGHT); themeExpanded = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.settings_theme_dark)) },
-                            onClick = { viewModel.setTheme(ThemeMode.DARK); themeExpanded = false }
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Manage categories
-            OutlinedButton(
-                onClick = onManageCategories,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.settings_manage_categories))
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // --- Security section ---
-            Text(
-                text = stringResource(R.string.settings_security),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
-
-            // Auto-lock slider
-            Text(
-                text = "${stringResource(R.string.settings_auto_lock)}: ${state.autoLockMinutes}",
-                style = MaterialTheme.typography.bodyLarge
-            )
-            Slider(
-                value = state.autoLockMinutes.toFloat(),
-                onValueChange = { viewModel.setAutoLockMinutes(it.toInt()) },
-                valueRange = 1f..60f,
-                steps = 0
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Clipboard clear slider
-            Text(
-                text = "${stringResource(R.string.settings_clipboard_clear)}: ${state.clipboardClearSeconds}",
-                style = MaterialTheme.typography.bodyLarge
-            )
-            Slider(
-                value = state.clipboardClearSeconds.toFloat(),
-                onValueChange = { viewModel.setClipboardClearSeconds(it.toInt()) },
-                valueRange = 5f..120f,
-                steps = 0
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Favicons toggle (privacy: when off, no favicon network request is made)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    stringResource(R.string.settings_favicons),
-                    style = MaterialTheme.typography.bodyLarge
+                LinkRow(stringResource(R.string.settings_change_master), onClick = actions.changeMasterPassword)
+                HorizontalDivider()
+                ChoiceRow(
+                    label = stringResource(R.string.settings_auto_lock),
+                    choices = withCurrent(AUTO_LOCK_CHOICES, state.autoLockMinutes),
+                    selected = state.autoLockMinutes,
+                    text = { stringResource(R.string.duration_minutes, it) },
+                    onSelect = actions.setAutoLock
                 )
-                Switch(
-                    checked = state.faviconsEnabled,
-                    onCheckedChange = { viewModel.setFaviconsEnabled(it) }
+                HorizontalDivider()
+                ChoiceRow(
+                    label = stringResource(R.string.settings_clipboard_clear),
+                    choices = withCurrent(CLIPBOARD_CHOICES, state.clipboardClearSeconds),
+                    selected = state.clipboardClearSeconds,
+                    text = { stringResource(R.string.duration_seconds, it) },
+                    onSelect = actions.setClipboardClear
                 )
             }
-
-            // Biometric toggle
-            if (state.biometricAvailable) {
-                val activity = context as FragmentActivity
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        stringResource(R.string.settings_biometric),
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                    Switch(
-                        checked = state.biometricEnabled,
-                        onCheckedChange = { enabled ->
-                            if (enabled) {
-                                viewModel.showBiometricPasswordPrompt()
-                            } else {
-                                viewModel.disableBiometric()
-                            }
-                        }
-                    )
+            Group(R.string.settings_sync) {
+                if (sync != null) {
+                    LinkRow(syncTitle(sync), lastSyncText(sync), actions.syncDetails)
+                    HorizontalDivider()
                 }
-
-                // Password confirmation dialog for biometric enrollment
-                if (state.showBiometricPasswordDialog) {
-                    val passwordError = state.biometricPasswordError?.let { key ->
-                        when (key) {
-                            "error_invalid_password" -> stringResource(R.string.error_invalid_password)
-                            else -> key
-                        }
-                    }
-
-                    AlertDialog(
-                        onDismissRequest = { viewModel.dismissBiometricPasswordPrompt() },
-                        title = { Text(stringResource(R.string.biometric_enroll_title)) },
-                        text = {
-                            Column {
-                                Text(
-                                    stringResource(R.string.biometric_enroll_message),
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                Spacer(modifier = Modifier.height(16.dp))
-                                PasswordField(
-                                    value = state.biometricPasswordInput,
-                                    onValueChange = { viewModel.updateBiometricPasswordInput(it) },
-                                    label = stringResource(R.string.login_password),
-                                    modifier = Modifier.fillMaxWidth(),
-                                    isError = passwordError != null
-                                )
-                                if (passwordError != null) {
-                                    Text(
-                                        text = passwordError,
-                                        color = MaterialTheme.colorScheme.error,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.padding(top = 4.dp)
-                                    )
-                                }
-                            }
-                        },
-                        confirmButton = {
-                            TextButton(
-                                onClick = { viewModel.confirmBiometricPassword(activity) },
-                                enabled = !state.biometricPasswordLoading && state.biometricPasswordInput.isNotBlank()
-                            ) {
-                                if (state.biometricPasswordLoading) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp
-                                    )
-                                } else {
-                                    Text(stringResource(R.string.biometric_enable))
-                                }
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { viewModel.dismissBiometricPasswordPrompt() }) {
-                                Text(stringResource(R.string.common_cancel))
-                            }
-                        }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Change master password link
-            OutlinedButton(
-                onClick = onChangeMasterPassword,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.settings_change_master))
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Autofill service
-            OutlinedButton(
-                onClick = {
-                    val intent = Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE)
-                    intent.data = android.net.Uri.parse("package:${context.packageName}")
-                    try { context.startActivity(intent) } catch (_: Exception) {}
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.settings_autofill))
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // --- Sync section ---
-            Text(
-                text = stringResource(R.string.settings_sync),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
-
-            // Storage mode radio
-            Column(modifier = Modifier.selectableGroup()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectable(
-                            selected = state.storageMode == StorageMode.LOCAL,
-                            onClick = { viewModel.setStorageMode(StorageMode.LOCAL) },
-                            role = Role.RadioButton
-                        )
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(
-                        selected = state.storageMode == StorageMode.LOCAL,
-                        onClick = null
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(stringResource(R.string.settings_local_only), style = MaterialTheme.typography.bodyLarge)
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectable(
-                            selected = state.storageMode == StorageMode.REMOTE,
-                            onClick = { viewModel.setStorageMode(StorageMode.REMOTE) },
-                            role = Role.RadioButton
-                        )
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(
-                        selected = state.storageMode == StorageMode.REMOTE,
-                        onClick = null
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(stringResource(R.string.settings_remote_server), style = MaterialTheme.typography.bodyLarge)
-                }
-            }
-
-            // SFTP fields (only visible when REMOTE)
-            if (state.storageMode == StorageMode.REMOTE) {
-                Spacer(modifier = Modifier.height(12.dp))
-
-                OutlinedTextField(
-                    value = state.sftpHost,
-                    onValueChange = { viewModel.setSftpHost(it) },
-                    label = { Text(stringResource(R.string.settings_sftp_host)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                LinkRow(
+                    stringResource(R.string.settings_server),
+                    when {
+                        state.storageMode == StorageMode.LOCAL -> stringResource(R.string.settings_local_only)
+                        state.sftpHost.isBlank() -> stringResource(R.string.sync_state_disabled)
+                        else -> state.sftpHost
+                    },
+                    actions.server
                 )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                OutlinedTextField(
-                    value = state.sftpPort,
-                    onValueChange = { viewModel.setSftpPort(it) },
-                    label = { Text(stringResource(R.string.settings_sftp_port)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                OutlinedTextField(
-                    value = state.sftpUser,
-                    onValueChange = { viewModel.setSftpUser(it) },
-                    label = { Text(stringResource(R.string.settings_sftp_user)) },
-                    supportingText = { Text(stringResource(R.string.settings_sftp_user_hint)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // SSH Key picker (from vault)
-                var sshKeyExpanded by remember { mutableStateOf(false) }
-                val selectedKeyName = state.sshKeys.find { it.id == state.selectedSshKeyId }?.name ?: ""
-                ExposedDropdownMenuBox(
-                    expanded = sshKeyExpanded,
-                    onExpandedChange = { sshKeyExpanded = it }
-                ) {
-                    OutlinedTextField(
-                        value = selectedKeyName,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(stringResource(R.string.settings_sftp_key)) },
-                        modifier = Modifier.fillMaxWidth().menuAnchor(),
-                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
-                        placeholder = {
-                            if (state.sshKeys.isEmpty()) {
-                                Text(stringResource(R.string.ssh_key_none_available))
-                            }
-                        }
-                    )
-                    ExposedDropdownMenu(
-                        expanded = sshKeyExpanded,
-                        onDismissRequest = { sshKeyExpanded = false }
-                    ) {
-                        state.sshKeys.forEach { key ->
-                            DropdownMenuItem(
-                                text = { Text(key.name) },
-                                onClick = {
-                                    viewModel.selectSshKey(key.id)
-                                    sshKeyExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                OutlinedButton(
-                    onClick = onManageSshKeys,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(stringResource(R.string.ssh_key_manage))
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                OutlinedTextField(
-                    value = state.sftpRemotePath,
-                    onValueChange = { viewModel.setSftpRemotePath(it) },
-                    label = { Text(stringResource(R.string.settings_sftp_remote_path)) },
-                    supportingText = { Text(stringResource(R.string.settings_sftp_remote_path_hint)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                OutlinedButton(
-                    onClick = { viewModel.testConnection() },
-                    enabled = !state.connectionTesting,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(stringResource(R.string.settings_test_connection))
-                }
+                HorizontalDivider()
+                LinkRow(stringResource(R.string.ssh_key_management_title), onClick = actions.sshKeys)
             }
-
-            Spacer(modifier = Modifier.height(32.dp))
+            Group(R.string.settings_appearance) {
+                ChoiceRow(
+                    label = stringResource(R.string.settings_theme),
+                    choices = ThemeMode.entries,
+                    selected = state.themeMode,
+                    text = { stringResource(themeLabel(it)) },
+                    onSelect = actions.setTheme
+                )
+                HorizontalDivider()
+                ChoiceRow(
+                    label = stringResource(R.string.settings_language),
+                    choices = listOf("fr", "en"),
+                    selected = state.language,
+                    text = { if (it == "fr") "Français" else "English" },
+                    onSelect = actions.setLanguage
+                )
+                HorizontalDivider()
+                SwitchRow(
+                    stringResource(R.string.settings_favicons), state.faviconsEnabled, actions.setFavicons,
+                    stringResource(R.string.settings_favicons_hint)
+                )
+            }
+            Group(R.string.nav_vault) {
+                LinkRow(stringResource(R.string.settings_autofill), onClick = actions.autofill)
+                HorizontalDivider()
+                LinkRow(stringResource(R.string.settings_manage_categories), onClick = actions.categories)
+                HorizontalDivider()
+                LinkRow(stringResource(R.string.menu_import), stringResource(R.string.settings_import_hint), actions.import)
+                HorizontalDivider()
+                LinkRow(stringResource(R.string.menu_export), stringResource(R.string.settings_export_hint), actions.export)
+            }
         }
     }
 }
 
-@StringRes
-internal fun connectionLabel(result: ConnectionResult): Int = when (result) {
-    ConnectionResult.Success -> R.string.settings_connection_ok
-    ConnectionResult.Incomplete -> R.string.sync_cause_disabled
-    is ConnectionResult.Failed -> when (result.kind) {
-        RemoteException.Kind.AUTHENTICATION -> R.string.sync_cause_authentication
-        RemoteException.Kind.KEY_MISSING -> R.string.sync_cause_key_missing
-        RemoteException.Kind.OFFLINE -> R.string.sync_cause_network
-        RemoteException.Kind.HOST_KEY -> R.string.sync_cause_host_key
-        RemoteException.Kind.NOT_FOUND -> R.string.sync_cause_path_missing
-        RemoteException.Kind.ACCESS_DENIED -> R.string.sync_cause_access_denied
-        RemoteException.Kind.UNSUPPORTED -> R.string.settings_connection_unsupported
-        else -> R.string.settings_connection_fail
+@Composable
+private fun Group(title: Int, content: @Composable () -> Unit) {
+    SectionTitle(stringResource(title), Modifier.padding(top = MaterialTheme.spacing.md))
+    SectionCard { content() }
+}
+
+@Composable
+private fun LinkRow(label: String, supporting: String? = null, onClick: () -> Unit) {
+    LabelRow(
+        label = label,
+        supporting = supporting,
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+        trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> ChoiceRow(
+    label: String,
+    choices: List<T>,
+    selected: T,
+    text: @Composable (T) -> String,
+    onSelect: (T) -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .padding(horizontal = MaterialTheme.spacing.lg, vertical = MaterialTheme.spacing.sm)
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.sm)) {
+            choices.forEach { choice ->
+                FilterChip(
+                    selected = choice == selected,
+                    onClick = { onSelect(choice) },
+                    label = { Text(text(choice)) }
+                )
+            }
+        }
     }
+}
+
+private fun themeLabel(mode: ThemeMode): Int = when (mode) {
+    ThemeMode.SYSTEM -> R.string.settings_theme_system
+    ThemeMode.LIGHT -> R.string.settings_theme_light
+    ThemeMode.DARK -> R.string.settings_theme_dark
+}
+
+private val AUTO_LOCK_CHOICES = listOf(1, 5, 15, 30, 60)
+private val CLIPBOARD_CHOICES = listOf(10, 30, 60, 120)
+
+/** Une durée réglée autrement auparavant reste visible, à sa place dans l'ordre. */
+internal fun withCurrent(choices: List<Int>, current: Int): List<Int> = (choices + current).distinct().sorted()
+
+@Composable
+private fun BiometricDialog(
+    state: SettingsUiState,
+    onChange: (String) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val error = state.biometricPasswordError?.let {
+        if (it == "error_invalid_password") stringResource(R.string.error_invalid_password) else it
+    }
+    val ready = !state.biometricPasswordLoading && state.biometricPasswordInput.isNotBlank()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.biometric_enroll_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.lg)
+            ) {
+                Text(stringResource(R.string.biometric_enroll_message), style = MaterialTheme.typography.bodyMedium)
+                PasswordField(
+                    value = state.biometricPasswordInput,
+                    onValueChange = onChange,
+                    label = stringResource(R.string.login_password),
+                    modifier = Modifier.fillMaxWidth(),
+                    isError = error != null,
+                    supportingText = error?.let { { Text(it) } },
+                    onDone = { if (ready) onConfirm() }
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, enabled = ready) {
+                if (state.biometricPasswordLoading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                else Text(stringResource(R.string.biometric_enable))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } }
+    )
 }

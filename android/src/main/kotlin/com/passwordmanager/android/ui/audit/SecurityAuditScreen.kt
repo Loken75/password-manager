@@ -78,13 +78,17 @@ fun SecurityAuditContent(
             // Du plus urgent au moins urgent ; une fuite connue passe devant dès qu'il y en a une.
             if (state.breachedEntries.isNotEmpty()) Breaches(state, onEntryClick, onCheckBreaches)
             Entries(
-                R.string.audit_weak_passwords, R.string.audit_weak_hint, state.weakEntries, onEntryClick,
+                R.string.audit_weak_passwords, stringResource(R.string.audit_weak_hint), state.weakEntries, onEntryClick,
                 openFirst = state.breachedEntries.isEmpty()
             )
-            Entries(R.string.audit_duplicate_passwords, R.string.audit_duplicate_hint, state.duplicateEntries, onEntryClick)
             Entries(
-                R.string.audit_old_passwords, R.string.audit_old_hint, state.oldEntries, onEntryClick,
-                hintArgument = state.passwordExpiryDays
+                R.string.audit_duplicate_passwords, stringResource(R.string.audit_duplicate_hint), state.duplicateEntries,
+                onEntryClick
+            )
+            Entries(
+                R.string.audit_old_passwords,
+                pluralStringResource(R.plurals.audit_old_hint, state.passwordExpiryDays, state.passwordExpiryDays),
+                state.oldEntries, onEntryClick
             )
             if (state.breachedEntries.isEmpty()) Breaches(state, onEntryClick, onCheckBreaches)
 
@@ -142,16 +146,15 @@ private fun Summary(state: SecurityAuditUiState) {
 @Composable
 private fun Entries(
     title: Int,
-    hint: Int?,
+    hint: String?,
     entries: List<PasswordEntry>,
     onEntryClick: (String) -> Unit,
     good: Boolean = false,
-    openFirst: Boolean = false,
-    hintArgument: Int = 0
+    openFirst: Boolean = false
 ) = ExpandableCard(title, entries.size, good, openFirst && entries.isNotEmpty()) {
     if (entries.isEmpty()) Note(stringResource(if (good) R.string.audit_none else R.string.audit_no_issues))
     else {
-        hint?.let { Note(stringResource(it, hintArgument)) }
+        hint?.let { Note(it) }
         EntryRows(entries, onEntryClick)
     }
 }

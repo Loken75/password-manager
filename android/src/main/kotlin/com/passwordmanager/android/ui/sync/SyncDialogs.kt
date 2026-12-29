@@ -116,7 +116,7 @@ private fun DetailsDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(statusTitle(info)) },
+        title = { Text(syncTitle(info)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
