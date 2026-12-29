@@ -16,7 +16,6 @@ public class RoundedPanel extends JPanel {
 
     private int arc = DesignTokens.ARC_CARD;
     private Color fillColor;
-    private Color borderColor;
     private boolean drawBorder = true;
 
     public RoundedPanel() {
@@ -30,11 +29,6 @@ public class RoundedPanel extends JPanel {
 
     public RoundedPanel setFillColor(Color color) {
         this.fillColor = color;
-        return this;
-    }
-
-    public RoundedPanel setBorderColor(Color color) {
-        this.borderColor = color;
         return this;
     }
 
@@ -54,7 +48,7 @@ public class RoundedPanel extends JPanel {
             g2.setColor(fill);
             g2.fillRoundRect(0, 0, w - 1, h - 1, arc, arc);
             if (drawBorder) {
-                g2.setColor(borderColor != null ? borderColor : DesignTokens.outline());
+                g2.setColor(DesignTokens.outline());
                 g2.drawRoundRect(0, 0, w - 1, h - 1, arc, arc);
             }
         } finally {

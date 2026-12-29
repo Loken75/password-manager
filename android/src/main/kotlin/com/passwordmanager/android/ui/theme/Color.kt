@@ -28,7 +28,6 @@ internal object Palette {
     val neutral20 = Color(0xFFD9D9E3)
     val neutral30 = Color(0xFFBFBFCC)
     val neutral40 = Color(0xFF9595A3)
-    val neutral50 = Color(0xFF71717F)
     val neutral55 = Color(0xFF62626F)
     val neutral60 = Color(0xFF52525E)
     val neutral70 = Color(0xFF3A3A44)

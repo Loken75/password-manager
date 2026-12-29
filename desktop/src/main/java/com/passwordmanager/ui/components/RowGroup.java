@@ -53,7 +53,6 @@ public class RowGroup extends RoundedPanel {
         return this;
     }
 
-    public boolean isEmpty() { return cell == 0; }
 
     @Override
     public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }

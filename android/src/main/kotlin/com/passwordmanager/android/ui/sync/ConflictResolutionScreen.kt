@@ -29,6 +29,7 @@ import com.passwordmanager.android.ui.components.dateText
 import com.passwordmanager.android.ui.components.rememberSecretReveal
 import com.passwordmanager.android.ui.components.screenPadding
 import com.passwordmanager.android.ui.components.timestampMillis
+import com.passwordmanager.android.ui.vault.MASK
 import com.passwordmanager.android.ui.theme.SecretTextStyle
 import com.passwordmanager.android.ui.theme.spacing
 import com.passwordmanager.sync.ConflictStrategy
@@ -259,8 +260,6 @@ private fun typeLabel(type: EntryType): Int = when (type) {
     EntryType.APP -> R.string.sync_type_app
     EntryType.SSH_KEY -> R.string.sync_type_ssh_key
 }
-
-private const val MASK = "••••••••"
 
 /** Champs où un caractère pris pour un autre compte. */
 private val EXACT = setOf(EntryField.USERNAME, EntryField.EMAIL, EntryField.FINGERPRINT, EntryField.PUBLIC_KEY)
