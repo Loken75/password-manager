@@ -34,7 +34,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 
 /** Audit : ce qu'il faut corriger d'abord, puis quelques chiffres. Un mot de passe signalé s'ouvre d'un clic. */
 final class AuditPage extends JPanel {
@@ -201,7 +200,7 @@ final class AuditPage extends JPanel {
         private final JProgressBar progress = new JProgressBar();
         private final JPanel found = new JPanel(new java.awt.GridLayout(0, 1));
         private final JButton check = new JButton(lang.getString("audit.check_now"));
-        private Set<String> breached = Set.of();
+        private HibpChecker.Scan scan;
 
         BreachCheck() {
             JPanel names = new JPanel(new BorderLayout());
@@ -236,19 +235,22 @@ final class AuditPage extends JPanel {
             column.revalidate();
         }
 
-        /** Lignes des fuites trouvées, sans les entrées supprimées depuis. */
+        /** Fuites trouvées, sans les entrées supprimées ou corrigées depuis. */
         void show(List<PasswordEntry> entries) {
             found.removeAll();
-            for (PasswordEntry entry : entries) {
-                if (breached.contains(entry.getId())) found.add(entryRow(entry));
-            }
+            if (scan == null) return;
+            List<PasswordEntry> breached = scan.stillBreached(entries);
+            for (PasswordEntry entry : breached) found.add(entryRow(entry));
+            String result = breachResultKey(breached.size(), scan.isIncomplete());
+            say(lang.getString(result).replace("{0}", String.valueOf(breached.size())),
+                result.equals("audit.no_breach") ? DesignTokens.statusStrong() : DesignTokens.statusWeak());
         }
 
         private void run() {
             // Copie prise sur l'EDT : la liste du coffre peut changer pendant la vérification, qui est lente.
             List<PasswordEntry> entries = new ArrayList<>(service.getPasswordService().getActiveList());
             check.setEnabled(false);
-            breached = Set.of();
+            scan = null;
             found.removeAll();
             progress.setMaximum(Math.max(1, entries.size()));
             progress.setValue(0);
@@ -264,13 +266,8 @@ final class AuditPage extends JPanel {
                     check.setEnabled(true);
                     if (service.getVault().isWiped()) return;
                     try {
-                        HibpChecker.Scan scan = get();
-                        breached = scan.getBreached().stream().map(PasswordEntry::getId).collect(Collectors.toSet());
+                        scan = get();
                         show(service.getPasswordService().getActiveList());
-                        int count = found.getComponentCount();
-                        String result = breachResultKey(count, scan.isIncomplete());
-                        say(lang.getString(result).replace("{0}", String.valueOf(count)),
-                            result.equals("audit.no_breach") ? DesignTokens.statusStrong() : DesignTokens.statusWeak());
                     } catch (Exception e) {
                         say(lang.getString("audit.breach_error"), DesignTokens.statusWeak());
                     }

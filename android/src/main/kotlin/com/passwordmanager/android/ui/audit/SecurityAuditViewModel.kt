@@ -25,6 +25,8 @@ data class SecurityAuditUiState(
     val duplicateEntries: List<PasswordEntry> = emptyList(),
     val oldEntries: List<PasswordEntry> = emptyList(),
     val breachedEntries: List<PasswordEntry> = emptyList(),
+    /** Dernières vérifications qui ont trouvé des fuites, pour écarter celles corrigées depuis. */
+    val scans: List<HibpChecker.Scan> = emptyList(),
     val passwordExpiryDays: Int = 180,
     // Points forts
     val strongEntries: List<PasswordEntry> = emptyList(),
@@ -88,8 +90,8 @@ class SecurityAuditViewModel @Inject constructor(
                 addedLast30 = report.recentlyAdded,
                 modifiedLast30 = report.recentlyModified,
                 oldestAgeDays = report.oldestDays.takeIf { it >= 0 }
-            // Une entrée supprimée depuis la vérification n'est plus à corriger.
-            ).withBreached(state.breachedEntries.mapNotNull { known -> report.all.find { it.id == known.id } })
+            // Une entrée supprimée ou changée depuis la vérification n'est plus à corriger.
+            ).withBreached(state.scans.flatMap { it.stillBreached(report.all) }.distinctBy { it.id })
         }
     }
 
@@ -123,6 +125,7 @@ private fun SecurityAuditUiState.withBreached(breached: List<PasswordEntry>): Se
 internal fun SecurityAuditUiState.withScan(scan: HibpChecker.Scan): SecurityAuditUiState {
     val breached = if (scan.isIncomplete) (breachedEntries + scan.breached).distinctBy { it.id } else scan.breached
     return withBreached(breached).copy(
+        scans = if (scan.isIncomplete) scans + scan else listOf(scan),
         isCheckingBreaches = false,
         breachError = scan.isIncomplete,
         breachesChecked = breachesChecked || !scan.isIncomplete || breached.isNotEmpty()

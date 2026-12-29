@@ -124,4 +124,15 @@ class SecurityAuditViewModelTest {
         assertEquals(listOf(leaked), after.breachedEntries)
         assertEquals(1, after.toReview)
     }
+
+    /** Témoin du défaut : un mot de passe changé restait annoncé comme fuité. */
+    @Test
+    fun `un mot de passe change n'est plus signale`() {
+        val leaked = PasswordEntry("Fuite", "u", "abc".toCharArray(), "", "", "Cat", null)
+        val scan = HibpChecker.Scan(listOf(leaked), false)
+        val state = SecurityAuditUiState().withScan(scan)
+        assertEquals(listOf(leaked), state.scans.flatMap { it.stillBreached(listOf(leaked)) })
+        leaked.password = "autre".toCharArray()
+        assertTrue(state.scans.flatMap { it.stillBreached(listOf(leaked)) }.isEmpty())
+    }
 }
