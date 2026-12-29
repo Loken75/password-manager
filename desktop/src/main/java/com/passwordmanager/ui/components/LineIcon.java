@@ -77,6 +77,7 @@ public final class LineIcon implements Icon {
     private final Glyph glyph;
     private final int size;
     private final boolean filled;
+    private Color fixed;
 
     public LineIcon(Glyph glyph) { this(glyph, 18); }
     public LineIcon(Glyph glyph, int size) { this(glyph, size, false); }
@@ -90,12 +91,18 @@ public final class LineIcon implements Icon {
     /** L'étoile d'un favori : pleine et dorée, ou au trait dans la couleur du texte. */
     public static LineIcon star(int size, boolean favorite) { return new LineIcon(Glyph.STAR, size, favorite); }
 
+    /** Toujours dans cette couleur, au lieu de celle du texte du composant. */
+    public LineIcon colored(Color color) {
+        this.fixed = color;
+        return this;
+    }
+
     @Override public int getIconWidth() { return size; }
     @Override public int getIconHeight() { return size; }
 
     @Override
     public void paintIcon(Component c, Graphics g, int x, int y) {
-        Color color = filled ? DesignTokens.favorite()
+        Color color = fixed != null ? fixed : filled ? DesignTokens.favorite()
             : c.isEnabled() ? c.getForeground() : mix(c.getForeground(), DesignTokens.surface());
         paint(g, x, y, color);
     }

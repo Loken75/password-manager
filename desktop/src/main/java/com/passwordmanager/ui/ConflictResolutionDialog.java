@@ -4,6 +4,9 @@ import com.passwordmanager.i18n.LanguageManager;
 import com.passwordmanager.sync.ConflictStrategy;
 import com.passwordmanager.sync.SyncConflict;
 import com.passwordmanager.ui.components.Buttons;
+import com.passwordmanager.ui.components.RoundedPanel;
+import com.passwordmanager.ui.components.SecretInput;
+import com.passwordmanager.ui.components.Texts;
 import com.passwordmanager.ui.theme.DesignTokens;
 
 import javax.swing.*;
@@ -53,7 +56,6 @@ class ConflictResolutionDialog extends JDialog {
 
     /** Le contenu de la fenêtre, à part pour être essayé et dessiné sans écran. */
     static final class Content extends JPanel {
-        private static final char MASK = '•';
 
         private final LanguageManager lang = LanguageManager.getInstance();
         final Map<SyncConflict, ConflictStrategy> choices = new LinkedHashMap<>();
@@ -61,8 +63,8 @@ class ConflictResolutionDialog extends JDialog {
         private final List<ConflictView> views = new ArrayList<>();
         private final List<JPasswordField> secretFields = new ArrayList<>();
         final JButton applyButton = Buttons.primary(lang.getString("sync.conflict.apply"));
-        final JButton allLocal = Buttons.tonal(lang.getString("sync.conflict.all_local"));
-        final JButton allRemote = Buttons.tonal(lang.getString("sync.conflict.all_remote"));
+        final JButton allLocal = new JButton(lang.getString("sync.conflict.all_local"));
+        final JButton allRemote = new JButton(lang.getString("sync.conflict.all_remote"));
         final JLabel deletions = new JLabel(" ");
 
         Content(List<SyncConflict> conflicts, boolean changedMeanwhile, Runnable onApply, Runnable onLater) {
@@ -78,8 +80,9 @@ class ConflictResolutionDialog extends JDialog {
                 list.add(Box.createVerticalStrut(DesignTokens.SPACE_SM));
             }
             list.add(leftAligned(new JLabel(wrapped(lang.getString("sync.conflict.intro")))));
-            JPanel all = new JPanel(new FlowLayout(FlowLayout.LEFT, DesignTokens.SPACE_SM, 0));
+            JPanel all = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
             all.add(allLocal);
+            all.add(Box.createHorizontalStrut(DesignTokens.SPACE_SM));
             all.add(allRemote);
             allLocal.addActionListener(e -> chooseAll(ConflictStrategy.KEEP_LOCAL));
             allRemote.addActionListener(e -> chooseAll(ConflictStrategy.KEEP_REMOTE));
@@ -132,17 +135,18 @@ class ConflictResolutionDialog extends JDialog {
         }
 
         private JComponent conflictPanel(SyncConflict conflict, ConflictView view) {
-            JPanel panel = new JPanel(new BorderLayout(0, DesignTokens.SPACE_SM));
-            panel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(DesignTokens.outline()),
-                BorderFactory.createEmptyBorder(DesignTokens.SPACE_MD, DesignTokens.SPACE_MD,
-                    DesignTokens.SPACE_MD, DesignTokens.SPACE_MD)));
+            RoundedPanel panel = new RoundedPanel();
+            panel.setFillColor(DesignTokens.surface());
+            panel.setLayout(new BorderLayout(0, DesignTokens.SPACE_SM));
+            panel.setBorder(BorderFactory.createEmptyBorder(DesignTokens.SPACE_MD, DesignTokens.SPACE_LG,
+                DesignTokens.SPACE_MD, DesignTokens.SPACE_LG));
 
-            JLabel title = plainLabel(view.title() + "  ·  " + lang.getString(view.typeKey()));
+            JLabel title = Texts.plain(view.title() + "  ·  " + lang.getString(view.typeKey()));
             title.setFont(title.getFont().deriveFont(Font.BOLD, 14f));
             panel.add(title, BorderLayout.NORTH);
 
             JPanel grid = new JPanel(new GridBagLayout());
+            grid.setOpaque(false);
             GridBagConstraints c = new GridBagConstraints();
             c.insets = new Insets(3, 0, 3, DesignTokens.SPACE_MD);
             c.anchor = GridBagConstraints.NORTHWEST;
@@ -161,7 +165,8 @@ class ConflictResolutionDialog extends JDialog {
             }
             panel.add(grid, BorderLayout.CENTER);
 
-            JPanel options = new JPanel(new FlowLayout(FlowLayout.LEFT, DesignTokens.SPACE_MD, 0));
+            JPanel options = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+            options.setOpaque(false);
             ButtonGroup group = new ButtonGroup();
             for (ConflictStrategy choice : view.choices()) {
                 JRadioButton button = new JRadioButton(lang.getString(view.choiceKey(choice)));
@@ -172,6 +177,7 @@ class ConflictResolutionDialog extends JDialog {
                 buttons.computeIfAbsent(conflict, c2 -> new EnumMap<>(ConflictStrategy.class)).put(choice, button);
                 group.add(button);
                 options.add(button);
+                options.add(Box.createHorizontalStrut(DesignTokens.SPACE_MD));
             }
             panel.add(options, BorderLayout.SOUTH);
             return panel;
@@ -191,45 +197,25 @@ class ConflictResolutionDialog extends JDialog {
 
         private JLabel header(String key, boolean deleted, String date) {
             String action = lang.getString(deleted ? "sync.conflict.deleted" : "sync.conflict.modified");
-            JLabel label = plainLabel(lang.getString(key) + " : " + action + " " + SyncDates.local(date));
+            JLabel label = Texts.plain(lang.getString(key) + " : " + action + " " + SyncDates.local(date));
             label.setFont(label.getFont().deriveFont(Font.BOLD, 12f));
             if (deleted) label.setForeground(DesignTokens.statusWeak());
             return label;
         }
 
         private static JComponent textCell(String value) {
-            JTextArea area = new JTextArea(value.isEmpty() ? "–" : value);
-            area.setEditable(false);
-            area.setLineWrap(true);
-            area.setWrapStyleWord(true);
-            area.setOpaque(false);
+            JTextArea area = Texts.wrapping(value.isEmpty() ? "–" : value);
             area.setColumns(22);
-            area.setFont(UIManager.getFont("Label.font"));
             return area;
         }
 
         private JComponent secretCell(char[] value) {
             if (value.length == 0) return textCell("");
-            JPasswordField field = new JPasswordField(18);
+            JPasswordField field = new SecretInput();
             SecretText.set(field, value);
             field.setEditable(false);
-            field.setEchoChar(MASK);
             secretFields.add(field);
-            JToggleButton reveal = new JToggleButton(lang.getString("entry.show_password"));
-            reveal.addActionListener(e -> field.setEchoChar(reveal.isSelected() ? (char) 0 : MASK));
-            JPanel cell = new JPanel(new BorderLayout(DesignTokens.SPACE_XS, 0));
-            cell.setOpaque(false);
-            cell.add(field, BorderLayout.CENTER);
-            cell.add(reveal, BorderLayout.EAST);
-            return cell;
-        }
-
-        /** Une étiquette qui n'interprète pas le contenu du coffre comme du HTML. */
-        private static JLabel plainLabel(String text) {
-            JLabel label = new JLabel();
-            label.putClientProperty("html.disable", Boolean.TRUE);
-            label.setText(text);
-            return label;
+            return field;
         }
 
         private static String wrapped(String text) {

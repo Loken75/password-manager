@@ -3,26 +3,22 @@ package com.passwordmanager.ui.components;
 import com.passwordmanager.ui.theme.DesignTokens;
 
 import javax.swing.JComponent;
-import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.RenderingHints;
-import java.awt.font.FontRenderContext;
-import java.awt.geom.Ellipse2D;
 import java.awt.geom.Rectangle2D;
+import java.awt.geom.RoundRectangle2D;
+import java.util.Locale;
 
-/**
- * Circular avatar: a category-colored disc with the title's initial, or a favicon image clipped
- * to the circle. Source: docs/design-system/components.md (EntryCard avatar, 40px).
- */
+/** Pastille d'une entrée : son favicon s'il est connu, sinon l'initiale de son titre. */
 public class Avatar extends JComponent {
+    private static final int ARC = 14;
 
     private final int size;
-    private String initial = "?";
-    private Color background = DesignTokens.avatarBackground();
+    private String title = "";
     private Image image;
 
     public Avatar(int size) {
@@ -33,44 +29,41 @@ public class Avatar extends JComponent {
         setMaximumSize(d);
     }
 
-    /**
-     * Configure from a title and optional favicon image. The {@code category} param is kept for
-     * API symmetry but no longer colors the avatar — color is reserved for security signals
-     * ("Calme & confiance"); avatars are neutral.
-     */
-    public Avatar set(String title, String category, Image favicon) {
-        this.initial = (title == null || title.isBlank())
-                ? "?" : title.trim().substring(0, 1).toUpperCase();
-        this.background = DesignTokens.avatarBackground();
+    public Avatar set(String title, Image favicon) {
+        this.title = title;
         this.image = favicon;
         repaint();
         return this;
     }
 
     @Override
-    protected void paintComponent(Graphics g) {
+    protected void paintComponent(Graphics g) { paint((Graphics2D) g, getFont(), 0, 0, size, title, image); }
+
+    /** Dessin seul, pour une ligne de liste ou de tableau. */
+    public static void paint(Graphics2D g, Font base, int x, int y, int size, String title, Image image) {
         Graphics2D g2 = (Graphics2D) g.create();
-        try {
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            Ellipse2D circle = new Ellipse2D.Float(0, 0, size, size);
-            if (image != null) {
-                g2.setClip(circle);
-                g2.drawImage(image, 0, 0, size, size, this);
-            } else {
-                g2.setColor(background);
-                g2.fill(circle);
-                g2.setColor(DesignTokens.avatarForeground());
-                Font font = getFont().deriveFont(Font.BOLD, size * 0.42f);
-                g2.setFont(font);
-                FontRenderContext frc = g2.getFontRenderContext();
-                Rectangle2D bounds = font.getStringBounds(initial, frc);
-                float x = (float) ((size - bounds.getWidth()) / 2.0);
-                float y = (float) ((size - bounds.getHeight()) / 2.0 - bounds.getY());
-                g2.drawString(initial, x, y);
-            }
-        } finally {
-            g2.dispose();
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        if (image != null) {
+            g2.clip(new RoundRectangle2D.Float(x, y, size, size, ARC, ARC));
+            g2.drawImage(image, x, y, size, size, null);
+        } else {
+            g2.setColor(DesignTokens.surfaceSubtle());
+            g2.fillRoundRect(x, y, size, size, ARC, ARC);
+            g2.setColor(DesignTokens.onSurfaceFaint());
+            Font font = base.deriveFont(Font.BOLD, size * 0.42f);
+            Rectangle2D bounds = font.getStringBounds(initial(title), g2.getFontRenderContext());
+            g2.setFont(font);
+            g2.drawString(initial(title), (float) (x + (size - bounds.getWidth()) / 2),
+                (float) (y + (size - bounds.getHeight()) / 2 - bounds.getY()));
         }
+        g2.dispose();
+    }
+
+    private static String initial(String title) {
+        if (title == null || title.isBlank()) return "?";
+        String text = title.trim();
+        return text.substring(0, text.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT);
     }
 }

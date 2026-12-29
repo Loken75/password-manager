@@ -23,7 +23,6 @@ public final class DesignTokens {
     // Surfaces
     /** Window background: sidebar, list, pages. */
     public static Color background() { return color(0xF3F4F7, 0x1D1F25); }
-    public static Color surfaceContainer() { return background(); }
     /** Raised surface: detail pane, cards, forms, table. */
     public static Color surface() { return color(0xFFFFFF, 0x282B33); }
     /** Hover, avatars, tracks. */
@@ -65,15 +64,6 @@ public final class DesignTokens {
     /** Favorite accent (gold), distinct from status colors. */
     public static Color favorite() { return color(0x946B00, 0xE6C25D); }
 
-    /** Soft badge background: the status color at low opacity (tint over the card surface). */
-    public static Color softTint(Color color) {
-        return new Color(color.getRed(), color.getGreen(), color.getBlue(), isDark() ? 46 : 34);
-    }
-
-    // Neutral avatar (color reserved for security signals)
-    public static Color avatarBackground() { return surfaceSubtle(); }
-    public static Color avatarForeground() { return onSurfaceFaint(); }
-
     // Category palette (source: tokens.json primitive.color.category) — deterministic by name.
     private static final Color[] CATEGORY = {
         new Color(0x6366F1), // indigo
@@ -101,11 +91,8 @@ public final class DesignTokens {
     public static final int SPACE_MD = 12;
     public static final int SPACE_LG = 16;
     public static final int SPACE_XL = 24;
-    public static final int SPACE_XXL = 32;
 
     /** Corner diameter, as FlatLaf and {@code fillRoundRect} count it (6 px radius for controls). */
     public static final int ARC_CONTROL = 12;
     public static final int ARC_CARD = 16;
-    public static final int RADIUS_BUTTON = ARC_CONTROL;
-    public static final int RADIUS_CARD = ARC_CARD;
 }

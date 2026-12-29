@@ -1,5 +1,6 @@
 package com.passwordmanager.ui;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import com.passwordmanager.i18n.LanguageManager;
 import com.passwordmanager.sync.ConflictStrategy;
 import com.passwordmanager.sync.DesktopSync;
@@ -39,11 +40,9 @@ final class SyncController {
         this.owner = owner;
         this.sync = sync;
         this.openSettings = openSettings;
-        indicator.setBorder(BorderFactory.createEmptyBorder(0, DesignTokens.SPACE_SM, 0, DesignTokens.SPACE_SM));
-        indicator.setContentAreaFilled(false);
-        indicator.setFocusPainted(false);
+        indicator.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
+        indicator.setHorizontalAlignment(SwingConstants.LEFT);
         indicator.setIconTextGap(DesignTokens.SPACE_SM);
-        indicator.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         indicator.addActionListener(e -> respond(sync.getStatus(), true));
         show(sync.getStatus());
     }

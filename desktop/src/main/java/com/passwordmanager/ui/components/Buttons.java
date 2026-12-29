@@ -38,8 +38,6 @@ public final class Buttons {
         return button;
     }
 
-    public static JButton tonal(String text) { return new JButton(text); }
-
     public static javax.swing.JToggleButton iconToggle(Icon icon, String tooltip) {
         javax.swing.JToggleButton button = flat(new javax.swing.JToggleButton(icon));
         name(button, tooltip);
