@@ -129,6 +129,16 @@ class SyncManagerTest {
     }
 
     @Test
+    fun `un enregistrement part aussitot, sans attendre la sortie de l'appli`() {
+        fixture.unlockAndSync()
+        val connections = server.connections
+        addAndSave("Banque")
+        timer.runNow()
+        assertEquals(connections + 1, server.connections)
+        assertEquals(SyncState.UP_TO_DATE, state)
+    }
+
+    @Test
     fun `en arriere-plan, seul ce qui n'est pas envoye part tout de suite`() {
         fixture.unlockAndSync()
         val connections = server.connections

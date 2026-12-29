@@ -14,7 +14,9 @@ import com.passwordmanager.sync.ConflictStrategy
 import com.passwordmanager.sync.RemoteException
 import com.passwordmanager.sync.SyncConflict
 import com.passwordmanager.sync.SyncState
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -53,7 +55,11 @@ class SyncViewModelTest {
     }
 
     @AfterEach
-    fun tearDown() = SessionHolder.lock()
+    fun tearDown() {
+        // SessionHolder est commun à tous les tests : un écran encore abonné ferait échouer les suivants.
+        viewModel.viewModelScope.cancel()
+        SessionHolder.lock()
+    }
 
     private fun automaticSync() {
         fixture.returnLater()
@@ -101,6 +107,35 @@ class SyncViewModelTest {
         fixture.server.refuseKey()
         automaticSync()
         assertNull(dialog)
+    }
+
+    @Test
+    fun `mot de passe change ailleurs, demande une fois par ouverture du coffre`() {
+        fixture.other.changePassword("Nouveau-Mot2Passe!")
+        fixture.other.sync()
+        automaticSync()
+        assertEquals(SyncDialog.Password(), dialog)
+        viewModel.dismiss()
+        automaticSync()
+        assertNull(dialog)
+
+        SessionHolder.lock()
+        fixture.unlockAndSync()
+        assertEquals(SyncDialog.Password(), dialog)
+        viewModel.confirmPassword("Nouveau-Mot2Passe!")
+        assertIs<SyncDialog.PasswordAdopted>(dialog)
+    }
+
+    @Test
+    fun `mot de passe change ailleurs, ne remplace pas ce qui est ouvert`() {
+        viewModel.openDetails()
+        fixture.other.changePassword("Nouveau-Mot2Passe!")
+        fixture.other.sync()
+        automaticSync()
+        assertEquals(SyncDialog.Details, dialog)
+        viewModel.dismiss()
+        automaticSync()
+        assertEquals(SyncDialog.Password(), dialog)
     }
 
     @Test

@@ -768,7 +768,7 @@ perdu.
 
 Le telephone et l'ordinateur doivent partir du **meme** coffre (copie du fichier `.enc`), sinon l'etat « Coffre different sur le serveur » s'affiche et rien n'est modifie.
 
-**Quand** : au deverrouillage, quelques secondes apres chaque enregistrement, toutes les 5 minutes, au retour dans l'application, et a la demande. En passant en arriere-plan, une modification pas encore envoyee part tout de suite, sans retarder le verrouillage. Rien ne tourne quand le coffre est verrouille.
+**Quand** : au deverrouillage, des chaque enregistrement, toutes les 5 minutes, au retour dans l'application, et a la demande. En passant en arriere-plan, une modification pas encore envoyee repart tout de suite, sans retarder le verrouillage. Si le systeme arrete l'application avant la fin de l'envoi (une a deux secondes), la modification reste dans le coffre du telephone et part au deverrouillage suivant. Rien ne tourne quand le coffre est verrouille.
 
 **Etat affiche sous les listes** (toucher pour l'explication, la derniere synchro et les actions) :
 
@@ -780,7 +780,7 @@ Le telephone et l'ordinateur doivent partir du **meme** coffre (copie du fichier
 | Erreur de synchro | Lire la cause. Si la cle SSH ou l'identite du serveur est en cause, plus aucun essai automatique n'est fait |
 | Coffre du serveur a verifier | Le coffre distant est absent, vide ou abime : il n'est ni utilise ni remplace sans confirmation |
 
-Une synchronisation automatique n'ouvre jamais de fenetre.
+Une synchronisation automatique n'ouvre pas de fenetre, sauf pour demander le mot de passe maitre change sur un autre appareil, une fois par ouverture du coffre.
 
 **Conflits** : une entree changee des deux cotes, ou supprimee d'un cote et modifiee de l'autre, attend un choix : version de cet appareil, version du serveur, ou les deux. Cela vaut pour les trois types. Les choix se font a la suite, puis s'appliquent ensemble. Quitter l'ecran reporte le choix ; les deux versions sont conservees. Les secrets sont masques par defaut et une cle privee n'est jamais affichee.
 

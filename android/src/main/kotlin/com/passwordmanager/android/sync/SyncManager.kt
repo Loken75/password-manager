@@ -84,7 +84,12 @@ class SyncManager(
     }
 
     override fun onSaved() {
-        active?.scheduler?.vaultSaved()
+        // Sans le regroupement de quelques secondes du PC : sur un téléphone, on enregistre et on
+        // quitte, et le système peut geler ou arrêter l'appli aussitôt.
+        active?.scheduler?.run {
+            vaultSaved()
+            flush()
+        }
     }
 
     override fun onLocking() {

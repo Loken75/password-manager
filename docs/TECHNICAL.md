@@ -1193,13 +1193,13 @@ update.enabled=true
 ### 12.1. Vue d'ensemble
 
 **Framework** : JUnit 5 (Jupiter) 5.14.2
-**Total** : **752 tests** (unitaires + integration) repartis sur les 3 modules
+**Total** : **758 tests** (unitaires + integration) repartis sur les 3 modules
 
 | Module Gradle | Tests | Framework |
 |---|---|---|
 | `:core` | 509 | JUnit 5 (Java) |
-| `:desktop` | 78 | JUnit 5 (Java, dont tests d'integration SFTP reels) |
-| `:android` | 165 | JUnit 5 (Kotlin, JVM local) |
+| `:desktop` | 81 | JUnit 5 (Java, dont tests d'integration SFTP reels) |
+| `:android` | 168 | JUnit 5 (Kotlin, JVM local) |
 
 > Note : la matrice detaillee ci-dessous est **indicative** et peut etre legerement en retard sur les compteurs reels par classe.
 
@@ -1248,11 +1248,12 @@ update.enabled=true
 | crypto/util | `SshHostKeyStoreTest` (android) | 10 | Empreinte SHA-256, parseKeyType, Match/Unknown/Changed, persistance, isolation hote:port (C2) |
 | **android** | `AutofillDomainMatcherTest` | 6 | Matching autofill : exact, sous-domaine, rejet parent/look-alike (R10) |
 | **android** | `PinningHostKeyRepositoryTest` | 5 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
-| **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest`, `SecretClipboardTest` | 42 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage, presse-papiers |
+| **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest`, `SecretClipboardTest` | 45 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage, presse-papiers |
 | **desktop** | `DesktopSyncSftpTest` | 19 | Deux PC sur un vrai SFTP : conflit, suppression, mot de passe changé, coupure, clé refusée, fermeture, verrouillage |
 | **desktop** | `KnownHostsTest` | 3 | Clé d'hôte inconnue, confirmée, changée |
 | **desktop** | `SyncViewsTest` | 10 | États, textes des deux langues, présentation des conflits |
 | **desktop** | `SshKeysTest` | 4 | Clés créées par l'application, utilisées par JSch |
+| **desktop** | `FatJarTest` | 3 | JAR livré : création de clés SSH, X25519 |
 | sync (core) | `SyncEngineTest` | 98 | Moteur commun : fusion, conflits, suppressions, coupures a chaque etape, verrou distant, mot de passe change ailleurs, distant douteux |
 | sync (core) | `SyncConvergenceTest` | 30 | Scenarios aleatoires a plusieurs appareils : convergence sans perte silencieuse |
 | sync (core) | `SyncSchedulerTest` | 25 | Declenchement, regroupement des enregistrements, reprise hors ligne, blocage |
@@ -1448,7 +1449,7 @@ password-manager/
         |           |-- sync/              # SyncViewModel, SyncStatusBar, SyncDialogs, ConflictResolutionScreen
         |           +-- components/         # PasswordStrengthBar, PasswordField, EntryCard, AppEntryCard,
         |                                   # ConfirmDialog, ImportExportDialog
-        +-- test/kotlin/com/passwordmanager/android/  # 145 tests (ViewModels + data : SshHostKeyStore, AutofillDomainMatcher, ... + helpers)
+        +-- test/kotlin/com/passwordmanager/android/  # 168 tests (ViewModels + data : SshHostKeyStore, AutofillDomainMatcher, ... + helpers)
             |-- test/                       # MainDispatcherExtension, FakeConfigRepository,
             |                               # FakeBiometricHelper, FakeWorkspaceManager, TestSessionHelper
             +-- ui/                         # LoginVM, GeneratorVM, EntryDetailVM, EntryEditVM,

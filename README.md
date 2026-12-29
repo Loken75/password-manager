@@ -240,8 +240,8 @@ Disponible sur **desktop** et **Android**.
 
 Les deux clients utilisent le même moteur (`SyncEngine`, dans `:core`), pour les trois types d'entrées :
 
-- Synchronisation automatique : au déverrouillage, quelques secondes après chaque enregistrement, puis toutes les cinq
-  minutes. Android synchronise aussi au retour dans l'application et au passage en arrière-plan.
+- Synchronisation automatique : au déverrouillage, quelques secondes après chaque enregistrement (aussitôt sur Android),
+  puis toutes les cinq minutes. Android synchronise aussi au retour dans l'application et au passage en arrière-plan.
 - Coffre local complet, utilisable hors ligne : les modifications partent au retour de la connexion. Le serveur ne voit
   que le fichier chiffré.
 - Fusion à trois voies par entrée (dernier état synchronisé, local, distant) : ce qui n'a changé que d'un côté est
@@ -399,7 +399,7 @@ password-manager/
 
 ### Tests
 
-**752 tests** unitaires et d'integration dans `:core` (509), `:desktop` (78) et `:android` (165) — dont des tests d'integration SFTP reels via un serveur embarque :
+**758 tests** unitaires et d'integration dans `:core` (509), `:desktop` (81) et `:android` (168) — dont des tests d'integration SFTP reels via un serveur embarque :
 
 | Module | Classe de test | Tests | Description |
 |---|---|:---:|---|
@@ -439,7 +439,7 @@ password-manager/
 | **android** | `SshHostKeyStoreTest` | 10 | Epinglage host-key SFTP : empreinte SHA-256, Match/Unknown/Changed, persistance (C2) |
 | **android** | `AutofillDomainMatcherTest` | 6 | Matching autofill : exact/sous-domaine, rejet parent et look-alike (R10) |
 | **android** | `PinningHostKeyRepositoryTest` | 5 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
-| **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest`, `SecretClipboardTest` | 42 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage, presse-papiers |
+| **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest`, `SecretClipboardTest` | 45 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage, presse-papiers |
 | **desktop** | `DesktopSyncSftpTest` | 19 | Deux PC sur un vrai SFTP : conflit, suppression, mot de passe changé, coupure, clé refusée, fermeture, verrouillage |
 | **desktop** | `KnownHostsTest` | 3 | Clé d'hôte inconnue, confirmée, changée |
 | **desktop** | `SyncViewsTest` | 10 | États, textes des deux langues, présentation des conflits |

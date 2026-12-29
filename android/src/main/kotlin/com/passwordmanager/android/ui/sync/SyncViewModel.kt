@@ -65,7 +65,9 @@ data class SyncUiState(
 
 /**
  * Décisions de synchro. N'ouvre un dialogue qu'après un geste de l'utilisateur : toucher l'état,
- * ou une synchro demandée à la main.
+ * ou une synchro demandée à la main. Seule exception, le mot de passe maître changé ailleurs, demandé
+ * une fois par ouverture du coffre : sinon l'ancien continue d'ouvrir ce téléphone sans qu'on sache
+ * pourquoi.
  */
 @HiltViewModel
 class SyncViewModel @Inject constructor(
@@ -84,6 +86,7 @@ class SyncViewModel @Inject constructor(
     val uiState: StateFlow<SyncUiState> = _uiState.asStateFlow()
 
     private var untrustedKey: UntrustedHostKeyException? = null
+    private var passwordAsked = false
 
     init {
         // UNDISPATCHED : abonné avant que l'utilisateur puisse demander une synchro.
@@ -91,8 +94,21 @@ class SyncViewModel @Inject constructor(
             syncManager.requestedReports.collect(::onRequestedReport)
         }
         viewModelScope.launch {
-            sessionHolder.isUnlockedFlow.collect { unlocked -> if (!unlocked) show(null) }
+            sessionHolder.isUnlockedFlow.collect { unlocked ->
+                if (!unlocked) {
+                    passwordAsked = false
+                    show(null)
+                }
+            }
         }
+        viewModelScope.launch {
+            info.collect { if (it?.passwordChangePending == true) askPasswordOnce() }
+        }
+    }
+
+    private fun askPasswordOnce() {
+        if (passwordAsked || _uiState.value.busy || _uiState.value.dialog != null) return
+        show(SyncDialog.Password())
     }
 
     // --- Demandes ---
@@ -238,6 +254,7 @@ class SyncViewModel @Inject constructor(
     /** Remplace le dialogue, puis efface les copies en clair de celui qui se ferme. */
     private fun show(dialog: SyncDialog?) {
         val previous = _uiState.value.dialog
+        if (dialog is SyncDialog.Password) passwordAsked = true
         _uiState.update { it.copy(dialog = dialog) }
         if (previous is SyncDialog.Conflicts && previous !== dialog) previous.items.forEach { it.wipe() }
         if (dialog !is SyncDialog.HostKey) untrustedKey = null
