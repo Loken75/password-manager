@@ -190,11 +190,7 @@ fun AppNavigation() {
             // ── Tab: Audit ──
             composable(Routes.TAB_AUDIT) {
                 SecurityAuditScreen(
-                    onBack = {},
-                    onEntryClick = { entryId ->
-                        navController.navigate(Routes.entryDetail(entryId))
-                    },
-                    showBackNavigation = false
+                    onEntryClick = { navController.navigate(Routes.entryDetail(it)) }
                 )
             }
 

@@ -198,7 +198,7 @@
     <string name="audit_title">Analyse de sécurité</string>
     <string name="audit_weak_passwords">Mots de passe faibles</string>
     <string name="audit_duplicate_passwords">Mots de passe réutilisés</string>
-    <string name="audit_old_passwords">Mots de passe anciens (> %1$d jours)</string>
+    <string name="audit_old_passwords">Mots de passe anciens</string>
     <string name="audit_no_issues">Aucun problème détecté</string>
     <string name="audit_issues_found">%1$d problème(s) détecté(s)</string>
 
@@ -257,12 +257,12 @@
     <string name="entry_favorite">Favoris</string>
 
     <!-- Détection de fuites HIBP -->
-    <string name="audit_breached_passwords">Mots de passe compromis (HIBP)</string>
+    <string name="audit_breached_passwords">Fuites connues</string>
     <string name="audit_breach_count">%1$d mot(s) de passe trouvé(s) dans des fuites de données</string>
     <string name="audit_breach_checking">Vérification des fuites connues…</string>
     <string name="audit_breach_error">Impossible de vérifier les fuites (erreur réseau)</string>
     <string name="audit_check_now">Vérifier</string>
-    <string name="audit_breach_hint">Appuyez sur « Vérifier » pour analyser vos mots de passe contre les fuites connues.</string>
+    <string name="audit_breach_hint">Appuyez sur « Vérifier » pour chercher vos mots de passe dans les fuites connues. Seuls les cinq premiers caractères d’une empreinte sont envoyés.</string>
 
     <!-- Audit — sections & stats -->
     <string name="audit_overview">Vue d\'ensemble</string>
@@ -275,14 +275,14 @@
     <string name="audit_stat_score">Score</string>
     <string name="audit_stat_to_fix">À corriger</string>
     <string name="audit_stat_strong">Forts</string>
-    <string name="audit_stat_unique">Uniques</string>
+    <string name="audit_stat_unique">Mots de passe uniques</string>
     <string name="audit_stat_categories">Catégories</string>
     <string name="audit_stat_favorites">Favoris</string>
-    <string name="audit_stat_no_url">Sans URL</string>
+    <string name="audit_stat_no_url">Sans site</string>
     <string name="audit_stat_no_email">Sans email</string>
-    <string name="audit_stat_added">Ajoutés (30 j)</string>
-    <string name="audit_stat_modified">Modifiés (30 j)</string>
-    <string name="audit_stat_oldest">Plus ancien</string>
+    <string name="audit_stat_added">Ajoutés depuis 30 jours</string>
+    <string name="audit_stat_modified">Modifiés depuis 30 jours</string>
+    <string name="audit_stat_oldest">Modification la plus ancienne</string>
     <string name="audit_age_days">%1$d j</string>
     <string name="audit_age_months">%1$d mois</string>
     <string name="audit_age_years">%1$d ans</string>
@@ -470,4 +470,21 @@
     <string name="generator_new">Nouveau</string>
     <string name="generator_shorter">Un caractère de moins</string>
     <string name="generator_longer">Un caractère de plus</string>
+
+    <!-- Audit -->
+    <string name="audit_fix_first">À corriger d’abord</string>
+    <string name="audit_nothing_to_review">Rien à revoir</string>
+    <plurals name="audit_to_review">
+        <item quantity="one">%1$d mot de passe à revoir</item>
+        <item quantity="many">%1$d de mots de passe à revoir</item>
+        <item quantity="other">%1$d mots de passe à revoir</item>
+    </plurals>
+    <string name="audit_score">Score : %1$d sur 20</string>
+    <string name="audit_weak_hint">Faibles ou moyens : les plus faciles à deviner.</string>
+    <string name="audit_duplicate_hint">Le même mot de passe ouvre plusieurs comptes : une seule fuite suffit pour tous.</string>
+    <string name="audit_old_hint">Inchangés depuis plus de %1$d jours.</string>
+    <string name="audit_none">Aucun pour le moment</string>
+    <string name="audit_not_checked">non vérifié</string>
+    <string name="audit_expanded">Déplié</string>
+    <string name="audit_collapsed">Replié</string>
 </resources>

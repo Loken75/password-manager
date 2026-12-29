@@ -35,6 +35,8 @@ data class SecurityAuditUiState(
     val score20: Int = 0,
     val score: Int = 0,
     val totalIssues: Int = 0,
+    /** Entrées à reprendre, comptées une fois même si elles cumulent plusieurs défauts. */
+    val toReview: Int = 0,
     // Composition
     val categoriesCount: Int = 0,
     val favoritesCount: Int = 0,
@@ -111,7 +113,8 @@ class SecurityAuditViewModel @Inject constructor(
         val oldest = all.mapNotNull { parseDate(it.updatedAt) }.minOrNull()
         val oldestAgeDays = oldest?.let { ChronoUnit.DAYS.between(it, today) }
 
-        val breached = _uiState.value.breachedEntries
+        // Une entrée supprimée depuis la vérification n'est plus à corriger.
+        val breached = _uiState.value.breachedEntries.mapNotNull { known -> all.find { it.id == known.id } }
         val totalIssues = weak.size + duplicates.size + old.size + breached.size
 
         _uiState.value = _uiState.value.copy(
@@ -131,9 +134,14 @@ class SecurityAuditViewModel @Inject constructor(
             addedLast30 = addedLast30,
             modifiedLast30 = modifiedLast30,
             oldestAgeDays = oldestAgeDays,
-            totalIssues = totalIssues
+            breachedEntries = breached,
+            totalIssues = totalIssues,
+            toReview = distinct(weak, duplicates, old, breached)
         )
     }
+
+    private fun distinct(vararg lists: List<PasswordEntry>): Int =
+        lists.flatMap { list -> list.map { it.id } }.toSet().size
 
     private fun parseDate(iso: String?): LocalDate? {
         if (iso == null || iso.length < 10) return null
@@ -155,9 +163,10 @@ class SecurityAuditViewModel @Inject constructor(
 
                 for (entry in allEntries) {
                     val password = entry.password ?: continue
-                    val count = HibpChecker.checkPassword(password)
-                    if (count > 0) {
-                        breached.add(entry)
+                    try {
+                        if (HibpChecker.checkPassword(password) > 0) breached.add(entry)
+                    } finally {
+                        SecureWiper.wipe(password)
                     }
                 }
 
@@ -169,7 +178,10 @@ class SecurityAuditViewModel @Inject constructor(
                     totalIssues = _uiState.value.weakEntries.size +
                         _uiState.value.duplicateEntries.size +
                         _uiState.value.oldEntries.size +
-                        breached.size
+                        breached.size,
+                    toReview = _uiState.value.run {
+                        distinct(weakEntries, duplicateEntries, oldEntries, breached)
+                    }
                 )
             } catch (e: CancellationException) {
                 throw e

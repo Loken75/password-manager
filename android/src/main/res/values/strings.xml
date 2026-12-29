@@ -198,7 +198,7 @@
     <string name="audit_title">Security Audit</string>
     <string name="audit_weak_passwords">Weak passwords</string>
     <string name="audit_duplicate_passwords">Duplicate passwords</string>
-    <string name="audit_old_passwords">Old passwords (> %1$d days)</string>
+    <string name="audit_old_passwords">Old passwords</string>
     <string name="audit_no_issues">No issues detected</string>
     <string name="audit_issues_found">%1$d issue(s) detected</string>
 
@@ -257,12 +257,12 @@
     <string name="entry_favorite">Favorites</string>
 
     <!-- HIBP Breach Detection -->
-    <string name="audit_breached_passwords">Breached passwords (HIBP)</string>
+    <string name="audit_breached_passwords">Known leaks</string>
     <string name="audit_breach_count">%1$d password(s) found in data breaches</string>
     <string name="audit_breach_checking">Checking against known breaches…</string>
     <string name="audit_breach_error">Could not check breaches (network error)</string>
     <string name="audit_check_now">Check</string>
-    <string name="audit_breach_hint">Tap “Check” to scan your passwords against known breaches.</string>
+    <string name="audit_breach_hint">Tap “Check” to look for your passwords in known leaks. Only the first five characters of a fingerprint are sent.</string>
 
     <!-- Audit — sections & stats -->
     <string name="audit_overview">Overview</string>
@@ -275,14 +275,14 @@
     <string name="audit_stat_score">Score</string>
     <string name="audit_stat_to_fix">To fix</string>
     <string name="audit_stat_strong">Strong</string>
-    <string name="audit_stat_unique">Unique</string>
+    <string name="audit_stat_unique">Unique passwords</string>
     <string name="audit_stat_categories">Categories</string>
     <string name="audit_stat_favorites">Favorites</string>
-    <string name="audit_stat_no_url">No URL</string>
+    <string name="audit_stat_no_url">Without a website</string>
     <string name="audit_stat_no_email">No email</string>
-    <string name="audit_stat_added">Added (30d)</string>
-    <string name="audit_stat_modified">Modified (30d)</string>
-    <string name="audit_stat_oldest">Oldest</string>
+    <string name="audit_stat_added">Added in the last 30 days</string>
+    <string name="audit_stat_modified">Modified in the last 30 days</string>
+    <string name="audit_stat_oldest">Oldest change</string>
     <string name="audit_age_days">%1$d d</string>
     <string name="audit_age_months">%1$d mo</string>
     <string name="audit_age_years">%1$d y</string>
@@ -468,4 +468,20 @@
     <string name="generator_new">New one</string>
     <string name="generator_shorter">One character less</string>
     <string name="generator_longer">One character more</string>
+
+    <!-- Audit -->
+    <string name="audit_fix_first">Fix first</string>
+    <string name="audit_nothing_to_review">Nothing to review</string>
+    <plurals name="audit_to_review">
+        <item quantity="one">%1$d password to review</item>
+        <item quantity="other">%1$d passwords to review</item>
+    </plurals>
+    <string name="audit_score">Score: %1$d out of 20</string>
+    <string name="audit_weak_hint">Weak or medium: the easiest to guess.</string>
+    <string name="audit_duplicate_hint">The same password opens several accounts: one leak is enough for all of them.</string>
+    <string name="audit_old_hint">Unchanged for more than %1$d days.</string>
+    <string name="audit_none">None for now</string>
+    <string name="audit_not_checked">not checked</string>
+    <string name="audit_expanded">Expanded</string>
+    <string name="audit_collapsed">Collapsed</string>
 </resources>
