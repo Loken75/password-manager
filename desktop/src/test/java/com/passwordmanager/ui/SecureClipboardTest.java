@@ -67,4 +67,23 @@ class SecureClipboardTest {
         Thread.sleep(400);
         assertEquals("ssh-ed25519 AAAA", content());
     }
+
+    /** Témoin du défaut : presse-papiers tenu par une autre appli à l'échéance, le secret y restait. */
+    @Test
+    void aBusyClipboardIsClearedLater() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger refusals = new java.util.concurrent.atomic.AtomicInteger();
+        Clipboard busy = new Clipboard("occupé") {
+            @Override public synchronized void setContents(Transferable contents, java.awt.datatransfer.ClipboardOwner owner) {
+                if (refusals.getAndUpdate(n -> Math.max(0, n - 1)) > 0) throw new IllegalStateException("occupé");
+                super.setContents(contents, owner);
+            }
+        };
+        SecureClipboard held = new SecureClipboard(() -> busy);
+        held.copy("s3cret".toCharArray());
+        refusals.set(2);
+        held.clearNow();
+        assertEquals("s3cret", busy.getData(DataFlavor.stringFlavor));
+        for (int i = 0; i < 100 && !"".equals(busy.getData(DataFlavor.stringFlavor)); i++) Thread.sleep(50);
+        assertEquals("", busy.getData(DataFlavor.stringFlavor));
+    }
 }

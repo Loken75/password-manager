@@ -20,11 +20,15 @@ public final class SecureClipboard {
         new SecureClipboard(() -> Toolkit.getDefaultToolkit().getSystemClipboard());
 
     private final Supplier<Clipboard> clipboard;
+    /** Sous Windows, une autre appli peut tenir le presse-papiers au moment de l'effacer. */
+    private final Timer retrying = new Timer(500, e -> clearNow());
+    private WipingTransferable copied;
     private final Timer clearing = new Timer(DEFAULT_CLEAR_SECONDS * 1000, e -> clearNow());
 
     SecureClipboard(Supplier<Clipboard> clipboard) {
         this.clipboard = clipboard;
         clearing.setRepeats(false);
+        retrying.setRepeats(false);
     }
 
     /** Délai avant effacement ; vaut pour la prochaine copie. */
@@ -54,20 +58,26 @@ public final class SecureClipboard {
         if (data == null || data.length == 0) return;
         WipingTransferable contents = new WipingTransferable(data.clone());
         clipboard.get().setContents(contents, contents);
+        copied = contents;
+        retrying.stop();
         clearing.restart();
     }
 
     void copyKept(String text) {
         clearing.stop();
+        retrying.stop();
         clipboard.get().setContents(new StringSelection(text), null);
+        copied = null;
     }
 
     void clearNow() {
         clearing.stop();
         try {
             clipboard.get().setContents(new StringSelection(""), null);
-        } catch (Exception ignored) {
-            // Clipboard may not be accessible
+            copied = null;
+        } catch (Exception e) {
+            // Occupé : réessayer tant que notre copie y est encore.
+            if (copied != null && !copied.isWiped()) retrying.restart();
         }
     }
 
@@ -96,6 +106,8 @@ public final class SecureClipboard {
         WipingTransferable(char[] data) {
             this.data = data;
         }
+
+        synchronized boolean isWiped() { return data == null; }
 
         @Override
         public DataFlavor[] getTransferDataFlavors() {
