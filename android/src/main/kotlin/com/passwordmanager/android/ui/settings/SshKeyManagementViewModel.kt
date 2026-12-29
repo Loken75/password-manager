@@ -125,7 +125,7 @@ class SshKeyManagementViewModel @Inject constructor(
 
             val privateKey = SecureCharsets.toChars(pem)
             pem.fill(0)
-            val entry = SshKeyEntry(name, privateKey, publicOut.toString(Charsets.UTF_8), type, fingerprint)
+            val entry = SshKeyEntry(name, privateKey, String(publicOut.toByteArray(), Charsets.UTF_8), type, fingerprint)
             SecureWiper.wipe(privateKey)
 
             val vault = sessionHolder.vault ?: return

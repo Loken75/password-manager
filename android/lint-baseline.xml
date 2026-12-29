@@ -2,39 +2,6 @@
 <issues format="6" by="lint 8.7.3" type="baseline" client="gradle" dependencies="false" name="AGP (8.7.3)" variant="all" version="8.7.3">
 
     <issue
-        id="NewApi"
-        message="Call requires API level 33 (current min is 26): `java.io.ByteArrayOutputStream#toString`"
-        errorLine1="                val pubString = pubOut.toString(Charsets.UTF_8)"
-        errorLine2="                                       ~~~~~~~~">
-        <location
-            file="src/main/kotlin/com/passwordmanager/android/ui/settings/SshKeyManagementViewModel.kt"
-            line="87"
-            column="40"/>
-    </issue>
-
-    <issue
-        id="NewApi"
-        message="Call requires API level 33 (current min is 26): `java.io.ByteArrayOutputStream#toString`"
-        errorLine1="                val entry = SshKeyEntry(name, privChars, pubOut.toString(Charsets.UTF_8), type, fingerprint)"
-        errorLine2="                                                                ~~~~~~~~">
-        <location
-            file="src/main/kotlin/com/passwordmanager/android/ui/settings/SshKeyManagementViewModel.kt"
-            line="130"
-            column="65"/>
-    </issue>
-
-    <issue
-        id="NewApi"
-        message="Call requires API level 33 (current min is 26): `java.io.ByteArrayOutputStream#toString`"
-        errorLine1="                val entry = SshKeyEntry(name, privChars, pubOut.toString(Charsets.UTF_8), type, fingerprint)"
-        errorLine2="                                                                ~~~~~~~~">
-        <location
-            file="src/main/kotlin/com/passwordmanager/android/ui/settings/SshKeyManagementViewModel.kt"
-            line="177"
-            column="65"/>
-    </issue>
-
-    <issue
         id="UnusedAttribute"
         message="Attribute `localeConfig` is only used in API level 33 and higher (current min is 26)"
         errorLine1="        android:localeConfig=&quot;@xml/locales_config&quot;"
