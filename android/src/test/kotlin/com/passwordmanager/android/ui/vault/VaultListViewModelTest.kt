@@ -1,5 +1,6 @@
 package com.passwordmanager.android.ui.vault
 
+import androidx.lifecycle.viewModelScope
 import com.passwordmanager.android.data.FaviconCache
 import com.passwordmanager.android.data.FaviconRepository
 import com.passwordmanager.android.data.SecretClipboard
@@ -20,6 +21,7 @@ import com.passwordmanager.vault.Vault
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -41,6 +43,7 @@ class VaultListViewModelTest {
 
     private lateinit var vault: Vault
     private lateinit var viewModel: VaultListViewModel
+    private val opened = mutableListOf<VaultListViewModel>()
     private val system = FakeSystemClipboard()
     // Sans serveur, une compilation de debug ajoute ses exemples.
     private val config = FakeConfigRepository().apply { setStorageMode(StorageMode.REMOTE) }
@@ -63,10 +66,14 @@ class VaultListViewModelTest {
     private fun newViewModel() = VaultListViewModel(
         SessionHolder, config, FaviconRepository(FaviconService(tempDir.resolve("icones").toString())), FaviconCache(),
         SecretClipboard(system, CoroutineScope(UnconfinedTestDispatcher())) { 30 }
-    )
+    ).also { opened += it }
 
     @AfterEach
-    fun tearDown() = SessionHolder.lock()
+    fun tearDown() {
+        // SessionHolder est commun à tous les tests : ne pas y laisser d'écran abonné.
+        opened.forEach { it.viewModelScope.cancel() }
+        SessionHolder.lock()
+    }
 
     private fun id(title: String) = state.rows.single { it.title == title }.id
 
