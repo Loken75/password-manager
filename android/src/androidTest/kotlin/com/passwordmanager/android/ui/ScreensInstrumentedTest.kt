@@ -226,7 +226,7 @@ class ScreensInstrumentedTest {
     fun lesConflitsGardentLeBoutonAppliquerALEcran() {
         show { ConflictResolutionScreen(emptyList(), emptyMap(), changed = false, enabled = true, { _, _ -> }, {}, {}, {}) }
         rule.onNodeWithText(text(R.string.sync_conflicts_apply), substring = true).assertInsideScreen()
-        rule.onNodeWithText(text(R.string.sync_conflicts_all_remote)).assertTouchable()
+        rule.onNodeWithText(text(R.string.sync_conflicts_all_remote)).performScrollTo().assertTouchable()
         rule.onRoot().assertIsDisplayed()
     }
 
