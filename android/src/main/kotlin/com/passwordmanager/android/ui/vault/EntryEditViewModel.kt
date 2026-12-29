@@ -33,7 +33,11 @@ data class EntryEditUiState(
     val error: String? = null,
     /** La synchro a changé cette entrée depuis l'ouverture : demander avant d'enregistrer. */
     val received: EntryEdit.Change? = null
-)
+) {
+    /** Même saisie, sans compter ce que l'écran affiche autour. */
+    fun sameInput(other: EntryEditUiState): Boolean =
+        copy(error = other.error, received = other.received, categories = other.categories) == other
+}
 
 @HiltViewModel
 class EntryEditViewModel @Inject constructor(
@@ -47,6 +51,9 @@ class EntryEditViewModel @Inject constructor(
     val uiState: StateFlow<EntryEditUiState> = _uiState.asStateFlow()
 
     private var isLoaded = false
+
+    /** Le formulaire tel qu'ouvert, pour savoir s'il y a une saisie à perdre. */
+    private var opened = EntryEditUiState()
 
     /** Entrée ouverte ; `null` pour une nouvelle. La saisie n'y est versée qu'à l'enregistrement. */
     private var edit: EntryEdit<PasswordEntry>? = null
@@ -62,6 +69,7 @@ class EntryEditViewModel @Inject constructor(
             categories = categories,
             category = categories.find { it.equals("Other", ignoreCase = true) || it.equals("Autre", ignoreCase = true) } ?: categories.lastOrNull() ?: ""
         )
+        opened = _uiState.value
     }
 
     private fun formOf(entry: PasswordEntry, categories: List<String>): EntryEditUiState {
@@ -112,8 +120,12 @@ class EntryEditViewModel @Inject constructor(
     override fun onCleared() {
         super.onCleared()
         _uiState.update { it.copy(password = "") }
+        opened = EntryEditUiState()
         edit?.close()
     }
+
+    /** Vrai si quitter perdrait une saisie. */
+    fun isEdited(state: EntryEditUiState): Boolean = !state.sameInput(opened)
 
     // --- Réponses à [EntryEditUiState.received] ---
 
@@ -138,6 +150,7 @@ class EntryEditViewModel @Inject constructor(
         dismissReceived()
         if (!current.reload()) return false
         _uiState.value = formOf(current.draft, _uiState.value.categories)
+        opened = _uiState.value
         return true
     }
 

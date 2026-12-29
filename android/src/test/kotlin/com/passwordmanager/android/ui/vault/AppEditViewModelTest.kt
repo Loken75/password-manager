@@ -30,7 +30,9 @@ class AppEditViewModelTest {
         SessionHolder.vaultService!!.appService.addEntry(entry)
         val viewModel = AppEditViewModel(SessionHolder)
         viewModel.loadEntry(entry.id)
+        assertFalse(viewModel.isEdited(viewModel.uiState.value))
         viewModel.updateNotes("ma saisie")
+        assertTrue(viewModel.isEdited(viewModel.uiState.value))
         viewModel.loadEntry(entry.id)
         assertEquals("ma saisie", viewModel.uiState.value.notes)
 

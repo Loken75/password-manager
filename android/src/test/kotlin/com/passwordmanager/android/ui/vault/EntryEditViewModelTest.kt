@@ -137,6 +137,36 @@ class EntryEditViewModelTest {
         assertFalse(viewModel.uiState.value.favorite)
     }
 
+    // --- Quitter sans enregistrer ---
+
+    private fun isEdited() = viewModel.isEdited(viewModel.uiState.value)
+
+    @Test
+    fun `ouvrir n'est pas une saisie, taper en est une, revenir au texte de depart non`() {
+        viewModel.loadEntry(null)
+        assertFalse(isEdited())
+        viewModel.save()
+        assertFalse(isEdited(), "l'erreur affichée n'est pas une saisie")
+        viewModel.updateTitle("Banque")
+        assertTrue(isEdited())
+        viewModel.updateTitle("")
+        assertFalse(isEdited())
+        viewModel.setGeneratedPassword("généré")
+        assertTrue(isEdited())
+    }
+
+    @Test
+    fun `reprendre la version recue remet le depart`() {
+        val entry = openGmail()
+        assertTrue(isEdited())
+        entry.title = "Recu"
+        viewModel.save()
+        viewModel.useReceived()
+        assertFalse(isEdited())
+        viewModel.toggleFavorite()
+        assertTrue(isEdited())
+    }
+
     // --- Synchro pendant la saisie ---
 
     private fun openGmail(): PasswordEntry {

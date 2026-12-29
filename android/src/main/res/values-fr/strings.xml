@@ -443,4 +443,10 @@
         <item quantity="many">%d choix à faire</item>
         <item quantity="other">%d choix à faire</item>
     </plurals>
+
+    <!-- Quitter un formulaire modifié -->
+    <string name="edit_discard_title">Abandonner la saisie ?</string>
+    <string name="edit_discard_message">Vos changements ne sont pas enregistrés.</string>
+    <string name="edit_discard_confirm">Abandonner</string>
+    <string name="edit_discard_keep">Continuer</string>
 </resources>

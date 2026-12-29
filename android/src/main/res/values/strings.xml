@@ -441,4 +441,10 @@
         <item quantity="one">%d choice to make</item>
         <item quantity="other">%d choices to make</item>
     </plurals>
+
+    <!-- Quitter un formulaire modifié -->
+    <string name="edit_discard_title">Discard your changes?</string>
+    <string name="edit_discard_message">Your changes are not saved.</string>
+    <string name="edit_discard_confirm">Discard</string>
+    <string name="edit_discard_keep">Keep editing</string>
 </resources>

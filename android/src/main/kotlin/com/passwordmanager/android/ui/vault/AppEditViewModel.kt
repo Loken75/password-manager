@@ -22,7 +22,11 @@ data class AppEditUiState(
     val error: String? = null,
     /** La synchro a changé cette entrée depuis l'ouverture : demander avant d'enregistrer. */
     val received: EntryEdit.Change? = null
-)
+) {
+    /** Même saisie, sans compter ce que l'écran affiche autour. */
+    fun sameInput(other: AppEditUiState): Boolean =
+        copy(error = other.error, received = other.received) == other
+}
 
 @HiltViewModel
 class AppEditViewModel @Inject constructor(
@@ -34,6 +38,9 @@ class AppEditViewModel @Inject constructor(
 
     private var isLoaded = false
 
+    /** Le formulaire tel qu'ouvert, pour savoir s'il y a une saisie à perdre. */
+    private var opened = AppEditUiState()
+
     /** Entrée ouverte ; `null` pour une nouvelle. La saisie n'y est versée qu'à l'enregistrement. */
     private var edit: EntryEdit<AppEntry>? = null
 
@@ -43,6 +50,7 @@ class AppEditViewModel @Inject constructor(
         isLoaded = true
         val service = sessionHolder.vaultService?.appService ?: return
         edit = entryId?.let { EntryEdit.open(service, it) }?.also { _uiState.value = formOf(it.draft) }
+        opened = _uiState.value
     }
 
     private fun formOf(entry: AppEntry): AppEditUiState {
@@ -84,8 +92,12 @@ class AppEditViewModel @Inject constructor(
     override fun onCleared() {
         super.onCleared()
         _uiState.update { it.copy(pin = "") }
+        opened = AppEditUiState()
         edit?.close()
     }
+
+    /** Vrai si quitter perdrait une saisie. */
+    fun isEdited(state: AppEditUiState): Boolean = !state.sameInput(opened)
 
     // --- Réponses à [AppEditUiState.received] ---
 
@@ -110,6 +122,7 @@ class AppEditViewModel @Inject constructor(
         dismissReceived()
         if (!current.reload()) return false
         _uiState.value = formOf(current.draft)
+        opened = _uiState.value
         return true
     }
 

@@ -1,5 +1,6 @@
 package com.passwordmanager.android.ui.vault
 
+import com.passwordmanager.android.ui.components.rememberLeaveForm
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +33,7 @@ fun AppEditScreen(
     LaunchedEffect(entryId) { viewModel.loadEntry(entryId) }
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val leave = rememberLeaveForm(viewModel.isEdited(state), onBack)
 
     state.received?.let { change ->
         ReceivedChangeDialog(
@@ -53,7 +55,7 @@ fun AppEditScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = leave) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                     }
                 },
