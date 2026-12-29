@@ -90,7 +90,8 @@ fun ChangeMasterPasswordScreen(
                 value = state.confirmPassword,
                 onValueChange = { viewModel.updateConfirmPassword(it) },
                 label = stringResource(R.string.security_confirm_password),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                onDone = viewModel::changePassword
             )
 
             Spacer(modifier = Modifier.height(8.dp))

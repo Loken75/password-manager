@@ -256,7 +256,8 @@ fun LoginScreen(
                         onValueChange = { viewModel.updatePassword(it) },
                         label = stringResource(R.string.login_password),
                         modifier = Modifier.fillMaxWidth(),
-                        isError = errorMessage != null
+                        isError = errorMessage != null,
+                        onDone = { viewModel.login(onLoginSuccess) }
                     )
 
                     if (errorMessage != null) {
@@ -478,7 +479,8 @@ private fun CreateUserDialog(
                     value = state.newPasswordConfirm,
                     onValueChange = onConfirmChange,
                     label = stringResource(R.string.security_confirm_password),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    onDone = onCreate
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(

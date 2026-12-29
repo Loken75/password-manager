@@ -10,6 +10,7 @@ import com.passwordmanager.android.test.FakeConfigRepository
 import com.passwordmanager.android.test.FakeWorkspaceManager
 import com.passwordmanager.android.test.MainDispatcherExtension
 import com.passwordmanager.android.test.SyncFixture
+import com.passwordmanager.android.test.eventually
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -53,6 +54,24 @@ class LoginViewModelTest {
         repo.createVault("testuser", TEST_PASSWORD.toCharArray(), listOf("Email", "Work"))
 
         viewModel = LoginViewModel(repo, SessionHolder, biometricHelper, configRepo, workspaceManager, syncFixture.manager, Dispatchers.Unconfined)
+    }
+
+    /** La touche du clavier appelle la connexion même quand le bouton est grisé. */
+    @Test
+    fun `valider pendant l'attente imposee ne fait rien`() {
+        repeat(3) {
+            viewModel.updatePassword("faux")
+            viewModel.login {}
+            eventually { !viewModel.uiState.value.isLoading }
+        }
+        viewModel.updatePassword("faux")
+        viewModel.login {}
+        assertTrue(viewModel.uiState.value.isRateLimited)
+        viewModel.updatePassword(TEST_PASSWORD)
+        viewModel.login {}
+        assertTrue(viewModel.uiState.value.isRateLimited)
+        assertNull(viewModel.uiState.value.error, "rien n'est relancé")
+        assertFalse(SessionHolder.isUnlocked())
     }
 
     @AfterEach
