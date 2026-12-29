@@ -88,7 +88,8 @@ sidebar desktop, en simple puce grise. La palette `category.*` (10 teintes) est
 Familles : `Atkinson Hyperlegible Next` pour les textes, `Atkinson Hyperlegible Mono` pour les
 secrets, identifiants et empreintes. Elles sont dessinées pour que O et 0, ou I, l, 1 et | ne se
 confondent pas. Embarquées dans les deux applis avec leur licence (OFL) ; un caractère absent vient
-des polices du système.
+des polices du système. Exception : macOS garde ses polices, car Java n'y complète pas une police
+embarquée.
 
 ## Forme (rayons)
 

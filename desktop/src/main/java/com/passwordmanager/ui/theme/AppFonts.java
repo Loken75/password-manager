@@ -1,6 +1,7 @@
 package com.passwordmanager.ui.theme;
 
 import com.formdev.flatlaf.FlatLaf;
+import com.formdev.flatlaf.util.SystemInfo;
 
 import javax.swing.UIManager;
 import java.awt.Font;
@@ -15,6 +16,8 @@ import java.util.logging.Logger;
  * Atkinson Hyperlegible, dessinée pour que O et 0, ou I, l, 1 et | ne se confondent pas : Next pour
  * les textes, Mono pour les secrets et les identifiants. Un caractère absent de ces polices vient de
  * celles du système. Fichiers et licence (OFL) sous {@code resources/fonts/}.
+ * <p>macOS garde ses propres polices : Java n'y complète pas une police embarquée, et un titre en
+ * cyrillique ou en japonais deviendrait une suite de carrés.
  */
 public final class AppFonts {
     public static final String TEXT = "Atkinson Hyperlegible Next";
@@ -34,6 +37,7 @@ public final class AppFonts {
 
     /** À appeler avant d'installer le thème. Si une police manque, celle du système reste. */
     public static void install() {
+        if (SystemInfo.isMacOS) return;
         GraphicsEnvironment environment = GraphicsEnvironment.getLocalGraphicsEnvironment();
         for (String file : FILES) {
             try (InputStream in = AppFonts.class.getResourceAsStream("/fonts/" + file)) {
