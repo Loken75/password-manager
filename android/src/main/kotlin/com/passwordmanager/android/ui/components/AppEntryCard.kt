@@ -1,5 +1,7 @@
 package com.passwordmanager.android.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.passwordmanager.android.R
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -134,7 +136,9 @@ fun AppEntryCard(
                 ) {
                     Icon(
                         imageVector = if (entry.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
-                        contentDescription = null,
+                        contentDescription = stringResource(
+                            if (entry.isFavorite) R.string.favorite_remove else R.string.favorite_add
+                        ),
                         tint = if (entry.isFavorite) MaterialTheme.appColors.favorite else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )

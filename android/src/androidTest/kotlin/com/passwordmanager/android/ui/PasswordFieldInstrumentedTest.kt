@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.passwordmanager.android.R
 import com.passwordmanager.android.ui.components.PasswordField
 import org.junit.Rule
 import org.junit.Test
@@ -44,9 +46,9 @@ class PasswordFieldInstrumentedTest {
         composeRule.onNodeWithText("Master password").assertIsDisplayed()
         composeRule.onNodeWithText("Master password").performTextInput("hunter2")
 
-        // Field starts masked: the toggle offers to "Show password".
-        composeRule.onNodeWithContentDescription("Show password").performClick()
-        // After tapping, it flips to offering "Hide password".
-        composeRule.onNodeWithContentDescription("Hide password").assertIsDisplayed()
+        // Masqué au départ : le bouton propose d'afficher, dans la langue du téléphone.
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        composeRule.onNodeWithContentDescription(context.getString(R.string.field_show, "Master password")).performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.field_hide, "Master password")).assertIsDisplayed()
     }
 }

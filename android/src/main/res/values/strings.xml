@@ -255,7 +255,6 @@
 
     <!-- Favorites -->
     <string name="entry_favorite">Favorites</string>
-    <string name="entry_toggle_favorite">Toggle favorite</string>
 
     <!-- HIBP Breach Detection -->
     <string name="audit_breached_passwords">Breached passwords (HIBP)</string>
@@ -447,4 +446,11 @@
     <string name="edit_discard_message">Your changes are not saved.</string>
     <string name="edit_discard_confirm">Discard</string>
     <string name="edit_discard_keep">Keep editing</string>
+
+    <!-- Descriptions lues par TalkBack ; %1$s : nom du champ -->
+    <string name="common_back">Back</string>
+    <string name="field_show">Show: %1$s</string>
+    <string name="field_hide">Hide: %1$s</string>
+    <string name="favorite_add">Add to favorites</string>
+    <string name="favorite_remove">Remove from favorites</string>
 </resources>

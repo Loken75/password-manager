@@ -255,7 +255,6 @@
 
     <!-- Favoris -->
     <string name="entry_favorite">Favoris</string>
-    <string name="entry_toggle_favorite">Basculer favori</string>
 
     <!-- Détection de fuites HIBP -->
     <string name="audit_breached_passwords">Mots de passe compromis (HIBP)</string>
@@ -449,4 +448,11 @@
     <string name="edit_discard_message">Vos changements ne sont pas enregistrés.</string>
     <string name="edit_discard_confirm">Abandonner</string>
     <string name="edit_discard_keep">Continuer</string>
+
+    <!-- Descriptions lues par TalkBack ; %1$s : nom du champ -->
+    <string name="common_back">Retour</string>
+    <string name="field_show">Afficher : %1$s</string>
+    <string name="field_hide">Masquer : %1$s</string>
+    <string name="favorite_add">Ajouter aux favoris</string>
+    <string name="favorite_remove">Retirer des favoris</string>
 </resources>

@@ -56,7 +56,7 @@ fun AppEditScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = leave) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 actions = {
@@ -64,7 +64,9 @@ fun AppEditScreen(
                         IconButton(onClick = { viewModel.toggleFavorite() }) {
                             Icon(
                                 imageVector = if (state.favorite) Icons.Default.Star else Icons.Default.StarBorder,
-                                contentDescription = stringResource(R.string.entry_toggle_favorite),
+                                contentDescription = stringResource(
+                                    if (state.favorite) R.string.favorite_remove else R.string.favorite_add
+                                ),
                                 tint = if (state.favorite) MaterialTheme.appColors.favorite else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }

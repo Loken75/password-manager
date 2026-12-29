@@ -1,5 +1,7 @@
 package com.passwordmanager.android.ui.components
 
+import androidx.compose.ui.res.stringResource
+import com.passwordmanager.android.R
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
@@ -38,7 +40,9 @@ fun PasswordField(
                 Icon(
                     imageVector = if (reveal.visible) Icons.Default.VisibilityOff
                         else Icons.Default.Visibility,
-                    contentDescription = if (reveal.visible) "Hide password" else "Show password"
+                    contentDescription = stringResource(
+                        if (reveal.visible) R.string.field_hide else R.string.field_show, label
+                    )
                 )
             }
         }

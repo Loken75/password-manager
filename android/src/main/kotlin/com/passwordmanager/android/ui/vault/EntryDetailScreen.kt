@@ -53,7 +53,7 @@ fun EntryDetailScreen(
                 title = { Text(entry?.title ?: "") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 actions = {
@@ -62,7 +62,9 @@ fun EntryDetailScreen(
                         IconButton(onClick = { viewModel.toggleFavorite(entryId) }) {
                             Icon(
                                 imageVector = if (entry.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
-                                contentDescription = stringResource(R.string.entry_toggle_favorite),
+                                contentDescription = stringResource(
+                                    if (entry.isFavorite) R.string.favorite_remove else R.string.favorite_add
+                                ),
                                 tint = if (entry.isFavorite) MaterialTheme.appColors.favorite else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -193,7 +195,9 @@ fun EntryDetailScreen(
                         Icon(
                             imageVector = if (reveal.visible) Icons.Default.VisibilityOff
                                 else Icons.Default.Visibility,
-                            contentDescription = stringResource(R.string.entry_show_password)
+                            contentDescription = stringResource(
+                                if (reveal.visible) R.string.field_hide else R.string.field_show, stringResource(R.string.entry_password)
+                            )
                         )
                     }
                 }

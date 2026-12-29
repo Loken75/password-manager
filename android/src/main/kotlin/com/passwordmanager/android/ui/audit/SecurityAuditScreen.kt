@@ -41,7 +41,7 @@ fun SecurityAuditScreen(
                 navigationIcon = {
                     if (showBackNavigation) {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                         }
                     }
                 }
