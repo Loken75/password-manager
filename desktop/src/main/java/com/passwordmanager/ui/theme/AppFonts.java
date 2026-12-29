@@ -24,6 +24,7 @@ public final class AppFonts {
     public static final String TEXT_SEMIBOLD = "Atkinson Hyperlegible Next SemiBold";
     public static final String MONO = "Atkinson Hyperlegible Mono";
 
+    private static final String MAC_MONO = "PT Mono";
     private static final Logger LOGGER = Logger.getLogger(AppFonts.class.getName());
     private static final String[] FILES = {
         "atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Regular.ttf",
@@ -37,7 +38,13 @@ public final class AppFonts {
 
     /** À appeler avant d'installer le thème. Si une police manque, celle du système reste. */
     public static void install() {
-        if (SystemInfo.isMacOS) return;
+        if (SystemInfo.isMacOS) {
+            // Fournie avec macOS. Dans Menlo, choisie sinon, O et Q se ressemblent trop.
+            if (MAC_MONO.equals(new Font(MAC_MONO, Font.PLAIN, 14).getFamily())) {
+                FlatLaf.setPreferredMonospacedFontFamily(MAC_MONO);
+            }
+            return;
+        }
         GraphicsEnvironment environment = GraphicsEnvironment.getLocalGraphicsEnvironment();
         for (String file : FILES) {
             try (InputStream in = AppFonts.class.getResourceAsStream("/fonts/" + file)) {
