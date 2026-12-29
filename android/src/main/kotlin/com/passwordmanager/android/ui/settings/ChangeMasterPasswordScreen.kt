@@ -1,22 +1,30 @@
 package com.passwordmanager.android.ui.settings
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.passwordmanager.android.R
+import com.passwordmanager.android.ui.components.BottomActions
 import com.passwordmanager.android.ui.components.PasswordField
 import com.passwordmanager.android.ui.components.PasswordStrengthBar
+import com.passwordmanager.android.ui.components.ScreenTopBar
+import com.passwordmanager.android.ui.components.screenPadding
+import com.passwordmanager.android.ui.theme.spacing
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChangeMasterPasswordScreen(
     onBack: () -> Unit,
@@ -24,7 +32,7 @@ fun ChangeMasterPasswordScreen(
     viewModel: ChangeMasterPasswordViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = androidx.compose.runtime.remember { SnackbarHostState() }
+    val snackbarHostState = remember { SnackbarHostState() }
 
     val successMsg = stringResource(R.string.security_password_changed)
 
@@ -46,22 +54,31 @@ fun ChangeMasterPasswordScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_change_master)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
+        bottomBar = {
+            BottomActions {
+                Button(
+                    onClick = viewModel::changePassword,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    enabled = !state.isLoading
+                ) {
+                    if (state.isLoading) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(8.dp))
                     }
+                    Text(stringResource(R.string.common_save))
                 }
-            )
+            }
+        },
+        topBar = {
+            ScreenTopBar(stringResource(R.string.settings_change_master), onBack)
         }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp)
+                .screenPadding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(MaterialTheme.spacing.screenEdge)
         ) {
             PasswordField(
                 value = state.oldPassword,
@@ -112,27 +129,11 @@ fun ChangeMasterPasswordScreen(
                 Text(
                     text = errorMessage,
                     color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Button(
-                onClick = { viewModel.changePassword() },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !state.isLoading
-            ) {
-                if (state.isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                Text(stringResource(R.string.common_save))
-            }
         }
     }
 }
