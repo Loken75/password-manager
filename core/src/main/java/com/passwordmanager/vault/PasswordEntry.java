@@ -41,6 +41,12 @@ public class PasswordEntry extends VaultItem {
         this.tags = (tags != null) ? new ArrayList<>(tags) : new ArrayList<>();
     }
 
+    /** L'identifiant, ou l'e-mail s'il est vide. */
+    @Override
+    public String getSubtitle() {
+        return username == null || username.isBlank() ? (email == null ? "" : email) : username;
+    }
+
     @Override
     public void wipe() {
         SecureWiper.wipe(password);
