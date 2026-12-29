@@ -106,7 +106,7 @@ Des scripts de lancement sont fournis dans `scripts/` :
   |               VaultManager, VaultStoreMigrator, VaultService (facade), BaseVaultService<T>,
   |               PasswordService, AppService, VaultImporter, VaultExporter, EntryFilter, SortField
   |-- vault/store/ VaultStore (abstraction stockage), FileVaultStore (java.nio.file)
-  |-- security/   HibpChecker (k-Anonymity API)
+  |-- security/   HibpChecker (k-Anonymity API), AuditReport
   |-- sync/       SyncEngine, SyncScheduler, ThreeWayMerger, EntryType, SyncStateStore,
   |               RemoteVaultRepository (interface), RemoteVaultWriter, EntryImporter, ConflictStrategy
   |-- config/     AppConfig, AppVersion, StorageMode, ThemeMode (modeles uniquement)
@@ -159,7 +159,7 @@ Main
                     |     |-- VaultBrowser (rubrique, recherche, tri, filtres, selection) ---- VaultQuery (core)
                     |     |-- EntryActions (toutes les actions) ---- EntryDialogs ---- PasswordForm, AppForm, SshKeyForm
                     |     +-- EntryListView OU EntryTableView ---- EntryDetailPanel ---- SecretFieldPanel, StrengthMeter
-                    |-- AuditPage ---- AuditReport, HibpChecker (core)
+                    |-- AuditPage ---- AuditReport et HibpChecker (core)
                     |-- SettingsPage ---- SyncSettingsPanel
                     +-- ConflictResolutionDialog (generique VaultItem)
 ```
@@ -629,7 +629,7 @@ Ce package et les fichiers de ressources `i18n/messages_{fr,en}.properties` sont
 | `EntryActions` | Toutes les actions sur les entrées choisies, appelées par les vues, les menus et le clavier. Une question posée (`Prompts`) laisse passer synchro et verrouillage : la cible est retenue avant, le coffre revérifié après |
 | `VaultPage`, `EntryView` | `VaultPage` assemble modèle, actions et vue, et change de vue sans toucher au reste. `EntryListView` (JList) et `EntryTableView` (JTable) ne font que dessiner. Elles retirent le Ctrl+C de Swing, qui copierait hors de `SecureClipboard` |
 | `EntryDetailPanel` | Détail d'une entrée, reconstruit à chaque changement : un secret montré est donc toujours remasqué |
-| `AuditPage`, `AuditReport` | Page Audit ; `AuditReport` calcule sans Swing. Vérification HIBP à la demande, hors EDT ; une réponse manquante n'est jamais présentée comme « aucune fuite » |
+| `AuditPage` | Page Audit ; les chiffres viennent d'`AuditReport` (:core), commun aux deux applis. Vérification HIBP à la demande, hors EDT ; une réponse manquante n'est jamais présentée comme « aucune fuite » |
 | `FormDialog`, `FormDialog.Form` | Fenêtre de saisie commune. Le contenu (`PasswordForm`, `AppForm`, `SshKeyForm`, `SshKeyDetailsForm`, `MasterPasswordForm`) est un panneau à part, testable sans écran ; il écrit l'erreur sous le champ (`FormField`) et efface ses secrets à toute fermeture |
 | `PasswordGeneratorForm` | Générateur, ouvert seul (copie) ou depuis un formulaire (remplit le champ) |
 | `ImportExportController` | Popup unifiee d'import/export (CSV, JSON, coffre chiffre .enc) avec champ mot de passe pour l'import chiffre. Lecture/ecriture de fichier et dechiffrement PBKDF2 du .enc executes hors EDT (`BackgroundTask`) ; l'acces au coffre vivant (parse/mutation/serialisation) reste sur l'EDT pour rester serialise avec la fusion de sync |
@@ -1187,13 +1187,13 @@ update.enabled=true
 ### 12.1. Vue d'ensemble
 
 **Framework** : JUnit 5 (Jupiter) 5.14.2
-**Total** : **904 tests** (unitaires + integration) repartis sur les 3 modules
+**Total** : **917 tests** (unitaires + integration) repartis sur les 3 modules
 
 | Module Gradle | Tests | Framework |
 |---|---|---|
-| `:core` | 532 | JUnit 5 (Java) |
-| `:desktop` | 159 | JUnit 5 (Java, dont tests d'integration SFTP reels) |
-| `:android` | 213 | JUnit 5 (Kotlin, JVM local) |
+| `:core` | 536 | JUnit 5 (Java) |
+| `:desktop` | 164 | JUnit 5 (Java, dont tests d'integration SFTP reels) |
+| `:android` | 217 | JUnit 5 (Kotlin, JVM local) |
 
 > Note : la matrice detaillee ci-dessous est **indicative** et peut etre legerement en retard sur les compteurs reels par classe.
 
@@ -1228,8 +1228,8 @@ update.enabled=true
 | **desktop** | `LanguageManagerTest` | 6 | Singleton, getString valide/manquant, setLanguage fr/en, getAvailableLanguages |
 | **desktop** | `AutoLockManagerTest` | 5 | Idempotence start, cleanup, lifecycle, listener |
 | util | `FaviconServiceTest` | 8 | Extraction domaine, cache disque, favicon null, validation image (anti-HTML) |
-| security | `HibpCheckerTest` | 5 | Null, vide, entree valide, caracteres speciaux, unicode |
-| **android** | `SecurityAuditViewModelTest` | 6 | Audit vide, mots de passe faibles, dupliques, anciens, totalIssues |
+| security | `HibpCheckerTest` | 8 | Null, vide, entree valide, caracteres speciaux, unicode |
+| **android** | `SecurityAuditViewModelTest` | 9 | Audit vide, mots de passe faibles, dupliques, anciens, totalIssues |
 | **android** | `EntryDetailViewModelTest` | 8 | Chargement existant/inconnu, toggle visibilite, suppression existant/inexistant |
 | util | `DateUtilsTest` | 6 | Format ISO 8601, round-trip, parsing valide/invalide/null |
 | crypto | `PasswordGeneratorTest` | 5 | Longueur, types de caracteres, exclusion ambigus |
@@ -1252,8 +1252,8 @@ update.enabled=true
 | sync (core) | `SyncConvergenceTest` | 30 | Scenarios aleatoires a plusieurs appareils : convergence sans perte silencieuse |
 | sync (core) | `SyncSchedulerTest` | 25 | Declenchement, regroupement des enregistrements, reprise hors ligne, blocage |
 | sync (core) | `EntryImporterTest` | 21 | Import d'un `.enc` sans rien ecraser (3 types) |
-| | autres classes | 168 | |
-| | | **904** | |
+| | autres classes | 175 | |
+| | | **917** | |
 
 ### 12.3. Infrastructure de test Android
 
@@ -1370,7 +1370,7 @@ password-manager/
 |       |   |-- config/                     # AppConfig, AppVersion, StorageMode, ThemeMode (modeles uniquement)
 |       |   |-- crypto/                     # CryptoService, EncryptionService, KeyDerivation, VaultSession,
 |       |   |                               # PasswordGenerator, PasswordStrengthAnalyzer, EncryptedPayload
-|       |   |-- security/                   # HibpChecker (k-Anonymity HIBP breach detection)
+|       |   |-- security/                   # HibpChecker (k-Anonymity HIBP), AuditReport (calcul de l'audit)
 |       |   |-- sync/                       # SyncEngine, SyncScheduler, ThreeWayMerger, EntryType, SyncStateStore,
 |       |   |                               # RemoteVaultRepository, RemoteVaultWriter, EntryImporter, ConflictStrategy
 |       |   |-- update/                     # UpdateChecker, UpdateInfo, VersionComparator
@@ -1384,7 +1384,7 @@ password-manager/
 |       |   |                               # VaultJsonCodec + JsonCharWriter/JsonCharReader (codec JSON, secrets en char[], R3)
 |       |   +-- vault/store/                 # VaultStore (abstraction stockage), FileVaultStore (java.nio.file, ecriture atomique)
 |       |-- main/resources/update.properties # Configuration du systeme de mise a jour
-|       +-- test/java/com/passwordmanager/  # 532 tests
+|       +-- test/java/com/passwordmanager/  # 536 tests
 |
 |-- desktop/                                # :desktop — interface Swing (Java 17)
 |   |-- build.gradle.kts
@@ -1402,7 +1402,7 @@ password-manager/
 |       |   +-- update/                     # DesktopUpdateManager
 |       |-- main/resources/i18n/            # messages_en.properties, messages_fr.properties
 |       |-- main/resources/icons/           # icon.png
-|       +-- test/java/com/passwordmanager/  # 159 tests (dont integration SFTP reelle + helper SftpTestServer)
+|       +-- test/java/com/passwordmanager/  # 164 tests (dont integration SFTP reelle + helper SftpTestServer)
 |
 +-- android/                                # :android — interface Compose (Kotlin 2.1)
     |-- build.gradle.kts                    # AGP 8.7.3, Compose BOM 2024.12, Hilt 2.54, minSdk 26
@@ -1442,7 +1442,7 @@ password-manager/
         |           |-- sync/              # SyncViewModel, SyncPill (et bandeau), SyncDialogs, ConflictResolutionScreen
         |           +-- components/         # Layout, PasswordField, SecretReveal, PasswordStrengthBar, FilterSheet,
         |                                   # LeaveForm, CopyFeedback, ConfirmDialog, ImportExportDialog
-        +-- test/kotlin/com/passwordmanager/android/  # 213 tests (ViewModels + data : SshHostKeyStore, AutofillDomainMatcher, ... + helpers)
+        +-- test/kotlin/com/passwordmanager/android/  # 217 tests (ViewModels + data : SshHostKeyStore, AutofillDomainMatcher, ... + helpers)
             |-- test/                       # MainDispatcherExtension, FakeConfigRepository,
             |                               # FakeBiometricHelper, FakeWorkspaceManager, TestSessionHelper
             +-- ui/                         # LoginVM, GeneratorVM, EntryDetailVM, EntryEditVM,

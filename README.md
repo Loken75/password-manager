@@ -403,7 +403,7 @@ password-manager/
 
 ### Tests
 
-**904 tests** unitaires et d'integration dans `:core` (532), `:desktop` (159) et `:android` (213) — dont des tests d'integration SFTP reels via un serveur embarque :
+**917 tests** unitaires et d'integration dans `:core` (536), `:desktop` (164) et `:android` (217) — dont des tests d'integration SFTP reels via un serveur embarque :
 
 | Module | Classe de test | Tests | Description |
 |---|---|:---:|---|
@@ -433,8 +433,8 @@ password-manager/
 | **desktop** | `LanguageManagerTest` | 6 | Singleton, getString, setLanguage, langues disponibles |
 | **desktop** | `AutoLockManagerTest` | 5 | Idempotence start, cleanup, lifecycle, listener |
 | util | `FaviconServiceTest` | 8 | Extraction domaine, cache disque, favicon null, validation image (anti-HTML) |
-| security | `HibpCheckerTest` | 5 | Null, vide, entree valide, caracteres speciaux, unicode |
-| **android** | `SecurityAuditViewModelTest` | 6 | Audit vide, faibles, dupliques, anciens, total |
+| security | `HibpCheckerTest` | 8 | Null, vide, entree valide, caracteres speciaux, unicode |
+| **android** | `SecurityAuditViewModelTest` | 9 | Audit vide, faibles, dupliques, anciens, total |
 | **android** | `EntryDetailViewModelTest` | 8 | Chargement, visibilite, suppression |
 | util | `DateUtilsTest` | 6 | ISO 8601, round-trip, parsing valide/invalide/null |
 | crypto | `PasswordGeneratorTest` | 5 | Longueur, types, exclusion ambigus |
@@ -452,8 +452,8 @@ password-manager/
 | sync | `SyncConvergenceTest` | 30 | Scenarios aleatoires a plusieurs appareils : convergence sans perte silencieuse |
 | sync | `SyncSchedulerTest` | 25 | Declenchement, regroupement des enregistrements, reprise hors ligne, blocage |
 | sync | `EntryImporterTest` | 21 | Import d'un `.enc` sans rien ecraser (3 types) |
-| | autres classes | 202 | |
-| | | **904** | |
+| | autres classes | 209 | |
+| | | **917** | |
 
 ---
 
