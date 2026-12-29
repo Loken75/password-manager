@@ -112,8 +112,11 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideSecretClipboard(@ApplicationContext context: Context): SecretClipboard =
-        SecretClipboard(AndroidSystemClipboard(context), CoroutineScope(SupervisorJob() + Dispatchers.Main))
+    fun provideSecretClipboard(@ApplicationContext context: Context, configRepository: ConfigRepository): SecretClipboard =
+        SecretClipboard(
+            AndroidSystemClipboard(context), CoroutineScope(SupervisorJob() + Dispatchers.Main),
+            configRepository::getClipboardClearSeconds
+        )
 
     @Provides
     @Singleton

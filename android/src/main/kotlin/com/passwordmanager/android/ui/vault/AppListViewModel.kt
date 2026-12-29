@@ -172,7 +172,7 @@ class AppListViewModel @Inject constructor(
         val entry = _uiState.value.entries.find { it.id == entryId } ?: return
         val pin = entry.pin ?: return
 
-        context.copySecret(String(pin), configRepo.getClipboardClearSeconds())
+        context.copySecret(String(pin))
         com.passwordmanager.util.SecureWiper.wipe(pin)
         _uiState.update { it.copy(message = "pin_copied") }
     }

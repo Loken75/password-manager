@@ -28,17 +28,22 @@ interface SystemClipboard {
  * l'utilisateur a copié autre chose depuis. Lié à l'appli, pas à l'écran qui copie : fermer celui-ci
  * n'annule pas l'effacement.
  */
-class SecretClipboard(private val system: SystemClipboard, private val scope: CoroutineScope) {
+class SecretClipboard(
+    private val system: SystemClipboard,
+    private val scope: CoroutineScope,
+    /** Délai réglé par l'utilisateur, relu à chaque copie : aucun écran ne le choisit. */
+    private val clearAfterSeconds: () -> Int
+) {
     private var pending = false
     private var clearJob: Job? = null
 
     @Synchronized
-    fun copy(secret: String, clearAfterSeconds: Int) {
+    fun copy(secret: String) {
         system.put(secret)
         pending = true
         clearJob?.cancel()
         clearJob = scope.launch {
-            delay(clearAfterSeconds * 1000L)
+            delay(clearAfterSeconds() * 1000L)
             clearOwn()
         }
     }
@@ -105,6 +110,6 @@ interface SecretClipboardEntryPoint {
     fun secretClipboard(): SecretClipboard
 }
 
-fun Context.copySecret(secret: String, clearAfterSeconds: Int = 30) =
+fun Context.copySecret(secret: String) =
     EntryPointAccessors.fromApplication(applicationContext, SecretClipboardEntryPoint::class.java)
-        .secretClipboard().copy(secret, clearAfterSeconds)
+        .secretClipboard().copy(secret)

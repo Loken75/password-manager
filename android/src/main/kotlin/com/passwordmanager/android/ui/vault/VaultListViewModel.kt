@@ -288,7 +288,7 @@ class VaultListViewModel @Inject constructor(
         val entry = _uiState.value.entries.find { it.id == entryId } ?: return
         val password = entry.password ?: return
 
-        context.copySecret(String(password), configRepo.getClipboardClearSeconds())
+        context.copySecret(String(password))
         _uiState.update { it.copy(message = "password_copied") }
     }
 
