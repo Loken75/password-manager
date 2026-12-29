@@ -12,6 +12,7 @@ import com.passwordmanager.android.data.FaviconCache
 import com.passwordmanager.android.data.FaviconRepository
 import com.passwordmanager.android.data.SessionHolder
 import com.passwordmanager.android.data.copySecret
+import com.passwordmanager.android.data.systemConfirmsCopy
 import com.passwordmanager.config.StorageMode
 import com.passwordmanager.sync.EntryImporter
 import com.passwordmanager.util.SecureWiper
@@ -289,7 +290,7 @@ class VaultListViewModel @Inject constructor(
         val password = entry.password ?: return
 
         context.copySecret(String(password))
-        _uiState.update { it.copy(message = "password_copied") }
+        if (!systemConfirmsCopy()) _uiState.update { it.copy(message = "password_copied") }
     }
 
     fun importCsv(uri: Uri) {

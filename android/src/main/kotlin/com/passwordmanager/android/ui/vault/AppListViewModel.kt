@@ -8,6 +8,7 @@ import com.passwordmanager.android.data.ConfigRepository
 import com.passwordmanager.android.data.DebugSampleData
 import com.passwordmanager.android.data.SessionHolder
 import com.passwordmanager.android.data.copySecret
+import com.passwordmanager.android.data.systemConfirmsCopy
 import com.passwordmanager.config.StorageMode
 import com.passwordmanager.vault.AppEntry
 import com.passwordmanager.vault.AppService
@@ -174,7 +175,7 @@ class AppListViewModel @Inject constructor(
 
         context.copySecret(String(pin))
         com.passwordmanager.util.SecureWiper.wipe(pin)
-        _uiState.update { it.copy(message = "pin_copied") }
+        if (!systemConfirmsCopy()) _uiState.update { it.copy(message = "pin_copied") }
     }
 
     fun clearMessage() {

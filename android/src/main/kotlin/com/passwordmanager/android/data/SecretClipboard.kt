@@ -3,6 +3,7 @@ package com.passwordmanager.android.data
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.os.PersistableBundle
 import android.util.Log
 import dagger.hilt.EntryPoint
@@ -22,6 +23,9 @@ interface SystemClipboard {
     /** Vrai si le contenu vient de [put] ; `null` si on ne peut pas le savoir. */
     fun holdsOurs(): Boolean?
 }
+
+/** À partir d'Android 13, le système montre ce qui vient d'être copié : un message de l'appli ferait double. */
+fun systemConfirmsCopy(sdk: Int = Build.VERSION.SDK_INT): Boolean = sdk >= Build.VERSION_CODES.TIRAMISU
 
 /**
  * Seul chemin pour copier un secret : il s'efface après un délai et au verrouillage, sauf si
