@@ -465,4 +465,9 @@
     <string name="entry_copied">Copié</string>
     <string name="entry_copy_pin">Copier le code</string>
     <string name="field_copy">Copier : %1$s</string>
+
+    <!-- Générateur -->
+    <string name="generator_new">Nouveau</string>
+    <string name="generator_shorter">Un caractère de moins</string>
+    <string name="generator_longer">Un caractère de plus</string>
 </resources>

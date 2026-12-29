@@ -184,11 +184,7 @@ fun AppNavigation() {
 
             // ── Tab: Generator ──
             composable(Routes.TAB_GENERATOR) {
-                GeneratorScreen(
-                    onBack = {},
-                    onUsePassword = null,
-                    showBackNavigation = false
-                )
+                GeneratorScreen()
             }
 
             // ── Tab: Audit ──
@@ -296,7 +292,6 @@ fun AppNavigation() {
                 val returnPassword = backStackEntry.arguments?.getBoolean("returnPassword") ?: false
                 GeneratorScreen(
                     onBack = { navController.popBackStack() },
-                    showBackNavigation = true,
                     onUsePassword = if (returnPassword) { password ->
                         GeneratedPasswordHolder.set(password.copyOf())
                         password.fill('\u0000')
