@@ -130,8 +130,8 @@ Des scripts de lancement sont fournis dans `scripts/` :
   |               BiometricHelper, SshHostKeyStore/SftpHostKeyVerifier, FaviconRepository/FaviconCache,
   |               DebugSampleData (builds debug only: seed idempotent d'exemples varies pour tester tris/filtres)
   |-- di/         AppModule (Hilt @Provides @Singleton)
-  |-- ui/         Compose screens + @HiltViewModel (login, vault, app, generator, settings, audit, sync)
-  |               VaultTabHost (HorizontalPager 2 pages + selecteur deroulant), AppListVM, AppEditVM, AppDetailVM
+  |-- ui/         Compose screens + @HiltViewModel (login, vault, generator, settings, transfer, audit, sync)
+  |               Une seule liste, une seule fiche et une seule saisie pour les mots de passe et les applications
   +-- update/     AndroidUpdateManager
 ```
 
@@ -191,22 +191,19 @@ MainActivity (extends AppCompatActivity, single Activity)
   +-- AppNavigation (NavHost)
         |-- LoginScreen / @HiltViewModel LoginViewModel
         |     +-- @Inject AndroidVaultRepository, SessionHolder
-        |-- VaultListScreen (VaultTabHost + HorizontalPager, 2 pages via selecteur deroulant)
-        |     |-- VaultListViewModel (@Inject SessionHolder, @ApplicationContext)
-        |     +-- AppListScreen / @HiltViewModel AppListViewModel
-        |           +-- @Inject SessionHolder
+        |-- VaultListScreen / @HiltViewModel VaultListViewModel
+        |     +-- @Inject SessionHolder, ConfigRepository, FaviconRepository, FaviconCache, SecretClipboard
         |-- EntryDetailScreen / @HiltViewModel EntryDetailViewModel
         |     +-- @Inject SessionHolder
         |-- EntryEditScreen / @HiltViewModel EntryEditViewModel
-        |     +-- @Inject SessionHolder (onCleared efface le password)
-        |-- AppDetailScreen / @HiltViewModel AppDetailViewModel
-        |     +-- @Inject SessionHolder
-        |-- AppEditScreen / @HiltViewModel AppEditViewModel
-        |     +-- @Inject SessionHolder (onCleared efface le pin)
+        |     +-- @Inject SessionHolder (onCleared efface le mot de passe ou le code)
         |-- GeneratorScreen / @HiltViewModel GeneratorViewModel
         |     +-- PasswordGenerator.generate()
         |-- SettingsScreen / @HiltViewModel SettingsViewModel
         |     +-- @Inject ConfigRepository, BiometricHelper, SessionHolder
+        |-- ServerSettingsScreen / SettingsViewModel (instance a part)
+        |-- TransferDialogs / @HiltViewModel TransferViewModel (import et export, dans les reglages)
+        |-- SyncDialogs / @HiltViewModel SyncViewModel (une instance pour toute l'activite)
         |-- CategoryManagementScreen / @HiltViewModel CategoryManagementViewModel
         |     +-- @Inject SessionHolder (addCategory, removeCategory with cascade)
         |-- ChangeMasterPasswordScreen / @HiltViewModel ChangeMasterPasswordViewModel
@@ -742,12 +739,12 @@ Emplacement : `~/.password-manager/data/.config_key`
 | Nettoyage de session | La DEK est detenue en clair sous forme de `byte[]` possede par `VaultSession` ; `destroy()` efface reellement (`SecureWiper.wipe`) la DEK, le sel, l'IV et la DEK chiffree. Le KEK derive du mot de passe est lui aussi manipule en `byte[]` (`KeyDerivation.deriveKeyBytes`) et efface en `finally` apres chaque operation dans `CryptoService`. **Limite JCA residuelle** : chaque operation cipher doit reconstruire un `SecretKeySpec` transitoire (`getDataKey()`), dont la copie interne des octets n'est pas effacable et subsiste jusqu'au GC ; cette exposition est de courte duree, contrairement a l'ancienne ou la DEK persistait toute la session. `getDataKey()` leve `IllegalStateException` apres destruction |
 | Nettoyage Swing | Insertion via `Document.insertString()` au lieu de `JPasswordField.setText(String)` pour minimiser l'interning. Les dialogues d'edition (mot de passe / PIN / cle SSH) capturent l'entree a la sauvegarde puis vident le champ secret a toute fermeture (annuler / sauver / X) et se disposent. **Best-effort** : le `GapContent` de Swing ne peut etre zeroe de facon fiable (JDK 17+ bloque la reflexion sur les internes `java.desktop`), donc le contenu est retire mais pas garanti reecrit |
 | Thread safety (coffre `:core`) | Tout acces a l'etat partage du `Vault` (services CRUD, mutateurs `Vault`, serialisation a la sauvegarde) est serialise sur un **moniteur unique** (l'instance `Vault`), evitant les races — p.ex. une sauvegarde concurrente avec l'application d'une fusion de sync |
-| Nettoyage ViewModel (Android) | `EntryEditViewModel.onCleared()`, `EntryDetailViewModel.onCleared()`, `AppDetailViewModel.onCleared()`, `ChangeMasterPasswordViewModel.onCleared()` et `SettingsViewModel.onCleared()` effacent les donnees sensibles de l'etat UI |
+| Nettoyage ViewModel (Android) | `EntryEditViewModel.onCleared()`, `EntryDetailViewModel.onCleared()`, `VaultListViewModel.onCleared()`, `ChangeMasterPasswordViewModel.onCleared()` et `SettingsViewModel.onCleared()` effacent les donnees sensibles de l'etat UI |
 | Biometrie AndroidKeyStore | Cle AES-256-GCM par utilisateur, `setUserAuthenticationRequired(true)`, `setInvalidatedByBiometricEnrollment(true)`. Le mot de passe maitre est chiffre/dechiffre via `CharBuffer`/`ByteBuffer` (sans intermediaire `String`) et stocke dans `EncryptedSharedPreferences`. L'inscription efface le `char[]` du mot de passe apres chiffrement |
 | Invalidation biometrique | Changement de mot de passe maitre → `configRepo.clearBiometricData()` + `biometricHelper.deleteKey()`. Changement d'empreinte → `KeyPermanentlyInvalidatedException` interceptee |
 | Thread safety SessionHolder | Champs `@Volatile` (`vault`, `session`, `vaultService`, `username`) + `@Synchronized` sur `unlock()`, `lock()`, `save()` |
 | Thread safety VaultListViewModel | la synchro vit dans `SyncManager` ; cache favicon borne (`MAX_FAVICONS=50`) |
-| Auto-masquage | Le mot de passe affiche se re-masque automatiquement apres 30 secondes |
+| Auto-masquage | Le mot de passe affiche se re-masque automatiquement apres 30 secondes. Android : `SecretReveal`, qui masque aussi au passage en arriere-plan ; les etats d'ecran des listes et des fiches ne contiennent pas de secret, lu seulement a l'affichage ou a la copie |
 
 **Frontieres `String` residuelles assumees.** Certaines API plateforme n'acceptent qu'un `String`, qui ne peut etre efface et subsiste en memoire jusqu'au GC. Ces expositions sont assumees comme limite connue (pertinentes seulement face a un attaquant capable de lire la memoire du processus : device roote, dump de tas) :
 
@@ -805,7 +802,7 @@ Hors de ces frontieres (edition/affichage/copie/import), les secrets restent en 
 - Android : `SecretClipboard` est le seul chemin pour copier un secret (ecrans, listes, generateur). Son delai est lie a l'application, pas a l'ecran, et repart a chaque copie ; il est perdu si le processus meurt
 - Android : chaque copie porte une marque (`ClipDescription.extras`). Au delai et a tout verrouillage, seul un contenu marque est efface. En arriere-plan, Android 10+ refuse la lecture : on efface alors dans le doute, si une copie faite ici n'a pas encore ete effacee
 - Android : `ACTION_SCREEN_OFF` efface toujours, coffre ouvert ou non
-- Android (API 33+) : flag `ClipDescription.EXTRA_IS_SENSITIVE` pour masquer le contenu copie dans la previsualisation systeme
+- Android (API 33+) : le systeme confirme lui-meme la copie, l'application n'ajoute pas de message ; flag `ClipDescription.EXTRA_IS_SENSITIVE` pour masquer le contenu copie dans la previsualisation systeme
 - Pas de fuite de threads : chaque timer est suivi et arrete avant d'en creer un nouveau
 - Effacement au verrouillage et a la fermeture
 
@@ -935,7 +932,7 @@ MainFrame                       (enregistre, puis DesktopSync.userSaved())
 | `SftpSettings` | Reglages de connexion figes. `SyncManager` garde ceux pris au deverrouillage ou en quittant l'ecran des parametres ; la saisie en cours n'est ni enregistree ni utilisee, sauf par « Tester la connexion » |
 | `SftpSyncSource` | Reglages SFTP enregistres, cle prise dans le coffre ouvert, identifiant du dossier de travail (`currentSpec()`) et de la connexion |
 | `DispatcherVaultThread` | Execute la fusion sur le thread principal et attend sa fin |
-| `SyncViewModel`, `SyncStatusBar`, `SyncDialogs`, `ConflictResolutionScreen` | Etat et decisions. Un dialogue ne s'ouvre qu'apres un geste de l'utilisateur |
+| `SyncViewModel`, `SyncPill`, `SyncBanner`, `SyncDialogs`, `ConflictResolutionScreen` | Etat et decisions. Une seule instance de `SyncViewModel`, tenue par `AppNavigation` ; ses dialogues ne se montrent que sur un onglet, jamais par-dessus une saisie. Un dialogue ne s'ouvre qu'apres un geste de l'utilisateur |
 
 - **Verrous** : moniteur de `SessionHolder`, puis enregistrement (`VaultManager`), puis moniteur du coffre. Le moteur ne prend jamais le premier. Le thread principal n'attend jamais le moteur : seules `resolveAll`, `getConflicts`, `confirmRemotePassword` et `keepLocalPassword` attendent, et elles sont appelees sur `Dispatchers.IO`.
 - **Verrouillage** : `SessionHolder.lock()` appelle `stop()` avant d'effacer le coffre et la session, sur tous les chemins.
@@ -946,7 +943,7 @@ MainFrame                       (enregistre, puis DesktopSync.userSaved())
 - **ED25519** : `SshCrypto` fournit a JSch les classes que l'Android n'a pas, avec Tink. L'echange de cles `curve25519` reste indisponible : le serveur doit aussi accepter `ecdh-sha2-nistp256`.
 - **Cle d'hote** : le type deja epingle est demande en premier.
 - **Dossier SAF** : l'ecriture n'y est pas atomique ; le fichier `.bak` sert de filet.
-- **Saisie concurrente** : `EntryEditViewModel` et `AppEditViewModel` utilisent `EntryEdit`, comme le PC.
+- **Saisie concurrente** : `EntryEditViewModel` utilise `EntryEdit`, comme le PC.
 
 ---
 
@@ -1035,41 +1032,40 @@ Un `Runtime.addShutdownHook` efface le coffre (`vault.wipe()`), detruit la sessi
 
 | Ecran | Composable | ViewModel | Description |
 |-------|-----------|-----------|-------------|
-| Login | `LoginScreen` | `LoginViewModel` | Dropdown utilisateurs, creation, anti brute-force, deverrouillage biometrique, detection auto des mises a jour (dialog + icone en haut a droite) |
-| Liste | `VaultListScreen` | `VaultListViewModel` | `VaultTabHost` avec `HorizontalPager` (2 pages : mots de passe, applications) selectionnees via un menu deroulant (`VaultPageSelector`) dans la TopAppBar. Recherche, filtres **multi-selection** (categories, force, dates, favoris), tri (incl. force et dates creation/modification, sens croissant/decroissant), menu d'actions partage (`VaultActionsMenu` : import/export/sync), selection multiple, favicons asynchrones, sync SFTP |
-| Liste apps | `AppListScreen` | `AppListViewModel` | Page applications : recherche, tri, filtres, selection multiple, operations en masse, et le meme menu d'actions partage (`VaultActionsMenu`) que les mots de passe (instance `VaultListViewModel` partagee) |
-| Detail | `EntryDetailScreen` | `EntryDetailViewModel` | Lecture seule (identifiant, email), URL cliquable, copier, supprimer |
-| Detail app | `AppDetailScreen` | `AppDetailViewModel` | Lecture seule application, copier username/pin, supprimer |
-| Edition | `EntryEditScreen` | `EntryEditViewModel` | Formulaire CRUD (identifiant, email), lien generateur |
-| Edition app | `AppEditScreen` | `AppEditViewModel` | Formulaire CRUD application (username, pin) |
+| Login | `LoginScreen` | `LoginViewModel` | Mot de passe d'abord, empreinte ; utilisateurs, dossier et creation dans une feuille ouverte par le nom du coffre. Anti brute-force, detection auto des mises a jour (dialog + icone en haut a droite) |
+| Liste | `VaultListScreen` | `VaultListViewModel` | Mots de passe et applications ensemble, par `VaultQuery` (`:core`) : recherche, puces de type et favoris, feuille de tri et de filtres (`VaultFilterSheet`), selection multiple (`VaultSelection`), copie par ligne (`VaultRowItem`), favicons du cache, pastille et bandeau de synchro |
+| Detail | `EntryDetailScreen` | `EntryDetailViewModel` | Lecture seule, deux types ; secret en premier, copies en bas, site ouvert en http ou https seulement (`webAddress`), dupliquer, supprimer |
+| Edition | `EntryEditScreen` | `EntryEditViewModel` | Formulaire des deux types, lien generateur, question avant de perdre une saisie (`LeaveForm`) |
 | Generateur | `GeneratorScreen` | `GeneratorViewModel` | Options, barre de force, copier/utiliser |
-| Parametres | `SettingsScreen` | `SettingsViewModel` | Theme, langue, auto-lock, clipboard, synchronisation SFTP, gestion des categories, activation biometrie |
+| Reglages | `SettingsScreen` | `SettingsViewModel`, `TransferViewModel` | Groupes Securite, Synchronisation, Apparence, Coffre ; import et export (`VaultTransfer`) |
+| Serveur | `ServerSettingsScreen` | `SettingsViewModel` | Mode de stockage, serveur, cle SSH, essai de connexion ; applique en quittant l'ecran |
 | Categories | `CategoryManagementScreen` | `CategoryManagementViewModel` | Ajout/suppression de categories avec validation et cascade |
 | Mot de passe | `ChangeMasterPasswordScreen` | `ChangeMasterPasswordViewModel` | Ancien/nouveau/confirmer, invalidation biometrique |
 | Cles SSH | `SshKeyManagementScreen` | `SshKeyManagementViewModel` | CRUD cles SSH (titre, cle privee, cle publique, type, empreinte) |
-| Audit | `SecurityAuditScreen` | `SecurityAuditViewModel` | Page en sections thematiques : **Vue d'ensemble** (cartes Score /20, A corriger, Forts), **A risque** (callouts repliables Faibles, Reutilises, Anciens, Compromis HIBP — bouton "Verifier" qui lance l'analyse et deplie), **Points forts** (liste forts + % uniques), **Composition** (categories, favoris), **Completude** (sans URL, sans email), **Activite** (ajoutes/modifies 30 j, plus ancien). `runAudit()` fait une seule passe de force (effacement securise des clones) et calcule toutes les stats |
-| Synchro | `SyncStatusBar`, `SyncDialogs`, `ConflictResolutionScreen` | `SyncViewModel` | Etat sous les listes, explications, conflits (tous types, suppressions comprises), nouveau mot de passe maitre, cle d'hote |
+| Audit | `SecurityAuditScreen` | `SecurityAuditViewModel` | Nombre de mots de passe a revoir et score /20, puis volets repliables « A corriger d'abord » (fuites HIBP, faibles, reutilises, anciens), points forts, composition, activite. `runAudit()` fait une seule passe de force (effacement securise des clones) et calcule toutes les stats |
+| Synchro | `SyncPill`, `SyncBanner`, `SyncDialogs`, `ConflictResolutionScreen` | `SyncViewModel` | Etat, explications, conflits (tous types, suppressions comprises, dates des versions), nouveau mot de passe maitre, cle d'hote |
 
 #### Composants reutilisables (`ui/components/`)
 
 | Composant | Role |
 |-----------|------|
 | `PasswordStrengthBar` | Barre animee de force (rouge/orange/vert/bleu) |
-| `BentoDashboard` | Rangee de statistiques en haut de la page mots de passe : **Entrees** (total), **Favoris** (nombre de favoris) et **Securite** (note sur 20, derivee de la force moyenne). Calcule sur **tout le coffre** (liste complete `allEntries`, pas la vue filtree), donc le score est identique a celui de l'ecran Audit. Un appui sur une carte affiche une bulle d'explication (refermee au tap exterieur ou apres 5 s) |
-| `VaultPageSelector` | Menu deroulant de la TopAppBar pour basculer entre les pages **Mots de passe** et **Applications** (pilote le `HorizontalPager`) ; remplace l'ancienne `TabRow` |
-| `PasswordField` | OutlinedTextField avec toggle visibilite |
-| `EntryCard` | Carte mot de passe pour la liste (favicon ou avatar lettre, titre, username ou URL en sous-titre, categorie, etoile favori, barre de force). Support selection multiple (checkbox, long press). Swipe gauche = supprimer, swipe droit = copier mot de passe |
-| `AppEntryCard` | Carte application pour la liste (avatar lettre, titre, username en sous-titre, etoile favori). Support selection multiple. Swipe gauche = supprimer, swipe droit = copier pin |
+| `Layout.kt` | Mise en page commune : `ScreenTopBar`, `BottomActions`, `Modifier.screenPadding`, `SectionCard`, `LabelRow`, `SwitchRow` |
+| `PasswordField` | Champ secret en Atkinson Hyperlegible Mono, bouton afficher/masquer, touche du clavier qui valide |
+| `SecretReveal`, `CopyFeedback`, `LeaveForm` | Remasquage apres 30 s, confirmation « Copie », question avant de quitter une saisie |
+| `FilterSheet`, `DateFilterChip` | Feuille de tri et de filtres, puce de date |
 | `ConfirmDialog` | AlertDialog de confirmation reutilisable |
-| `ImportExportDialog` | Popups import/export unifiees (CSV/JSON/chiffre) avec champ mot de passe masquable (toggle Afficher) |
+| `ImportExportDialog` | Popups import/export unifiees (CSV/JSON/chiffre) avec champ mot de passe masquable |
 
 #### Navigation
 
 Navigation a deux niveaux definie dans `AppNavigation.kt` :
 
-**Onglets (BottomNavBar)** : `TAB_VAULT` (avec `VaultTabHost` / `HorizontalPager` 2 pages, selectionnees via le menu deroulant `VaultPageSelector`), `TAB_GENERATOR`, `TAB_AUDIT`, `TAB_SETTINGS`, plus une action **Quitter** (icone porte de sortie) qui n'est pas une destination : elle appelle `SessionHolder.lock()` (deconnexion → retour au login). Le verrouillage n'est donc plus dans le menu overflow.
+**Onglets (barre du bas)** : `TAB_VAULT`, `TAB_GENERATOR`, `TAB_AUDIT`, `TAB_SETTINGS`. Un second appui sur l'onglet du coffre demande la recherche par un `SharedFlow` sans rejeu. Le verrouillage est un cadenas de la barre de titre du coffre (`SessionHolder.lock()`).
 
-**Routes modales** : `ENTRY_DETAIL(entryId)`, `ENTRY_EDIT(entryId?)`, `APP_DETAIL(entryId)`, `APP_EDIT(entryId?)`, `GENERATOR(returnPassword)`, `CHANGE_MASTER_PASSWORD`, `CATEGORY_MANAGEMENT`, `SSH_KEY_MANAGEMENT`.
+**Routes par-dessus un onglet** : `ENTRY_DETAIL(entryId)`, `ENTRY_EDIT(entryId?, type)`, `GENERATOR`, `SERVER_SETTINGS`, `CHANGE_MASTER_PASSWORD`, `CATEGORY_MANAGEMENT`, `SSH_KEY_MANAGEMENT`.
+
+**Marges de la fenetre** : l'application dessine sous les barres du systeme (Android 15 et suivants). Le haut est pris par la barre de titre de chaque ecran. Le bas est pris une seule fois : par la barre d'onglets, sinon par `BottomActions`, sinon par `Modifier.screenPadding`, qui suit aussi le clavier. Un ecran plein n'est jamais un `Dialog` : son bas sortait de l'ecran.
 
 Le mot de passe genere est passe de `GeneratorScreen` a `EntryEditScreen` via `GeneratedPasswordHolder` (singleton thread-safe avec `set()`/`consume()`, transfert securise en `char[]` sans persistence dans `savedStateHandle`).
 
@@ -1114,7 +1110,7 @@ L'interface `ConfigRepository` abstrait les operations de configuration (theme, 
 
 #### Localisation Android
 
-Les 232 cles de traduction sont dans les fichiers de ressources Android :
+Les 378 cles de traduction sont dans les fichiers de ressources Android :
 - `res/values/strings.xml` (anglais, langue par defaut)
 - `res/values-fr/strings.xml` (francais)
 
@@ -1418,8 +1414,8 @@ password-manager/
         |-- main/
         |   |-- AndroidManifest.xml
         |   |-- res/
-        |   |   |-- values/strings.xml      # 232 cles EN
-        |   |   |-- values-fr/strings.xml   # 232 cles FR
+        |   |   |-- values/strings.xml      # 378 cles EN
+        |   |   |-- values-fr/strings.xml   # 378 cles FR
         |   |   |-- values/themes.xml
         |   |   +-- xml/autofill_service_config.xml  # Configuration Autofill Service
         |   +-- kotlin/com/passwordmanager/android/
@@ -1437,18 +1433,18 @@ password-manager/
         |       |-- update/                # AndroidUpdateManager
         |       +-- ui/
         |           |-- theme/              # Theme.kt, Color.kt, Type.kt
-        |           |-- navigation/         # AppNavigation.kt (VaultTabHost, BottomNavTab, Routes)
+        |           |-- navigation/         # AppNavigation.kt (BottomNavTab, Routes, marges de la fenetre)
         |           |-- login/              # LoginScreen, @HiltViewModel LoginViewModel
-        |           |-- vault/              # VaultListScreen/VM (VaultTabHost, HorizontalPager, multi-select,
-        |           |                       # filtres), EntryDetailScreen/VM, EntryEditScreen/VM,
-        |           |                       # AppListScreen/VM, AppDetailScreen/VM, AppEditScreen/VM
+        |           |-- vault/              # VaultListScreen/VM (VaultRowItem, VaultFilterSheet, VaultSelection),
+        |           |                       # EntryDetailScreen/VM, EntryEditScreen/VM, EntryAccess
+        |           |-- transfer/           # VaultTransfer, TransferViewModel, TransferActions (import, export)
         |           |-- generator/          # GeneratorScreen, @HiltViewModel GeneratorViewModel
-        |           |-- settings/           # SettingsScreen/VM, ChangeMasterPasswordScreen/VM,
+        |           |-- settings/           # SettingsScreen/VM, ServerSettingsScreen, ChangeMasterPasswordScreen/VM,
         |           |                       # CategoryManagementScreen/VM, SshKeyManagementScreen/VM
         |           |-- audit/              # SecurityAuditScreen, @HiltViewModel SecurityAuditViewModel (HIBP)
-        |           |-- sync/              # SyncViewModel, SyncStatusBar, SyncDialogs, ConflictResolutionScreen
-        |           +-- components/         # PasswordStrengthBar, PasswordField, EntryCard, AppEntryCard,
-        |                                   # ConfirmDialog, ImportExportDialog
+        |           |-- sync/              # SyncViewModel, SyncPill (et bandeau), SyncDialogs, ConflictResolutionScreen
+        |           +-- components/         # Layout, PasswordField, SecretReveal, PasswordStrengthBar, FilterSheet,
+        |                                   # LeaveForm, CopyFeedback, ConfirmDialog, ImportExportDialog
         +-- test/kotlin/com/passwordmanager/android/  # 168 tests (ViewModels + data : SshHostKeyStore, AutofillDomainMatcher, ... + helpers)
             |-- test/                       # MainDispatcherExtension, FakeConfigRepository,
             |                               # FakeBiometricHelper, FakeWorkspaceManager, TestSessionHelper

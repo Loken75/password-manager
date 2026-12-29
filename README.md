@@ -30,13 +30,13 @@ Gestionnaire de mots de passe multiplateforme securise. Stocke, organise et prot
 - **Desktop** : selection multiple, menu "Actions..." (suppression, categorie, favoris en masse), menu contextuel (clic droit) et **navigation au clavier** de la liste (fleches + Entree, anneau de focus)
 - **Desktop** : boutons de copie en ligne dans le panneau de details (identifiant, email, pseudo, mot de passe, URL) avec confirmation "Copie ✓"
 - **Android** : application native Jetpack Compose / Material 3 avec injection de dependances Hilt (APK)
-- **Android** : HorizontalPager (swipe) avec selecteur de page deroulant (Mots de passe / Applications)
+- **Android** : une seule liste pour les mots de passe et les applications, recherche et filtres toujours visibles, bouton de copie sur chaque ligne
 - **Android** : gestion des cles SSH (ecran dedie dans les parametres)
 - **Android** : gestion des categories (ajout, suppression avec reassignation)
 - **Android** : service d'auto-remplissage (Autofill API 26+) — s'applique aux mots de passe uniquement
 - **Android** : deverrouillage biometrique (empreinte digitale) — activable dans les parametres, desactive par defaut
 - **Android** : verrouillage automatique a l'extinction de l'ecran
-- **Android** : synchronisation automatique (deverrouillage, enregistrement, retour dans l'application), etat affiche sous les listes ; en cas de conflit, l'application demande toujours
+- **Android** : synchronisation automatique (deverrouillage, enregistrement, retour dans l'application), etat dans la barre de titre, bandeau quand un choix est attendu ; en cas de conflit, l'application demande toujours
 
 ---
 
@@ -180,14 +180,14 @@ Apres connexion, l'interface se compose de :
 
 | Fonctionnalite | Desktop | Android |
 |---|---|---|
-| Navigation entre types | Oui (barre laterale de navigation) | Oui (selecteur de page deroulant + HorizontalPager, 2 pages + ecran dedie SSH) |
+| Navigation entre types | Oui (barre laterale de navigation) | Oui (liste unique avec filtres, ecran dedie SSH) |
 | Mots de passe (identifiant, email, URL, categorie, tags) | Oui | Oui |
 | Applications (nom d'utilisateur, code PIN) | Oui | Oui |
 | Cles SSH (cle privee, cle publique, type, empreinte) | Oui (onglet dans les parametres) | Oui (ecran dedie dans les parametres) |
 | CRUD entrees (tous types) | Oui | Oui |
 | Dupliquer une entree | Oui (3 types, clic droit) | Oui (mots de passe et applications) |
 | Favoris (etoile, tri prioritaire, tous types) | Oui | Oui |
-| Filtres avances (categorie, force, date, favoris) | Oui (chips multi-selection) | Oui (categorie et force multi-selection) |
+| Filtres avances (categorie, force, date, favoris) | Oui (chips multi-selection) | Oui (type, favoris, categorie et force multi-selection, dates) |
 | Favicons des sites web | Oui | Oui |
 | Generateur de mots de passe | Oui | Oui |
 | Analyse de securite + HIBP (mots de passe uniquement) | Oui | Oui |
@@ -220,7 +220,7 @@ Genere un rapport sur :
 - Mots de passe **anciens** (non modifies depuis 180+ jours, configurable)
 - Mots de passe **compromis** (verification HIBP via k-Anonymity, declenchee manuellement)
 
-Sur desktop comme sur Android, l'Audit est une **page dediee** organisee en sections (Vue d'ensemble, A risque, Points forts, Composition, Completude, Activite) avec des stats : score /20, forts, % uniques, categories, favoris, sans URL/email, activite 30 jours, plus ancien.
+Sur desktop comme sur Android, l'Audit est une **page dediee** organisee en sections (Vue d'ensemble, A risque, Points forts, Composition, Completude, Activite) avec des stats : score /20, forts, % uniques, categories, favoris, sans URL/email, activite 30 jours, plus ancien. Sur Android, la page commence par le nombre de mots de passe a revoir, puis ce qu'il faut corriger d'abord.
 
 Indicateur de force : Faible (rouge), Moyen (orange), Fort (vert), Tres fort (bleu).
 
@@ -255,7 +255,7 @@ Les deux clients utilisent le même moteur (`SyncEngine`, dans `:core`), pour le
 SSH par appareil. Créer une clé ED25519 dans l'application, puis autoriser sa clé publique sur le serveur :
 
 - desktop : **Paramètres > Clés SSH**, puis **Copier la clé publique** dans l'onglet Synchronisation ;
-- Android : **Paramètres > Gérer les clés SSH > Partager la clé publique**.
+- Android : **Réglages > Clés SSH > Partager la clé publique**.
 
 ---
 
