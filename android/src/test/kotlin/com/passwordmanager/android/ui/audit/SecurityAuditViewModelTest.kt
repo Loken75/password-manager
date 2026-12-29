@@ -3,6 +3,7 @@ package com.passwordmanager.android.ui.audit
 import com.passwordmanager.android.data.SessionHolder
 import com.passwordmanager.android.test.MainDispatcherExtension
 import com.passwordmanager.android.test.TestSessionHelper
+import com.passwordmanager.security.HibpChecker
 import com.passwordmanager.vault.Vault
 import com.passwordmanager.vault.PasswordEntry
 import org.junit.jupiter.api.AfterEach
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @ExtendWith(MainDispatcherExtension::class)
@@ -102,5 +104,24 @@ class SecurityAuditViewModelTest {
         val state = SecurityAuditViewModel(SessionHolder).uiState.value
         assertEquals(4, state.totalIssues)
         assertEquals(2, state.toReview)
+    }
+
+    /** Témoin du défaut : hors ligne, l'audit annonçait une vérification faite, sans aucune fuite. */
+    @Test
+    fun `une verification sans reponse n'est pas une bonne nouvelle`() {
+        val offline = SecurityAuditUiState(isCheckingBreaches = true).withScan(HibpChecker.Scan(emptyList(), true))
+        assertTrue(offline.breachError)
+        assertFalse(offline.breachesChecked)
+        assertFalse(offline.isCheckingBreaches)
+        assertTrue(SecurityAuditUiState().withScan(HibpChecker.Scan(emptyList(), false)).breachesChecked)
+    }
+
+    @Test
+    fun `une fuite deja connue reste si la verification suivante echoue`() {
+        val leaked = PasswordEntry("Fuite", "u", "abc".toCharArray(), "", "", "Cat", null)
+        val known = SecurityAuditUiState().withScan(HibpChecker.Scan(listOf(leaked), false))
+        val after = known.withScan(HibpChecker.Scan(emptyList(), true))
+        assertEquals(listOf(leaked), after.breachedEntries)
+        assertEquals(1, after.toReview)
     }
 }

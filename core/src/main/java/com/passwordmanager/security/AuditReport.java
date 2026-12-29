@@ -1,4 +1,4 @@
-package com.passwordmanager.ui;
+package com.passwordmanager.security;
 
 import com.passwordmanager.crypto.PasswordStrengthAnalyzer.Strength;
 import com.passwordmanager.vault.PasswordEntry;
@@ -14,33 +14,33 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Ce que l'audit trouve dans le coffre, sans rien envoyer sur le réseau. */
-final class AuditReport {
+/** Ce que l'audit trouve dans le coffre, sans rien envoyer sur le réseau. Même calcul sur PC et Android. */
+public final class AuditReport {
     private static final int DEFAULT_EXPIRY_DAYS = 180;
     private static final int RECENT_DAYS = 30;
 
-    final List<PasswordEntry> all;
+    public final List<PasswordEntry> all;
     /** Faibles ou moyens. */
-    final List<PasswordEntry> weak = new ArrayList<>();
-    final List<PasswordEntry> strong = new ArrayList<>();
-    final List<PasswordEntry> reused = new ArrayList<>();
-    final List<PasswordEntry> old;
-    final int expiryDays;
+    public final List<PasswordEntry> weak = new ArrayList<>();
+    public final List<PasswordEntry> strong = new ArrayList<>();
+    public final List<PasswordEntry> reused = new ArrayList<>();
+    public final List<PasswordEntry> old;
+    public final int expiryDays;
     /** Sur 100. */
-    final int score;
+    public final int score;
     /** Entrées à corriger ; une entrée faible et réutilisée ne compte qu'une fois. */
-    final int toFix;
-    final int uniquePercent;
-    final int categories;
-    final int favorites;
-    final int withoutUrl;
-    final int withoutEmail;
-    final int recentlyAdded;
-    final int recentlyModified;
+    public final int toFix;
+    public final int uniquePercent;
+    public final int categories;
+    public final int favorites;
+    public final int withoutUrl;
+    public final int withoutEmail;
+    public final int recentlyAdded;
+    public final int recentlyModified;
     /** Âge du mot de passe modifié il y a le plus longtemps, ou -1. */
-    final long oldestDays;
+    public final long oldestDays;
 
-    AuditReport(Vault vault, VaultService service, LocalDate today) {
+    public AuditReport(Vault vault, VaultService service, LocalDate today) {
         all = service.getPasswordService().getActiveList();
         int points = 0;
         int rated = 0;

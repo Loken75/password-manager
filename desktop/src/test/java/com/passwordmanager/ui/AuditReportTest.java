@@ -1,6 +1,7 @@
 package com.passwordmanager.ui;
 
 import com.passwordmanager.i18n.LanguageManager;
+import com.passwordmanager.security.AuditReport;
 import com.passwordmanager.vault.PasswordEntry;
 import com.passwordmanager.vault.Vault;
 import com.passwordmanager.vault.VaultService;
@@ -59,6 +60,16 @@ class AuditReportTest {
         assertTrue(Screens.texts(page).contains(lang.getString("audit.one_to_fix")));
         Screens.button(page, lang.getString("audit.open") + " : Banque").doClick(0);
         assertEquals(weak.getId(), opened[0]);
+    }
+
+    /** Témoin : revenir sur l'audit jetait une vérification des fuites, en cours ou terminée. */
+    @Test
+    void theBreachCheckSurvivesARefresh() {
+        AuditPage page = new AuditPage(service, new Favicons(null, false), id -> { });
+        page.refresh();
+        Object before = Screens.button(page, lang.getString("audit.check_now"));
+        page.refresh();
+        assertSame(before, Screens.button(page, lang.getString("audit.check_now")));
     }
 
     /** Témoin du défaut : hors ligne, l'audit répondait qu'il n'y avait aucune fuite. */

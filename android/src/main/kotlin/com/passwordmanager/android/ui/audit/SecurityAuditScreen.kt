@@ -79,7 +79,8 @@ fun SecurityAuditContent(
             if (state.breachedEntries.isNotEmpty()) Breaches(state, onEntryClick, onCheckBreaches)
             Entries(
                 R.string.audit_weak_passwords, stringResource(R.string.audit_weak_hint), state.weakEntries, onEntryClick,
-                openFirst = state.breachedEntries.isEmpty()
+                // Une longue liste attend un appui : ses lignes sont toutes dessinées d'un coup.
+                openFirst = state.breachedEntries.isEmpty() && state.weakEntries.size <= 50
             )
             Entries(
                 R.string.audit_duplicate_passwords, stringResource(R.string.audit_duplicate_hint), state.duplicateEntries,

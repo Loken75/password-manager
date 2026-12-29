@@ -1,6 +1,7 @@
 package com.passwordmanager.security;
 
 import com.passwordmanager.util.SecureWiper;
+import com.passwordmanager.vault.PasswordEntry;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -10,6 +11,10 @@ import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntConsumer;
+import java.util.function.ToIntFunction;
 
 /**
  * Checks passwords against the Have I Been Pwned (HIBP) API
@@ -98,6 +103,45 @@ public class HibpChecker {
         } finally {
             SecureWiper.wipe(bytes);
         }
+    }
+
+    /** Résultat d'une vérification de plusieurs mots de passe. */
+    public static final class Scan {
+        private final List<PasswordEntry> breached;
+        private final boolean incomplete;
+
+        public Scan(List<PasswordEntry> breached, boolean incomplete) {
+            this.breached = breached;
+            this.incomplete = incomplete;
+        }
+
+        public List<PasswordEntry> getBreached() { return breached; }
+        /** Une réponse manque, par exemple hors ligne : ne pas annoncer « aucune fuite ». */
+        public boolean isIncomplete() { return incomplete; }
+    }
+
+    /** @param progress reçoit le nombre d'entrées déjà vues */
+    public static Scan checkAll(List<PasswordEntry> entries, IntConsumer progress) {
+        return checkAll(entries, progress, HibpChecker::checkPassword);
+    }
+
+    static Scan checkAll(List<PasswordEntry> entries, IntConsumer progress, ToIntFunction<char[]> checker) {
+        List<PasswordEntry> breached = new ArrayList<>();
+        boolean incomplete = false;
+        for (int i = 0; i < entries.size(); i++) {
+            char[] password = entries.get(i).getPassword();
+            try {
+                if (password != null && password.length > 0) {
+                    int count = checker.applyAsInt(password);
+                    if (count > 0) breached.add(entries.get(i));
+                    if (count < 0) incomplete = true;
+                }
+            } finally {
+                SecureWiper.wipe(password);
+            }
+            progress.accept(i + 1);
+        }
+        return new Scan(breached, incomplete);
     }
 
     private static final char[] HEX_UPPER = "0123456789ABCDEF".toCharArray();

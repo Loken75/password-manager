@@ -3,20 +3,19 @@ package com.passwordmanager.android.ui.audit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.passwordmanager.android.data.SessionHolder
-import com.passwordmanager.crypto.PasswordStrengthAnalyzer
-import com.passwordmanager.crypto.PasswordStrengthAnalyzer.Strength
+import com.passwordmanager.security.AuditReport
 import com.passwordmanager.security.HibpChecker
-import com.passwordmanager.util.SecureWiper
 import com.passwordmanager.vault.PasswordEntry
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -70,127 +69,62 @@ class SecurityAuditViewModel @Inject constructor(
         val service = sessionHolder.vaultService ?: return
         val vault = sessionHolder.vault ?: return
 
-        val expiryDays = (vault.settings?.get("password_expiry_days") as? Number)?.toInt() ?: 180
-
-        val all = service.search("")
-
-        // Single strength pass: classify weak/strong and accumulate the security score.
-        // Each password clone is wiped right after analysis.
-        val weak = mutableListOf<PasswordEntry>()
-        val strong = mutableListOf<PasswordEntry>()
-        var points = 0
-        for (e in all) {
-            val pw = e.password ?: continue
-            try {
-                when (PasswordStrengthAnalyzer.analyze(pw)) {
-                    Strength.WEAK -> { weak.add(e); points += 25 }
-                    Strength.MEDIUM -> { weak.add(e); points += 55 }
-                    Strength.STRONG -> { strong.add(e); points += 85 }
-                    Strength.VERY_STRONG -> { strong.add(e); points += 100 }
-                }
-            } finally {
-                SecureWiper.wipe(pw)
-            }
+        val report = AuditReport(vault, service, LocalDate.now())
+        _uiState.update { state ->
+            state.copy(
+                weakEntries = report.weak,
+                strongEntries = report.strong,
+                duplicateEntries = report.reused,
+                oldEntries = report.old,
+                passwordExpiryDays = report.expiryDays,
+                total = report.all.size,
+                score = report.score,
+                score20 = Math.round(report.score / 5f),
+                uniquePercent = report.uniquePercent,
+                categoriesCount = report.categories,
+                favoritesCount = report.favorites,
+                noUrlCount = report.withoutUrl,
+                noEmailCount = report.withoutEmail,
+                addedLast30 = report.recentlyAdded,
+                modifiedLast30 = report.recentlyModified,
+                oldestAgeDays = report.oldestDays.takeIf { it >= 0 }
+            // Une entrée supprimée depuis la vérification n'est plus à corriger.
+            ).withBreached(state.breachedEntries.mapNotNull { known -> report.all.find { it.id == known.id } })
         }
-
-        val duplicates = service.findDuplicatePasswords().values.flatten()
-        val old = service.findOldPasswords(expiryDays)
-
-        val total = all.size
-        val score = if (total == 0) 100 else Math.round(points / total.toFloat())
-        val score20 = Math.round(score / 5.0).toInt()
-        val uniquePercent = if (total == 0) 100 else Math.round((total - duplicates.size) * 100f / total)
-
-        val categoriesCount = all.mapNotNull { it.category }.filter { it.isNotBlank() }.distinct().size
-        val favoritesCount = all.count { it.isFavorite }
-        val noUrlCount = all.count { it.url.isNullOrBlank() }
-        val noEmailCount = all.count { it.email.isNullOrBlank() }
-
-        val today = LocalDate.now()
-        val cutoff = today.minusDays(30)
-        val addedLast30 = all.count { parseDate(it.createdAt)?.isAfter(cutoff) == true }
-        val modifiedLast30 = all.count { parseDate(it.updatedAt)?.isAfter(cutoff) == true }
-        val oldest = all.mapNotNull { parseDate(it.updatedAt) }.minOrNull()
-        val oldestAgeDays = oldest?.let { ChronoUnit.DAYS.between(it, today) }
-
-        // Une entrée supprimée depuis la vérification n'est plus à corriger.
-        val breached = _uiState.value.breachedEntries.mapNotNull { known -> all.find { it.id == known.id } }
-        val totalIssues = weak.size + duplicates.size + old.size + breached.size
-
-        _uiState.value = _uiState.value.copy(
-            weakEntries = weak,
-            strongEntries = strong,
-            duplicateEntries = duplicates,
-            oldEntries = old,
-            passwordExpiryDays = expiryDays,
-            total = total,
-            score = score,
-            score20 = score20,
-            uniquePercent = uniquePercent,
-            categoriesCount = categoriesCount,
-            favoritesCount = favoritesCount,
-            noUrlCount = noUrlCount,
-            noEmailCount = noEmailCount,
-            addedLast30 = addedLast30,
-            modifiedLast30 = modifiedLast30,
-            oldestAgeDays = oldestAgeDays,
-            breachedEntries = breached,
-            totalIssues = totalIssues,
-            toReview = distinct(weak, duplicates, old, breached)
-        )
-    }
-
-    private fun distinct(vararg lists: List<PasswordEntry>): Int =
-        lists.flatMap { list -> list.map { it.id } }.toSet().size
-
-    private fun parseDate(iso: String?): LocalDate? {
-        if (iso == null || iso.length < 10) return null
-        return try { LocalDate.parse(iso.substring(0, 10)) } catch (e: Exception) { null }
     }
 
     fun checkBreaches() {
         val service = sessionHolder.vaultService ?: return
-
-        _uiState.value = _uiState.value.copy(
-            isCheckingBreaches = true,
-            breachError = false
-        )
+        _uiState.update { it.copy(isCheckingBreaches = true, breachError = false) }
 
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val allEntries = service.search("")
-                val breached = mutableListOf<PasswordEntry>()
-
-                for (entry in allEntries) {
-                    val password = entry.password ?: continue
-                    try {
-                        if (HibpChecker.checkPassword(password) > 0) breached.add(entry)
-                    } finally {
-                        SecureWiper.wipe(password)
-                    }
-                }
-
-                _uiState.value = _uiState.value.copy(
-                    breachedEntries = breached,
-                    isCheckingBreaches = false,
-                    breachError = false,
-                    breachesChecked = true,
-                    totalIssues = _uiState.value.weakEntries.size +
-                        _uiState.value.duplicateEntries.size +
-                        _uiState.value.oldEntries.size +
-                        breached.size,
-                    toReview = _uiState.value.run {
-                        distinct(weakEntries, duplicateEntries, oldEntries, breached)
-                    }
-                )
+                val scan = HibpChecker.checkAll(service.search("")) { ensureActive() }
+                _uiState.update { it.withScan(scan) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    isCheckingBreaches = false,
-                    breachError = true
-                )
+                _uiState.update { it.copy(isCheckingBreaches = false, breachError = true) }
             }
         }
     }
+}
+
+private fun SecurityAuditUiState.withBreached(breached: List<PasswordEntry>): SecurityAuditUiState {
+    val lists = listOf(weakEntries, duplicateEntries, oldEntries, breached)
+    return copy(
+        breachedEntries = breached,
+        totalIssues = lists.sumOf { it.size },
+        toReview = lists.flatMap { list -> list.map { it.id } }.toSet().size
+    )
+}
+
+/** Sans réponse pour tous, par exemple hors ligne : ce n'est pas « aucune fuite », et les fuites déjà connues restent. */
+internal fun SecurityAuditUiState.withScan(scan: HibpChecker.Scan): SecurityAuditUiState {
+    val breached = if (scan.isIncomplete) (breachedEntries + scan.breached).distinctBy { it.id } else scan.breached
+    return withBreached(breached).copy(
+        isCheckingBreaches = false,
+        breachError = scan.isIncomplete,
+        breachesChecked = breachesChecked || !scan.isIncomplete || breached.isNotEmpty()
+    )
 }

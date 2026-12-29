@@ -2,6 +2,7 @@ package com.passwordmanager.ui;
 
 import com.formdev.flatlaf.FlatClientProperties;
 import com.passwordmanager.i18n.LanguageManager;
+import com.passwordmanager.security.AuditReport;
 import com.passwordmanager.security.HibpChecker;
 import com.passwordmanager.ui.components.Avatar;
 import com.passwordmanager.ui.components.CappedColumn;
@@ -9,7 +10,6 @@ import com.passwordmanager.ui.components.LineIcon;
 import com.passwordmanager.ui.components.RowGroup;
 import com.passwordmanager.ui.components.Texts;
 import com.passwordmanager.ui.theme.DesignTokens;
-import com.passwordmanager.util.SecureWiper;
 import com.passwordmanager.vault.PasswordEntry;
 import com.passwordmanager.vault.VaultQuery;
 import com.passwordmanager.vault.VaultService;
@@ -34,6 +34,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /** Audit : ce qu'il faut corriger d'abord, puis quelques chiffres. Un mot de passe signalé s'ouvre d'un clic. */
 final class AuditPage extends JPanel {
@@ -46,6 +47,8 @@ final class AuditPage extends JPanel {
     private final CappedColumn column = new CappedColumn(WIDTH, DesignTokens.SPACE_XL);
     /** Groupes dépliés, gardés quand l'audit est refait. */
     private final Set<String> unfolded = new HashSet<>(Set.of("audit.weak_passwords"));
+    /** Gardé quand l'audit est refait : la vérification est lente, et peut être en cours. */
+    private final BreachCheck breachCheck = new BreachCheck();
 
     /** @param open montre dans le coffre l'entrée de cet identifiant */
     AuditPage(VaultService service, Favicons favicons, Consumer<String> open) {
@@ -73,7 +76,8 @@ final class AuditPage extends JPanel {
         column.row(foldable("audit.old_passwords", lang.getString("audit.old_passwords")
             .replace("{0}", String.valueOf(report.expiryDays)), report.old));
         column.gap(DesignTokens.SPACE_SM);
-        column.row(new BreachCheck());
+        breachCheck.show(report.all);
+        column.row(breachCheck);
         column.gap(DesignTokens.SPACE_SM);
         column.row(foldable("audit.strong_passwords", lang.getString("audit.strong_passwords"), report.strong));
         column.gap(DesignTokens.SPACE_XL);
@@ -134,17 +138,22 @@ final class AuditPage extends JPanel {
         header.setMargin(new Insets(4, 6, 4, 6));
         JPanel body = new JPanel(new java.awt.GridLayout(0, 1, 0, 0));
         body.setOpaque(false);
-        for (PasswordEntry entry : entries) body.add(entryRow(entry));
-        if (entries.isEmpty()) body.add(Texts.help(lang.getString("audit.no_issues")));
+        // Les lignes d'un groupe replié ne sont construites qu'à sa première ouverture.
+        Runnable fill = () -> {
+            if (body.getComponentCount() == 0) for (PasswordEntry entry : entries) body.add(entryRow(entry));
+        };
+        boolean folded = !unfolded.contains(id) || entries.isEmpty();
+        if (!folded) fill.run();
         JPanel content = new JPanel(new BorderLayout(0, DesignTokens.SPACE_XS));
         content.setOpaque(false);
         content.add(header, BorderLayout.NORTH);
         content.add(body, BorderLayout.CENTER);
-        fold(header, body, !unfolded.contains(id) || entries.isEmpty());
+        fold(header, body, folded);
         header.setEnabled(!entries.isEmpty());
         header.addActionListener(e -> {
             boolean fold = body.isVisible();
             if (fold) unfolded.remove(id); else unfolded.add(id);
+            if (!fold) fill.run();
             fold(header, body, fold);
             column.revalidate();
         });
@@ -192,6 +201,7 @@ final class AuditPage extends JPanel {
         private final JProgressBar progress = new JProgressBar();
         private final JPanel found = new JPanel(new java.awt.GridLayout(0, 1));
         private final JButton check = new JButton(lang.getString("audit.check_now"));
+        private Set<String> breached = Set.of();
 
         BreachCheck() {
             JPanel names = new JPanel(new BorderLayout());
@@ -226,35 +236,26 @@ final class AuditPage extends JPanel {
             column.revalidate();
         }
 
+        /** Lignes des fuites trouvées, sans les entrées supprimées depuis. */
+        void show(List<PasswordEntry> entries) {
+            found.removeAll();
+            for (PasswordEntry entry : entries) {
+                if (breached.contains(entry.getId())) found.add(entryRow(entry));
+            }
+        }
+
         private void run() {
             // Copie prise sur l'EDT : la liste du coffre peut changer pendant la vérification, qui est lente.
             List<PasswordEntry> entries = new ArrayList<>(service.getPasswordService().getActiveList());
             check.setEnabled(false);
+            breached = Set.of();
             found.removeAll();
             progress.setMaximum(Math.max(1, entries.size()));
             progress.setValue(0);
             progress.setVisible(true);
             say(lang.getString("audit.breach_checking"), DesignTokens.onSurfaceFaint());
-            new SwingWorker<List<PasswordEntry>, Integer>() {
-                private volatile boolean incomplete;
-
-                @Override protected List<PasswordEntry> doInBackground() {
-                    List<PasswordEntry> breached = new ArrayList<>();
-                    for (int i = 0; i < entries.size(); i++) {
-                        char[] password = entries.get(i).getPassword();
-                        try {
-                            if (password != null && password.length > 0) {
-                                int count = HibpChecker.checkPassword(password);
-                                if (count > 0) breached.add(entries.get(i));
-                                if (count < 0) incomplete = true;
-                            }
-                        } finally {
-                            SecureWiper.wipe(password);
-                        }
-                        publish(i + 1);
-                    }
-                    return breached;
-                }
+            new SwingWorker<HibpChecker.Scan, Integer>() {
+                @Override protected HibpChecker.Scan doInBackground() { return HibpChecker.checkAll(entries, this::publish); }
 
                 @Override protected void process(List<Integer> steps) { progress.setValue(steps.get(steps.size() - 1)); }
 
@@ -263,11 +264,12 @@ final class AuditPage extends JPanel {
                     check.setEnabled(true);
                     if (service.getVault().isWiped()) return;
                     try {
-                        List<PasswordEntry> breached = get();
-                        breached.removeIf(PasswordEntry::isDeleted);
-                        for (PasswordEntry entry : breached) found.add(entryRow(entry));
-                        String result = breachResultKey(breached.size(), incomplete);
-                        say(lang.getString(result).replace("{0}", String.valueOf(breached.size())),
+                        HibpChecker.Scan scan = get();
+                        breached = scan.getBreached().stream().map(PasswordEntry::getId).collect(Collectors.toSet());
+                        show(service.getPasswordService().getActiveList());
+                        int count = found.getComponentCount();
+                        String result = breachResultKey(count, scan.isIncomplete());
+                        say(lang.getString(result).replace("{0}", String.valueOf(count)),
                             result.equals("audit.no_breach") ? DesignTokens.statusStrong() : DesignTokens.statusWeak());
                     } catch (Exception e) {
                         say(lang.getString("audit.breach_error"), DesignTokens.statusWeak());
