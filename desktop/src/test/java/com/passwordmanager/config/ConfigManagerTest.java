@@ -135,4 +135,21 @@ class ConfigManagerTest {
         assertNotNull(config);
         assertTrue(new File(configPath).exists());
     }
+
+    @Test
+    void entryDisplaySurvivesARestart() {
+        ConfigManager manager = new ConfigManager(tempDir.resolve("config.properties").toString());
+        assertEquals(EntryDisplay.LIST, manager.loadConfig().getEntryDisplay());
+        AppConfig config = manager.loadConfig();
+        config.setEntryDisplay(EntryDisplay.TABLE);
+        manager.saveConfig(config);
+        assertEquals(EntryDisplay.TABLE, manager.loadConfig().getEntryDisplay());
+    }
+
+    @Test
+    void unknownEntryDisplayFallsBackToTheList() throws Exception {
+        Path file = tempDir.resolve("config.properties");
+        java.nio.file.Files.writeString(file, "app.entry_display=mosaic\n");
+        assertEquals(EntryDisplay.LIST, new ConfigManager(file.toString()).loadConfig().getEntryDisplay());
+    }
 }
