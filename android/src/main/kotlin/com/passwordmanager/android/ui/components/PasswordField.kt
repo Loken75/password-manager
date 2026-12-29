@@ -2,6 +2,7 @@ package com.passwordmanager.android.ui.components
 
 import androidx.compose.ui.res.stringResource
 import com.passwordmanager.android.R
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -14,6 +15,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import com.passwordmanager.android.ui.theme.SecretTextStyle
 
 @Composable
 fun PasswordField(
@@ -24,7 +26,9 @@ fun PasswordField(
     isError: Boolean = false,
     supportingText: @Composable (() -> Unit)? = null,
     /** Validé par la touche du clavier ; `null` : elle passe au champ suivant. */
-    onDone: (() -> Unit)? = null
+    onDone: (() -> Unit)? = null,
+    /** Bouton de plus dans le champ, avant celui qui montre le secret. */
+    action: @Composable (() -> Unit)? = null
 ) {
     val reveal = rememberSecretReveal()
 
@@ -33,6 +37,7 @@ fun PasswordField(
         onValueChange = onValueChange,
         label = { Text(label) },
         modifier = modifier,
+        textStyle = SecretTextStyle,
         singleLine = true,
         isError = isError,
         supportingText = supportingText,
@@ -44,14 +49,17 @@ fun PasswordField(
         ),
         keyboardActions = if (onDone != null) KeyboardActions(onDone = { onDone() }) else KeyboardActions.Default,
         trailingIcon = {
-            IconButton(onClick = { reveal.toggle() }) {
-                Icon(
-                    imageVector = if (reveal.visible) Icons.Default.VisibilityOff
-                        else Icons.Default.Visibility,
-                    contentDescription = stringResource(
-                        if (reveal.visible) R.string.field_hide else R.string.field_show, label
+            Row {
+                action?.invoke()
+                IconButton(onClick = { reveal.toggle() }) {
+                    Icon(
+                        imageVector = if (reveal.visible) Icons.Default.VisibilityOff
+                            else Icons.Default.Visibility,
+                        contentDescription = stringResource(
+                            if (reveal.visible) R.string.field_hide else R.string.field_show, label
+                        )
                     )
-                )
+                }
             }
         }
     )

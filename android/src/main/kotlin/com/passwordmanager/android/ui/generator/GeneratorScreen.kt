@@ -16,7 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.passwordmanager.android.R
 import com.passwordmanager.android.data.copySecret
-import com.passwordmanager.android.ui.components.PasswordStrengthBar
+import com.passwordmanager.android.ui.components.StrengthBar
 import com.passwordmanager.android.ui.theme.AtkinsonMono
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,7 +67,7 @@ fun GeneratorScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            PasswordStrengthBar(password = state.password)
+            StrengthBar(state.strength, state.score)
 
             Spacer(modifier = Modifier.height(24.dp))
 

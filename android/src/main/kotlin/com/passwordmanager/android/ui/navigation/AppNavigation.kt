@@ -32,6 +32,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.passwordmanager.android.R
+import com.passwordmanager.sync.EntryType
 import com.passwordmanager.android.data.SessionHolder
 import com.passwordmanager.android.ui.audit.SecurityAuditScreen
 import com.passwordmanager.android.ui.generator.GeneratorScreen
@@ -78,20 +79,16 @@ object Routes {
 
     // Modal routes (no bottom bar)
     const val ENTRY_DETAIL = "entry_detail/{entryId}"
-    const val ENTRY_EDIT = "entry_edit?entryId={entryId}"
-    const val APP_DETAIL = "app_detail/{entryId}"
-    const val APP_EDIT = "app_edit?entryId={entryId}"
+    const val ENTRY_EDIT = "entry_edit?entryId={entryId}&type={type}"
     const val GENERATOR = "generator?returnPassword={returnPassword}"
     const val CHANGE_MASTER_PASSWORD = "change_master_password"
     const val CATEGORY_MANAGEMENT = "category_management"
     const val SSH_KEY_MANAGEMENT = "ssh_key_management"
 
     fun entryDetail(entryId: String) = "entry_detail/$entryId"
-    fun entryEdit(entryId: String? = null) =
-        if (entryId != null) "entry_edit?entryId=$entryId" else "entry_edit"
-    fun appDetail(entryId: String) = "app_detail/$entryId"
-    fun appEdit(entryId: String? = null) =
-        if (entryId != null) "app_edit?entryId=$entryId" else "app_edit"
+    /** [type] : type proposé pour une nouvelle entrée. */
+    fun entryEdit(entryId: String? = null, type: EntryType = EntryType.PASSWORD) =
+        if (entryId != null) "entry_edit?entryId=$entryId" else "entry_edit?type=${type.name}"
     fun generator(returnPassword: Boolean = false) = "generator?returnPassword=$returnPassword"
 }
 
@@ -180,8 +177,8 @@ fun AppNavigation() {
                 VaultTabHost(
                     onPasswordEntryClick = { entryId -> navController.navigate(Routes.entryDetail(entryId)) },
                     onNewPasswordEntry = { navController.navigate(Routes.entryEdit()) },
-                    onAppEntryClick = { entryId -> navController.navigate(Routes.appDetail(entryId)) },
-                    onNewAppEntry = { navController.navigate(Routes.appEdit()) }
+                    onAppEntryClick = { entryId -> navController.navigate(Routes.entryDetail(entryId)) },
+                    onNewAppEntry = { navController.navigate(Routes.entryEdit(type = EntryType.APP)) }
                 )
             }
 
@@ -256,7 +253,8 @@ fun AppNavigation() {
                         type = NavType.StringType
                         nullable = true
                         defaultValue = null
-                    }
+                    },
+                    navArgument("type") { defaultValue = EntryType.PASSWORD.name }
                 ),
                 enterTransition = {
                     slideInVertically(initialOffsetY = { it }, animationSpec = tween(300)) + fadeIn(animationSpec = tween(300))
@@ -270,64 +268,12 @@ fun AppNavigation() {
                 val entryId = backStackEntry.arguments?.getString("entryId")
                 EntryEditScreen(
                     entryId = entryId,
+                    newType = EntryType.valueOf(backStackEntry.arguments?.getString("type") ?: EntryType.PASSWORD.name),
                     onBack = { navController.popBackStack() },
                     onSaved = { navController.popBackStack() },
                     onNavigateToGenerator = {
                         navController.navigate(Routes.generator(returnPassword = true))
                     }
-                )
-            }
-
-            // ── Modal: App Detail ──
-            composable(
-                route = Routes.APP_DETAIL,
-                arguments = listOf(navArgument("entryId") { type = NavType.StringType }),
-                enterTransition = {
-                    slideInVertically(initialOffsetY = { it }, animationSpec = tween(300)) + fadeIn(animationSpec = tween(300))
-                },
-                exitTransition = { fadeOut(animationSpec = tween(300)) },
-                popEnterTransition = { fadeIn(animationSpec = tween(300)) },
-                popExitTransition = {
-                    slideOutVertically(targetOffsetY = { it }, animationSpec = tween(300)) + fadeOut(animationSpec = tween(300))
-                }
-            ) { backStackEntry ->
-                val entryId = backStackEntry.arguments?.getString("entryId") ?: return@composable
-                AppDetailScreen(
-                    entryId = entryId,
-                    onBack = { navController.popBackStack() },
-                    onEdit = { navController.navigate(Routes.appEdit(entryId)) },
-                    onDeleted = { navController.popBackStack() },
-                    onDuplicated = { dupId ->
-                        navController.popBackStack()
-                        navController.navigate(Routes.appDetail(dupId))
-                    }
-                )
-            }
-
-            // ── Modal: App Edit ──
-            composable(
-                route = Routes.APP_EDIT,
-                arguments = listOf(
-                    navArgument("entryId") {
-                        type = NavType.StringType
-                        nullable = true
-                        defaultValue = null
-                    }
-                ),
-                enterTransition = {
-                    slideInVertically(initialOffsetY = { it }, animationSpec = tween(300)) + fadeIn(animationSpec = tween(300))
-                },
-                exitTransition = { fadeOut(animationSpec = tween(300)) },
-                popEnterTransition = { fadeIn(animationSpec = tween(300)) },
-                popExitTransition = {
-                    slideOutVertically(targetOffsetY = { it }, animationSpec = tween(300)) + fadeOut(animationSpec = tween(300))
-                }
-            ) { backStackEntry ->
-                val entryId = backStackEntry.arguments?.getString("entryId")
-                AppEditScreen(
-                    entryId = entryId,
-                    onBack = { navController.popBackStack() },
-                    onSaved = { navController.popBackStack() }
                 )
             }
 

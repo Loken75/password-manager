@@ -81,7 +81,7 @@ fun ChangeMasterPasswordScreen(
 
             if (state.newPassword.isNotBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
-                PasswordStrengthBar(password = state.newPassword.toCharArray())
+                PasswordStrengthBar(state.newPassword)
             }
 
             Spacer(modifier = Modifier.height(16.dp))

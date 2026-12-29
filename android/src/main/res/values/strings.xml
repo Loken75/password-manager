@@ -453,4 +453,14 @@
     <string name="field_hide">Hide: %1$s</string>
     <string name="favorite_add">Add to favorites</string>
     <string name="favorite_remove">Remove from favorites</string>
+
+    <!-- Fiche et saisie d'une entrée -->
+    <string name="entry_title_required">A title is needed to find this entry again</string>
+    <string name="entry_category_tags">Category and tags</string>
+    <string name="entry_created_at">Created on %1$s</string>
+    <string name="entry_updated_at">Modified on %1$s</string>
+    <string name="entry_open_site">Open the website</string>
+    <string name="entry_copied">Copied</string>
+    <string name="entry_copy_pin">Copy PIN</string>
+    <string name="field_copy">Copy: %1$s</string>
 </resources>
