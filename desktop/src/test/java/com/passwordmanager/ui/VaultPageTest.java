@@ -361,4 +361,22 @@ class VaultPageTest {
         assertEquals(List.of(Shortcuts.EDIT, Shortcuts.COPY_IDENTIFIER, Shortcuts.COPY_SECRET, Shortcuts.DELETE), shown);
         assertEquals("Modifier (Ctrl+E)", Shortcuts.tooltip("Modifier", Shortcuts.EDIT));
     }
+
+    /** Témoin du défaut : une catégorie importée était lue comme du HTML, et pouvait charger une image du réseau. */
+    @Test
+    void anImportedCategoryIsNotReadAsHtml() {
+        String trap = "<html><b>Travail</b>";
+        PasswordEntry entry = new PasswordEntry("Piège", "", "", "1234".toCharArray(), "", "", trap, List.of());
+        service.addEntry(entry);
+        browser.refresh();
+        select("Piège");
+        List<JComboBox> choices = new java.util.ArrayList<>(Screens.all(page, JComboBox.class));
+        choices.add(new PasswordForm(entry, List.of("Travail"), "").category);
+        assertTrue(choices.stream().filter(combo -> trap.equals(combo.getSelectedItem())).count() >= 2);
+        for (JComboBox<Object> combo : choices) {
+            JComponent drawn = (JComponent) combo.getRenderer()
+                .getListCellRendererComponent(new JList<>(), trap, 0, false, false);
+            assertNull(drawn.getClientProperty("html"));
+        }
+    }
 }

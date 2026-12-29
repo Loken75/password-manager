@@ -304,8 +304,7 @@ final class EntryDetailPanel extends JPanel {
         List<String> values = new ArrayList<>(browser.getVault().getCategories());
         String current = entry.getCategory() == null ? "" : entry.getCategory();
         if (!current.isEmpty() && !values.contains(current)) values.add(current);
-        JComboBox<String> category = new JComboBox<>();
-        category.putClientProperty("html.disable", Boolean.TRUE);
+        JComboBox<String> category = Texts.choices();
         category.addItem(lang.getString("category.none"));
         values.forEach(category::addItem);
         category.setSelectedIndex(values.indexOf(current) + 1);

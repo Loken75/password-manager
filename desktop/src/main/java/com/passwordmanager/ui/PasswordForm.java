@@ -5,6 +5,7 @@ import com.passwordmanager.ui.components.FormField;
 import com.passwordmanager.ui.components.LineIcon;
 import com.passwordmanager.ui.components.SecretInput;
 import com.passwordmanager.ui.components.StrengthMeter;
+import com.passwordmanager.ui.components.Texts;
 import com.passwordmanager.ui.theme.DesignTokens;
 import com.passwordmanager.util.SecureWiper;
 import com.passwordmanager.vault.PasswordEntry;
@@ -34,7 +35,7 @@ final class PasswordForm implements FormDialog.Form {
     final JTextField email = new JTextField();
     final SecretInput password = new SecretInput();
     final JTextField url = new JTextField();
-    final JComboBox<String> category = new JComboBox<>();
+    final JComboBox<String> category = Texts.choices();
     final JTextField tags = new JTextField();
     final JTextArea notes = new JTextArea(4, 20);
     final FormField titleField;
@@ -55,7 +56,6 @@ final class PasswordForm implements FormDialog.Form {
         category.addItem(lang.getString("category.none"));
         categories.forEach(category::addItem);
         category.setSelectedIndex(categories.indexOf(current) + 1);
-        category.putClientProperty("html.disable", Boolean.TRUE);
 
         JButton generate = new JButton(lang.getString("entry.generate"), new LineIcon(LineIcon.Glyph.DICE, 16));
         generate.addActionListener(e -> generate());

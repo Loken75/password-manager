@@ -39,8 +39,8 @@ final class LoginPanel extends JPanel {
     final SecretInput password = new SecretInput();
     final JButton login = Buttons.primary(lang.getString("login.button"));
     final JLabel status = Texts.plain(" ");
-    final JComboBox<String> user = new JComboBox<>();
-    final JComboBox<String> workspace = new JComboBox<>();
+    final JComboBox<String> user = Texts.choices();
+    final JComboBox<String> workspace = Texts.choices();
     final JButton browse = new JButton(new LineIcon(LineIcon.Glyph.FOLDER, 16));
     final JButton create = Buttons.link(lang.getString("login.create_user"), new LineIcon(LineIcon.Glyph.PLUS, 16));
     final JComboBox<String> language = new JComboBox<>(new String[] {"Français", "English"});
@@ -109,7 +109,6 @@ final class LoginPanel extends JPanel {
         JLabel name = Texts.caption(lang.getString(key));
         name.setPreferredSize(new Dimension(118, name.getPreferredSize().height));
         name.setLabelFor(choice);
-        choice.putClientProperty("html.disable", Boolean.TRUE);
         choice.getAccessibleContext().setAccessibleName(name.getText());
         choice.setPrototypeDisplayValue("0123456789012345"); // un long chemin n'élargit pas la fenêtre
         JPanel row = new JPanel(new BorderLayout(DesignTokens.SPACE_SM, 0));

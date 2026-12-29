@@ -4,6 +4,7 @@ import com.passwordmanager.i18n.LanguageManager;
 import com.passwordmanager.sync.EntryEdit;
 import com.passwordmanager.sync.EntryType;
 import com.passwordmanager.ui.components.LineIcon;
+import com.passwordmanager.ui.components.Texts;
 import com.passwordmanager.util.SecureWiper;
 import com.passwordmanager.vault.AppEntry;
 import com.passwordmanager.vault.BaseVaultService;
@@ -14,13 +15,13 @@ import com.passwordmanager.vault.VaultService;
 
 import javax.swing.Icon;
 import javax.swing.JMenuItem;
+import javax.swing.JComboBox;
 import javax.swing.JOptionPane;
 import javax.swing.JPopupMenu;
 import javax.swing.KeyStroke;
 import java.awt.Component;
 import java.awt.Desktop;
 import java.net.URI;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -74,13 +75,14 @@ final class EntryActions {
             }
 
             @Override public String chooseCategory(String message, List<String> categories) {
-                List<String> options = new ArrayList<>(categories);
-                options.add(lang.getString("category.none"));
-                Object chosen = JOptionPane.showInputDialog(parent, message, lang.getString("vault.bulk.changeCategory"),
-                    JOptionPane.PLAIN_MESSAGE, null, options.toArray(), options.get(0));
-                if (chosen == null) return null;
-                int index = options.indexOf(chosen);
-                return index == options.size() - 1 ? "" : categories.get(index);
+                JComboBox<String> choice = Texts.choices();
+                categories.forEach(choice::addItem);
+                choice.addItem(lang.getString("category.none"));
+                int answer = JOptionPane.showConfirmDialog(parent, new Object[] {message, choice},
+                    lang.getString("vault.bulk.changeCategory"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+                if (answer != JOptionPane.OK_OPTION) return null;
+                int index = choice.getSelectedIndex();
+                return index == categories.size() ? "" : categories.get(index);
             }
         };
     }

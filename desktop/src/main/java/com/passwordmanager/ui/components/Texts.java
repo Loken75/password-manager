@@ -2,6 +2,8 @@ package com.passwordmanager.ui.components;
 
 import com.passwordmanager.ui.theme.DesignTokens;
 
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JTextArea;
 import javax.swing.UIManager;
@@ -25,6 +27,19 @@ public final class Texts {
         label.setText(text);
         label.setAlignmentX(Component.LEFT_ALIGNMENT);
         return label;
+    }
+
+    /**
+     * Liste déroulante dont les choix viennent du coffre. Le texte est dessiné par le renderer : la
+     * propriété posée sur la liste elle-même ne protège de rien.
+     */
+    public static JComboBox<String> choices() {
+        return new JComboBox<>() {
+            @Override public void updateUI() {
+                super.updateUI();
+                ((JComponent) getRenderer()).putClientProperty("html.disable", Boolean.TRUE);
+            }
+        };
     }
 
     /** Titre d'un écran ou d'un groupe. */

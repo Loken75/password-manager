@@ -59,7 +59,7 @@ final class SyncSettingsPanel extends JPanel {
     final JTextField user = new JTextField();
     final JTextField remotePath = new JTextField();
     final JTextField keyPath = new JTextField();
-    final JComboBox<String> vaultKey = new JComboBox<>();
+    final JComboBox<String> vaultKey = Texts.choices();
     final FormField hostField;
     final FormField userField;
     final FormField remotePathField;
@@ -93,7 +93,6 @@ final class SyncSettingsPanel extends JPanel {
         remotePath.setText(config.getSftpHost().isEmpty() ? DEFAULT_REMOTE_PATH : config.getSftpRemotePath());
         keyPath.setText(config.getSftpKeyPath());
         for (JTextField exact : new JTextField[] {host, user, remotePath, keyPath}) exact.setFont(AppFonts.mono());
-        vaultKey.putClientProperty("html.disable", Boolean.TRUE);
 
         hostField = new FormField(lang.getString("settings.host"), host);
         userField = new FormField(lang.getString("settings.user"), user);
