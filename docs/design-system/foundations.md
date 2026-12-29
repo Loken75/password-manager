@@ -43,6 +43,10 @@ Seul usage « couleur signifiante » de l'app. Mappées sur les 4 niveaux de
 
 ### Contraste WCAG 2.2 AA (vérifié)
 
+Sur desktop, la section `desktop` de `tokens.json` donne des teintes plus soutenues, reprises par `DesignTokens` :
+tout texte, y compris les forces, les badges et la rubrique active, atteint 4,5:1 sur chaque fond où il paraît, en clair
+et en sombre. `ContrastTest` le vérifie. Les ratios ci-dessous valent pour les tokens communs.
+
 Ratios calculés sur les couples critiques (cible : texte 4.5:1, large 3:1, UI 3:1) :
 
 | Couple | Ratio | Verdict |

@@ -5,7 +5,7 @@ plateformes** avec le même comportement et la même apparence (aux contraintes 
 toolkit près). Tous les chiffres viennent des tokens `component.*` / `semantic.*`.
 
 > Convention : sur Android = composables Kotlin sous `ui/components/` ; sur desktop =
-> factories/sous-classes Swing sous `ui/components/` (paquet à créer). Les secrets
+> classes Swing sous `ui/components/`. Les secrets
 > restent en `char[]`/`byte[]`, copies défensives et wipe préservés — aucun changement
 > de posture sécurité.
 
@@ -31,10 +31,14 @@ desktop et harmonise les cartes Android).
 - **Barre de force** verticale 6px à gauche (couleur statut) — mots de passe uniquement.
 - **États** : repos / hover (desktop) / pressed / **selected** (mode sélection multiple,
   `accent.container`) / swipe (Android : copier ↔ supprimer avec couleurs statut).
+- **Desktop** : pas de barre de force ; le badge ne sort que pour un mot de passe faible. En affichage Tableau, la
+  même entrée est une ligne et sa force est un mot de couleur.
 - **A11y** : carte = 1 cible, libellé accessible « <titre>, <type>, force <niveau>,
   favori » ; actions secondaires exposées séparément.
 
 ## BentoCard
+
+Android seulement : le desktop n'a plus de tableau de bord depuis la 1.7.0.
 
 Brique du dashboard d'accueil. Conteneur arrondi `lg`, padding 24, ombre `level1`.
 
@@ -67,6 +71,8 @@ Fort/Très fort) — **jamais la couleur seule** (a11y).
 
 ## StatusBadge
 
+Sur desktop, le badge « Faible » est dessiné par la liste (`weakContainer`).
+
 Pastille d'état sécurité (rayon `full`, padding 8×2). Trois variantes : strong / medium /
 weak. Texte en `*.text` (variante foncée, contraste ≥ 4.5:1) sur fond `*.container`, ou
 fill plein + texte `onStatus` selon le contexte. Toujours libellé + icône, pas que la
@@ -79,6 +85,9 @@ Filtre en direct (debounce léger côté UI pour les gros coffres). Remplace les
 recherche custom hétérogènes.
 
 ## SegmentedTabs
+
+Sur desktop, la colonne de gauche (`Sidebar`) tient ce rôle ; `SegmentedControl` sert aux choix courts des réglages et
+des formulaires.
 
 Sélecteur **Mots de passe / Applications / Clés SSH** visible sur les deux plateformes —
 **unifie enfin l'accès aux 3 types** (aujourd'hui desktop = 3 onglets, Android = 2 + SSH
@@ -94,6 +103,15 @@ navigable au clavier (desktop) et accessible (rôle tab).
   `contentDescription` manquants Android et l'absence de noms accessibles Swing).
 - États repos/hover/pressed/disabled/focus tous dérivés des tokens.
 
+## Icônes (desktop)
+
+`LineIcon` dessine les icônes au trait (grille de 24, trait de 1,8) dans la couleur du composant : nettes à toute échelle,
+sans fichier image ni police d'icônes. Un bouton sans texte a toujours une bulle et un nom accessible.
+
+## FormField (desktop)
+
+Nom au-dessus du champ, erreur au-dessous, contour rouge (`JComponent.outline`). L'erreur s'efface dès qu'on corrige.
+
 ## EmptyState
 
 État vide standardisé (liste vide, recherche sans résultat, coffre neuf) : icône 64px
@@ -106,11 +124,3 @@ Conteneur de dialogue/sheet unifié : rayon `xl`, padding 24, titre `title`, zon
 actions alignée à droite (Annuler tonal / Valider primary). Sur Android : `ModalBottom
 Sheet` ou `AlertDialog` selon le cas ; sur desktop : `JDialog` stylé tokens. Gère le
 focus (WCAG 2.4.11 « focus non masqué ») et la fermeture clavier (Échap).
-
----
-
-## Galerie de démo
-
-Avant de refondre les vrais écrans (lots 2+), je livre une **galerie de composants**
-(un écran/fenêtre listant tous les composants ci-dessus dans leurs états, en light/dark)
-sur chaque plateforme — pour validation visuelle rapide de la direction.

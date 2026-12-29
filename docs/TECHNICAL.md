@@ -114,9 +114,9 @@ Des scripts de lancement sont fournis dans `scripts/` :
   +-- util/       SecureWiper, FileSecurityUtils, PasswordValidator, DateUtils, FaviconService
 
 :desktop (Java 17, depends on :core)
-  |-- ui/         LoginFrame, MainFrame (sidebar + JMenuBar), CoffrePasswordsPanel, CoffreAppsPanel, CoffreSshPanel, CoffreSettingsPanel, SecurityAuditController,
-  |               EntryDialog, AppEntryDialog, SshKeyEntryDialog, SecureClipboard,
-  |               ConflictResolutionDialog (generique VaultItem), ...
+  |-- ui/         LoginFrame, MainFrame, Sidebar, VaultPage (VaultBrowser, EntryActions, EntryListView,
+  |               EntryTableView, EntryDetailPanel), AuditPage, SettingsPage, formulaires (FormDialog),
+  |               SecureClipboard, ConflictResolutionDialog, ...
   |-- config/     ConfigManager, ConfigEncryptor (persistance config.properties)
   |-- i18n/       LanguageManager (FR/EN) + resources/i18n/messages_{fr,en}.properties
   |-- sync/       DesktopSync (SyncEngine + SyncScheduler de :core), SFTPRepository
@@ -154,16 +154,13 @@ Main
               |     +-- SFTPRepository
               |-- DesktopUpdateManager (update)
               |     +-- UpdateChecker (core/update)
-              +-- Sidebar de navigation + CardLayout
-                    |-- CoffrePasswordsPanel (page mots de passe)
-                    |     |-- EntryDialog
-                    |     |     +-- PasswordGeneratorDialog
-                    |     +-- EntryCardPanel / StrengthMeter ---- PasswordStrengthAnalyzer (crypto)
-                    |-- CoffreAppsPanel (page applications)
-                    |     +-- AppEntryDialog
-                    |-- SecurityAuditController.buildAuditView() (page Audit)
-                    |-- CoffreSettingsPanel (page Parametres : onglets dont Cles SSH)
-                    |     +-- CoffreSshPanel ---- SshKeyEntryDialog
+              +-- Sidebar (rubriques, categories, pages, etat de la synchro) + CardLayout
+                    |-- VaultPage (page du coffre)
+                    |     |-- VaultBrowser (rubrique, recherche, tri, filtres, selection) ---- VaultQuery (core)
+                    |     |-- EntryActions (toutes les actions) ---- EntryDialogs ---- PasswordForm, AppForm, SshKeyForm
+                    |     +-- EntryListView OU EntryTableView ---- EntryDetailPanel ---- SecretFieldPanel, StrengthMeter
+                    |-- AuditPage ---- AuditReport, HibpChecker (core)
+                    |-- SettingsPage ---- SyncSettingsPanel
                     +-- ConflictResolutionDialog (generique VaultItem)
 ```
 
@@ -454,7 +451,7 @@ Les champs sensibles de la configuration (identifiants SFTP) sont chiffres au re
 - `getPrivateKey()` retourne un clone (copie defensive)
 - `setPrivateKey()` efface l'ancienne cle via `SecureWiper.wipe()` avant d'affecter le nouveau clone
 - `wipe()` efface la cle privee et nullifie les champs sensibles
-- Desktop : onglet Parametres > Cles SSH (`CoffreSshPanel`) avec liste, detail et formulaire (`SshKeyEntryDialog`)
+- Desktop : rubrique Clés SSH ; ajout par `SshKeyForm` (créer, importer un fichier, coller), type, empreinte et clé publique déduits par `SshKeys` ; `SshKeyDetailsForm` ne change que le nom et les notes
 - Android : ecran dedie dans les parametres (`SshKeyManagementScreen`)
 
 **VaultService (facade) — details :**
@@ -627,22 +624,22 @@ Ce package et les fichiers de ressources `i18n/messages_{fr,en}.properties` sont
 
 | Classe | Role |
 |--------|------|
-| `LoginFrame` | Ecran de connexion, creation d'utilisateur, toggle visibilite mot de passe, changement de langue. Login et creation (PBKDF2) executes hors EDT via `BackgroundTask` (fenetre reactive, statut « Verification… ») |
+| `LoginFrame`, `LoginPanel` | Ecran de connexion : le mot de passe maitre d'abord, l'utilisateur, le dossier et la langue dessous. `LoginPanel` est le contenu, testable sans fenêtre. Login et creation (PBKDF2) executes hors EDT via `BackgroundTask` (fenetre reactive, statut « Verification… ») |
 | `BackgroundTask` | Utilitaire : execute le travail bloquant (PBKDF2, I/O fichier) hors EDT via `SwingWorker` derriere un indicateur d'occupation (glass pane qui bloque la saisie), resultat/erreur rendus sur l'EDT. Les secrets sont effaces dans la tache de fond. Utilise par login/creation/changement de mot de passe maitre et import/export |
-| `MainFrame` | Fenetre principale : `JMenuBar` de fenetre (Fichier/Edition/Outils/Aide, dont Deconnexion), **barre laterale de navigation** (Mots de passe, Applications, Audit, Parametres) pilotant un `CardLayout` central, barre de notification (NORTH) + barre de statut (SOUTH), auto-lock, shutdown hook (retire au verrouillage) |
-| `CoffrePasswordsPanel` | Page mots de passe : barre de controle (recherche, icone tri -> menu, icone filtres -> chips multi-selection, bouton "+ Nouvelle entree"), tableau de bord (cartes Entrees/Favoris/Securite), rangee "Recemment utilises" (MRU en memoire), liste de cartes (`EntryCardPanel`) + panneau de details (boutons copier avec feedback "Copie ✓"). Selection multiple, menu contextuel (clic droit), **navigation clavier** (fleches/Entree, anneau de focus). Favicons asynchrones (`SwingWorker`) |
-| `CoffreAppsPanel` | Page applications : meme structure de liste/details et de controles (sans categorie ni force) |
-| `SecurityAuditController` | Construit la **page Audit** (`buildAuditView()` -> composant scrollable embarque dans `MainFrame`, plus de dialog) : sections Vue d'ensemble, A risque (callouts repliables faibles/reutilises/anciens/HIBP), Points forts, Composition, Completude, Activite. Verification HIBP asynchrone via `SwingWorker<List<PasswordEntry>, Integer>` + `JProgressBar` |
-| `EntryDialog` | Formulaire modal de creation/edition d'entree mot de passe. Capture l'entree a la sauvegarde, vide le champ secret (best-effort) et se dispose sur toute fermeture (`DISPOSE_ON_CLOSE`) |
-| `AppEntryDialog` | Formulaire modal de creation/edition d'entree application. Meme cycle de capture/wipe/dispose que `EntryDialog` |
-| `CoffreSshPanel` | Onglet **Parametres > Cles SSH** : liste de cartes `SshKeyEntry` (type, empreinte), detail, selection multiple, operations en masse, generation de cles (ED25519/RSA via JSch), import de fichiers PEM, bouton "+ Nouvelle cle" (creation manuelle) |
-| `SshKeyEntryDialog` | Formulaire modal de creation/edition de cle SSH (nom, type, cle privee, cle publique, empreinte). Meme cycle de capture/wipe/dispose que `EntryDialog` (la cle privee est videe du champ a la fermeture) |
-| `PasswordGeneratorDialog` | Dialogue du generateur de mots de passe. Timer clipboard `javax.swing.Timer` annule a la fermeture |
+| `MainFrame` | Fenetre principale : `JMenuBar`, recherche et verrouillage en haut, `Sidebar` à gauche, `CardLayout` (coffre, audit, réglages) au centre. Tient la session, enregistre, verrouille, quitte ; auto-lock, shutdown hook (retire au verrouillage). Langue et thème la reconstruisent autour de la même synchro |
+| `Sidebar` | Rubriques et catégories avec compteurs, Audit, Réglages, état de la synchro |
+| `VaultBrowser` | Modèle commun aux deux affichages : rubrique, recherche, tri, filtres, sélection et entrées cochées. Ne dessine rien. La sélection est retenue par identifiant et survit à une synchro |
+| `EntryActions` | Toutes les actions sur les entrées choisies, appelées par les vues, les menus et le clavier. Une question posée (`Prompts`) laisse passer synchro et verrouillage : la cible est retenue avant, le coffre revérifié après |
+| `VaultPage`, `EntryView` | `VaultPage` assemble modèle, actions et vue, et change de vue sans toucher au reste. `EntryListView` (JList) et `EntryTableView` (JTable) ne font que dessiner. Elles retirent le Ctrl+C de Swing, qui copierait hors de `SecureClipboard` |
+| `EntryDetailPanel` | Détail d'une entrée, reconstruit à chaque changement : un secret montré est donc toujours remasqué |
+| `AuditPage`, `AuditReport` | Page Audit ; `AuditReport` calcule sans Swing. Vérification HIBP à la demande, hors EDT ; une réponse manquante n'est jamais présentée comme « aucune fuite » |
+| `FormDialog`, `FormDialog.Form` | Fenêtre de saisie commune. Le contenu (`PasswordForm`, `AppForm`, `SshKeyForm`, `SshKeyDetailsForm`, `MasterPasswordForm`) est un panneau à part, testable sans écran ; il écrit l'erreur sous le champ (`FormField`) et efface ses secrets à toute fermeture |
+| `PasswordGeneratorForm` | Générateur, ouvert seul (copie) ou depuis un formulaire (remplit le champ) |
 | `ImportExportController` | Popup unifiee d'import/export (CSV, JSON, coffre chiffre .enc) avec champ mot de passe pour l'import chiffre. Lecture/ecriture de fichier et dechiffrement PBKDF2 du .enc executes hors EDT (`BackgroundTask`) ; l'acces au coffre vivant (parse/mutation/serialisation) reste sur l'EDT pour rester serialise avec la fusion de sync |
-| `CoffreSettingsPanel` | **Page** des parametres (in-shell, plus un dialogue) en onglets : General, Categories, Securite, Synchronisation, Cles SSH. Gestion des categories (ajout/suppression). Source de cle SSH configurable (`CardLayout`). Test SFTP sur `SwingWorker` (hors EDT). Pied de page : bouton Appliquer (plus de Retour) |
-| `SyncController`, `SyncStatusView` | État dans la barre de statut et dialogues qu'il ouvre (conflits, mot de passe, clé d'hôte, distant absent) ; `SyncStatusView` est sans Swing |
+| `SettingsPage`, `SyncSettingsPanel` | Réglages en quatre groupes : Général, Catégories, Sécurité, Synchronisation. Chaque changement est enregistré et appliqué aussitôt, sauf la connexion au serveur, qui se valide. Test SFTP sur `SwingWorker` (hors EDT) |
+| `Shortcuts`, `Labels`, `Favicons` | Raccourcis et leur texte ; noms traduits des niveaux et catégories ; icônes des sites, lues en cache à l'affichage et cherchées seulement après un enregistrement |
+| `SyncController`, `SyncStatusView` | État en bas de la colonne de gauche et dialogues qu'il ouvre (conflits, mot de passe, clé d'hôte, distant absent) ; `SyncStatusView` est sans Swing |
 | `ConflictResolutionDialog`, `ConflictView` | Choix d'une version par conflit, tous types et suppressions ; `ConflictView` calcule sans Swing les champs qui diffèrent |
-| `StrengthBarHelper` | Utilitaire d'affichage de la barre de force (couleurs : rouge/orange/vert/bleu) |
 
 ---
 
@@ -740,7 +737,7 @@ Emplacement : `~/.password-manager/data/.config_key`
 | Copie defensive | `PasswordEntry.getPassword()`, `AppEntry.getPin()`, `SshKeyEntry.getPrivateKey()` retournent des clones. Les setters effacent l'ancienne valeur avant clone |
 | Copie defensive session | `VaultSession.getSalt/getKekIv/getEncryptedDek()` retournent des clones |
 | Nettoyage de session | La DEK est detenue en clair sous forme de `byte[]` possede par `VaultSession` ; `destroy()` efface reellement (`SecureWiper.wipe`) la DEK, le sel, l'IV et la DEK chiffree. Le KEK derive du mot de passe est lui aussi manipule en `byte[]` (`KeyDerivation.deriveKeyBytes`) et efface en `finally` apres chaque operation dans `CryptoService`. **Limite JCA residuelle** : chaque operation cipher doit reconstruire un `SecretKeySpec` transitoire (`getDataKey()`), dont la copie interne des octets n'est pas effacable et subsiste jusqu'au GC ; cette exposition est de courte duree, contrairement a l'ancienne ou la DEK persistait toute la session. `getDataKey()` leve `IllegalStateException` apres destruction |
-| Nettoyage Swing | Insertion via `Document.insertString()` au lieu de `JPasswordField.setText(String)` pour minimiser l'interning. Les dialogues d'edition (mot de passe / PIN / cle SSH) capturent l'entree a la sauvegarde puis vident le champ secret a toute fermeture (annuler / sauver / X) et se disposent. **Best-effort** : le `GapContent` de Swing ne peut etre zeroe de facon fiable (JDK 17+ bloque la reflexion sur les internes `java.desktop`), donc le contenu est retire mais pas garanti reecrit |
+| Nettoyage Swing | Insertion via `Document.insertString()` au lieu de `JPasswordField.setText(String)` pour minimiser l'interning. Les formulaires (mot de passe / PIN / cle SSH) lisent la saisie a la validation puis vident le champ secret a toute fermeture (annuler / sauver / X) et se disposent. **Best-effort** : le `GapContent` de Swing ne peut etre zeroe de facon fiable (JDK 17+ bloque la reflexion sur les internes `java.desktop`), donc le contenu est retire mais pas garanti reecrit |
 | Thread safety (coffre `:core`) | Tout acces a l'etat partage du `Vault` (services CRUD, mutateurs `Vault`, serialisation a la sauvegarde) est serialise sur un **moniteur unique** (l'instance `Vault`), evitant les races — p.ex. une sauvegarde concurrente avec l'application d'une fusion de sync |
 | Nettoyage ViewModel (Android) | `EntryEditViewModel.onCleared()`, `EntryDetailViewModel.onCleared()`, `AppDetailViewModel.onCleared()`, `ChangeMasterPasswordViewModel.onCleared()` et `SettingsViewModel.onCleared()` effacent les donnees sensibles de l'etat UI |
 | Biometrie AndroidKeyStore | Cle AES-256-GCM par utilisateur, `setUserAuthenticationRequired(true)`, `setInvalidatedByBiometricEnrollment(true)`. Le mot de passe maitre est chiffre/dechiffre via `CharBuffer`/`ByteBuffer` (sans intermediaire `String`) et stocke dans `EncryptedSharedPreferences`. L'inscription efface le `char[]` du mot de passe apres chiffrement |
@@ -801,7 +798,7 @@ Hors de ces frontieres (edition/affichage/copie/import), les secrets restent en 
 ### 7.6. Presse-papiers
 
 - Effacement automatique apres le delai configure (defaut 30s, configurable 5-120s)
-- Desktop : `javax.swing.Timer` (EDT-safe) : annule et relance a chaque nouvelle copie, annule a la fermeture du dialogue
+- Desktop : `javax.swing.Timer` (EDT-safe) : annule et relance a chaque nouvelle copie
 - Android : `SecretClipboard` est le seul chemin pour copier un secret (ecrans, listes, generateur). Son delai est lie a l'application, pas a l'ecran, et repart a chaque copie ; il est perdu si le processus meurt
 - Android : chaque copie porte une marque (`ClipDescription.extras`). Au delai et a tout verrouillage, seul un contenu marque est efface. En arriere-plan, Android 10+ refuse la lecture : on efface alors dans le doute, si une copie faite ici n'a pas encore ete effacee
 - Android : `ACTION_SCREEN_OFF` efface toujours, coffre ouvert ou non
@@ -909,7 +906,7 @@ temps de la mise à jour.
 
 ```
 MainFrame                       (enregistre, puis DesktopSync.userSaved())
-    +-- SyncController          (barre de statut et dialogues, sur l'EDT)
+    +-- SyncController          (colonne de gauche et dialogues, sur l'EDT)
     +-- DesktopSync             (du déverrouillage au verrouillage)
             |-- SyncScheduler   (:core, sur un thread démon unique)
             +-- SyncEngine      (:core)
@@ -985,29 +982,30 @@ Le changement de langue est possible depuis l'ecran de connexion (effet immediat
 
 | Fenetre | Type | Taille | Description |
 |---------|------|--------|-------------|
-| `LoginFrame` | `JFrame` | 450x450 (non-redimensionnable) | Connexion, creation utilisateur, toggle mot de passe, selection de langue, et **selecteur de dossier de travail** (combo des dossiers recents + bouton `...`, migration des coffres entre dossiers via `VaultStoreMigrator`) |
-| `MainFrame` | `JFrame` | 1100x700 (min 900x600) | Barre laterale de navigation + `JMenuBar` de fenetre + `CardLayout` central (Mots de passe, Applications, Audit, Parametres), barre de notification et barre de statut |
-| `EntryDialog` | `JDialog` (modal) | min 550x480 | Creation/edition d'entree mot de passe avec barre de force |
-| `AppEntryDialog` | `JDialog` (modal) | — | Creation/edition d'entree application |
-| `PasswordGeneratorDialog` | `JDialog` (modal) | min 450x420 | Generateur avec options et barre de force |
-| `CoffreSettingsPanel` | panneau in-shell (page) | — | Parametres en onglets (General, Categories, Securite, Synchronisation, Cles SSH) ; l'onglet General affiche le dossier de travail courant + bouton « Changer… » (declenche une reconnexion) |
+| `LoginFrame` | `JFrame` | 540 px de large | Ouverture, création d'un coffre, langue et **selecteur de dossier de travail** (combo des dossiers recents + bouton dossier, migration des coffres entre dossiers via `VaultStoreMigrator`) |
+| `MainFrame` | `JFrame` | 1180x760 (min 960x640) | Menus, recherche, colonne de gauche et page ouverte |
+| `FormDialog` | `JDialog` (modal) | 460 à 600 px selon le contenu | Toutes les saisies : entrées, clés SSH, générateur, mot de passe maître |
 
-#### Page Mots de passe (CoffrePasswordsPanel)
+#### Page du coffre (`VaultPage`)
 
-Disposition (`JSplitPane` liste + details) :
+Un modèle (`VaultBrowser`), un jeu d'actions (`EntryActions`), deux vues. Le réglage `AppConfig.entryDisplay`
+(`LIST` ou `TABLE`, clé `app.entry_display`, valeur inconnue = `LIST`) choisit laquelle.
 
-| Zone | Contenu |
+| Affichage | Contenu |
 |------|---------|
-| Barre de controle (haut) | Recherche en temps reel + icone **tri** (menu : sens + critere) + icone **filtres** (panneau de chips multi-selection : favoris, categories, force, dates) + bouton "+ Nouvelle entree" |
-| Tableau de bord + recents | Cartes **Entrees / Favoris / Securite** (/20, calculees sur tout le coffre) ; rangee **"Recemment utilises"** (MRU en memoire) |
-| Liste (centre) | Liste de cartes `EntryCardPanel` (favicon/avatar, titre, sous-titre, badge de force, etoile). Selection multiple, menu contextuel (clic droit), **navigation clavier** (fleches/Entree, anneau de focus), menu "Actions..." en masse |
-| Details (droite, ~360 px) | Titre, champs avec boutons **copier** (feedback "Copie ✓"), `SecretFieldPanel` masque + `StrengthMeter`, categorie editable, dates, actions Modifier/Dupliquer/Supprimer |
+| Liste (`EntryListView`) | Entrées au milieu (avatar ou icône du site, titre, identifiant, badge « Faible », étoile), détail à droite. Favoris en premier |
+| Tableau (`EntryTableView`) | Case, étoile, titre, identifiant, secret masqué avec copie, catégorie, force, date ; aperçu sur deux colonnes en bas ; actions dans la barre d'outils |
 
-La force est coloree selon le niveau : rouge (Faible), orange (Moyen), vert (Fort), bleu (Tres fort).
+La case, l'étoile et la copie du Tableau agissent sur leur ligne sans changer l'entrée regardée. Une case cochée
+n'est autre qu'une entrée choisie : à partir de deux, ou dès la première case, les actions en lot remplacent le détail.
 
-#### Page Applications (CoffreAppsPanel)
+La force a une couleur et toujours un mot : rouge (Faible), ambre (Moyen), vert (Fort), bleu (Très fort). Les couples de
+couleurs du thème sont tenus à un contraste d'au moins 4,5 par `ContrastTest`.
 
-Meme disposition liste de cartes + details (sans categorie ni force ; le filtre se limite a Favoris + dates). Recherche sur titre et identifiant. Selection multiple, menu contextuel, operations en masse (suppression, favoris). Formulaire via `AppEntryDialog`.
+#### Clavier
+
+Les raccourcis sont des accélérateurs de la barre de menus : ils n'agissent que si le composant qui a le clavier n'en
+veut pas. Un champ de texte garde donc Ctrl+C et Suppr. Ils sont inactifs hors de la page du coffre.
 
 #### Auto-lock (desktop)
 
@@ -1400,11 +1398,10 @@ password-manager/
 |       |   |-- config/                     # ConfigManager, ConfigEncryptor (persistance config.properties)
 |       |   |-- i18n/                       # LanguageManager
 |       |   |-- sync/                       # DesktopSync, SFTPRepository (JSch), KnownHosts
-|       |   |-- ui/                         # LoginFrame, MainFrame (sidebar + JMenuBar + CardLayout),
-|       |   |                               # CoffrePasswordsPanel, CoffreAppsPanel, CoffreSshPanel, CoffreSettingsPanel,
-|       |   |                               # EntryDialog, AppEntryDialog, SshKeyEntryDialog, PasswordGeneratorDialog,
-|       |   |                               # SecurityAuditController, ConflictResolutionDialog (generique),
-|       |   |                               # ui/components (EntryCardPanel, BentoCard, ControlIcon, Buttons, ...), ui/theme (DesignTokens),
+|       |   |-- ui/                         # LoginFrame, MainFrame, Sidebar, VaultPage, VaultBrowser, EntryActions,
+|       |   |                               # EntryListView, EntryTableView, EntryDetailPanel, AuditPage, SettingsPage,
+|       |   |                               # FormDialog et formulaires, ConflictResolutionDialog (generique),
+|       |   |                               # ui/components (Buttons, LineIcon, FormField, SecretFieldPanel, ...), ui/theme (DesignTokens),
 |       |   |                               # SecureClipboard, AutoLockManager, ImportExportController
 |       |   +-- update/                     # DesktopUpdateManager
 |       |-- main/resources/i18n/            # messages_en.properties, messages_fr.properties
