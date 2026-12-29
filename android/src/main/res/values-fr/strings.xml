@@ -12,7 +12,7 @@
     <string name="login_button">Connexion</string>
     <string name="login_create_user">Créer un coffre</string>
     <string name="login_new_username">Nom d\'utilisateur</string>
-    <string name="login_user_created">Utilisateur créé avec succès</string>
+    <string name="login_user_created">Coffre créé</string>
     <string name="login_no_user">Veuillez sélectionner un utilisateur</string>
 
     <!-- Espace de travail (dossier de travail) -->
@@ -487,4 +487,12 @@
     <string name="audit_not_checked">non vérifié</string>
     <string name="audit_expanded">Déplié</string>
     <string name="audit_collapsed">Replié</string>
+
+    <!-- Déverrouillage -->
+    <string name="login_open">Ouvrir</string>
+    <string name="login_your_vault">Votre coffre</string>
+    <string name="login_first_vault">Créez votre premier coffre</string>
+    <string name="login_change_vault">Changer de coffre ou de dossier</string>
+    <string name="login_vaults">Coffres</string>
+    <string name="login_create_confirm">Créer</string>
 </resources>

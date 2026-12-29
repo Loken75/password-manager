@@ -417,4 +417,18 @@ class LoginViewModelTest {
     companion object {
         private const val TEST_PASSWORD = "TestP@ssw0rd!123"
     }
+
+    @Test
+    fun `le coffre cree est choisi avec son reglage d'empreinte, pas celui d'un autre`() {
+        configRepo.setBiometricEnabled(workspaceManager.biometricAccount("testuser"), true)
+        viewModel.loadUsers()
+        assertTrue(viewModel.uiState.value.biometricEnabledForUser)
+        viewModel.updateNewUsername("zoe")
+        viewModel.updateNewPassword("NewP@ssw0rd!123")
+        viewModel.updateNewPasswordConfirm("NewP@ssw0rd!123")
+        viewModel.createUser(listOf("Email"))
+        eventually { viewModel.uiState.value.createSuccess }
+        assertEquals("zoe", viewModel.uiState.value.selectedUser)
+        assertFalse(viewModel.uiState.value.biometricEnabledForUser)
+    }
 }

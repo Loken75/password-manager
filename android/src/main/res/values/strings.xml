@@ -12,7 +12,7 @@
     <string name="login_button">Login</string>
     <string name="login_create_user">Create a vault</string>
     <string name="login_new_username">Username</string>
-    <string name="login_user_created">User created successfully</string>
+    <string name="login_user_created">Vault created</string>
     <string name="login_no_user">Please select a user</string>
 
     <!-- Workspace (working folder) -->
@@ -484,4 +484,12 @@
     <string name="audit_not_checked">not checked</string>
     <string name="audit_expanded">Expanded</string>
     <string name="audit_collapsed">Collapsed</string>
+
+    <!-- Déverrouillage -->
+    <string name="login_open">Open</string>
+    <string name="login_your_vault">Your vault</string>
+    <string name="login_first_vault">Create your first vault</string>
+    <string name="login_change_vault">Change vault or folder</string>
+    <string name="login_vaults">Vaults</string>
+    <string name="login_create_confirm">Create</string>
 </resources>

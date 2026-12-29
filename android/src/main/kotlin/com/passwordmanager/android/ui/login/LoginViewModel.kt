@@ -432,10 +432,11 @@ class LoginViewModel @Inject constructor(
             try {
                 repository.createVault(username, passwordChars, localizedCategories)
                 loadUsers()
+                // Avec son réglage d'empreinte, pas celui du premier coffre de la liste.
+                selectUser(username)
                 _uiState.update {
                     it.copy(
-                        isLoading = false, showCreateDialog = false,
-                        createSuccess = true, selectedUser = username,
+                        isLoading = false, showCreateDialog = false, createSuccess = true,
                         newPassword = "", newPasswordConfirm = ""
                     )
                 }

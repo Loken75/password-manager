@@ -6,33 +6,57 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.documentfile.provider.DocumentFile
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material3.*
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.documentfile.provider.DocumentFile
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.passwordmanager.android.BuildConfig
 import com.passwordmanager.android.R
 import com.passwordmanager.android.data.WorkspaceManager
+import com.passwordmanager.android.ui.components.BottomActions
+import com.passwordmanager.android.ui.components.LabelRow
 import com.passwordmanager.android.ui.components.PasswordField
+import com.passwordmanager.android.ui.components.SectionTitle
+import com.passwordmanager.android.ui.components.screenPadding
+import com.passwordmanager.android.ui.theme.PillShape
+import com.passwordmanager.android.ui.theme.spacing
 import com.passwordmanager.android.update.AndroidUpdateManager
 import com.passwordmanager.android.update.UpdateResult
 import com.passwordmanager.update.UpdateInfo
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(
     onLoginSuccess: () -> Unit,
@@ -120,231 +144,20 @@ fun LoginScreen(
         }
     }
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 32.dp)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Spacer(modifier = Modifier.weight(1f))
-
-            // Logo
-            Image(
-                painter = painterResource(R.drawable.logo_transparent),
-                contentDescription = null,
-                modifier = Modifier.size(120.dp)
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = stringResource(R.string.app_brand),
-                style = MaterialTheme.typography.headlineLarge
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = "V${BuildConfig.VERSION_NAME}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // Login form in ElevatedCard
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 4.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    // Working-folder (workspace) selector: known locations + "Choose folder…" (SAF)
-                    run {
-                        var workspaceExpanded by remember { mutableStateOf(false) }
-                        ExposedDropdownMenuBox(
-                            expanded = workspaceExpanded,
-                            onExpandedChange = { workspaceExpanded = it }
-                        ) {
-                            OutlinedTextField(
-                                value = workspaceSpecLabel(state.workspaceSpec),
-                                onValueChange = {},
-                                readOnly = true,
-                                label = { Text(stringResource(R.string.workspace_label)) },
-                                trailingIcon = {
-                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .menuAnchor()
-                            )
-                            ExposedDropdownMenu(
-                                expanded = workspaceExpanded,
-                                onDismissRequest = { workspaceExpanded = false }
-                            ) {
-                                state.workspaceOptions.forEach { spec ->
-                                    DropdownMenuItem(
-                                        text = { Text(workspaceSpecLabel(spec)) },
-                                        onClick = {
-                                            viewModel.switchWorkspace(spec)
-                                            workspaceExpanded = false
-                                        }
-                                    )
-                                }
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.workspace_choose_folder)) },
-                                    onClick = {
-                                        workspaceExpanded = false
-                                        folderPicker.launch(null)
-                                    }
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-                    }
-
-                    // User dropdown
-                    var dropdownExpanded by remember { mutableStateOf(false) }
-
-                    ExposedDropdownMenuBox(
-                        expanded = dropdownExpanded,
-                        onExpandedChange = { dropdownExpanded = it }
-                    ) {
-                        OutlinedTextField(
-                            value = state.selectedUser ?: "",
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text(stringResource(R.string.login_username)) },
-                            trailingIcon = {
-                                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor()
-                        )
-                        ExposedDropdownMenu(
-                            expanded = dropdownExpanded,
-                            onDismissRequest = { dropdownExpanded = false }
-                        ) {
-                            state.users.forEach { user ->
-                                DropdownMenuItem(
-                                    text = { Text(user) },
-                                    onClick = {
-                                        viewModel.selectUser(user)
-                                        dropdownExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    PasswordField(
-                        value = state.password,
-                        onValueChange = { viewModel.updatePassword(it) },
-                        label = stringResource(R.string.login_password),
-                        modifier = Modifier.fillMaxWidth(),
-                        isError = errorMessage != null,
-                        onDone = { viewModel.login(onLoginSuccess) }
-                    )
-
-                    if (errorMessage != null) {
-                        Text(
-                            text = errorMessage,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-
-                    if (biometricErrorMessage != null) {
-                        Text(
-                            text = biometricErrorMessage,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Button(
-                            onClick = { viewModel.login(onLoginSuccess) },
-                            modifier = Modifier.weight(1f),
-                            enabled = !state.isLoading && !state.isRateLimited && state.selectedUser != null
-                        ) {
-                            if (state.isLoading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
-                            Text(stringResource(R.string.login_button))
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(onClick = { viewModel.showCreateDialog() }) {
-                            Text(stringResource(R.string.login_create_user))
-                        }
-                    }
-
-                    // Biometric unlock button
-                    if (state.biometricEnabledForUser) {
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        OutlinedButton(
-                            onClick = { viewModel.loginWithBiometric(activity, onLoginSuccess) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(
-                                Icons.Default.Fingerprint,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.biometric_unlock))
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.weight(1f))
-        }
-
-        // Update available icon (top-right) — visible while an update is detected
-        if (updateInfo != null) {
-            IconButton(
-                onClick = { showUpdateDialog = true },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(4.dp)
-            ) {
-                Icon(
-                    Icons.Default.Autorenew,
-                    contentDescription = stringResource(R.string.update_available_icon),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-        }
-    }
+    LoginContent(
+        state = state,
+        passwordError = errorMessage,
+        biometricError = biometricErrorMessage,
+        snackbar = snackbarHostState,
+        onPasswordChange = viewModel::updatePassword,
+        onOpen = { viewModel.login(onLoginSuccess) },
+        onBiometric = { viewModel.loginWithBiometric(activity, onLoginSuccess) },
+        onSelectUser = viewModel::selectUser,
+        onSelectFolder = viewModel::switchWorkspace,
+        onChooseFolder = { folderPicker.launch(null) },
+        onCreate = viewModel::showCreateDialog,
+        onShowUpdate = if (updateInfo == null) null else { { showUpdateDialog = true } }
+    )
 
     // Update available dialog
     if (showUpdateDialog && updateInfo != null) {
@@ -420,6 +233,186 @@ fun LoginScreen(
     }
 }
 
+/** Le mot de passe d'abord ; l'utilisateur, le dossier et la création passent derrière le nom du coffre. */
+@Composable
+fun LoginContent(
+    state: LoginUiState,
+    passwordError: String?,
+    biometricError: String?,
+    snackbar: SnackbarHostState,
+    onPasswordChange: (String) -> Unit,
+    onOpen: () -> Unit,
+    onBiometric: () -> Unit,
+    onSelectUser: (String) -> Unit,
+    onSelectFolder: (String) -> Unit,
+    onChooseFolder: () -> Unit,
+    onCreate: () -> Unit,
+    onShowUpdate: (() -> Unit)?
+) {
+    var vaultsOpen by rememberSaveable { mutableStateOf(false) }
+    val user = state.selectedUser
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            BottomActions {
+                Button(
+                    onClick = if (user == null) onCreate else onOpen,
+                    enabled = !state.isLoading && !state.isRateLimited,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                ) {
+                    if (state.isLoading) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(stringResource(if (user == null) R.string.login_create_user else R.string.login_open))
+                }
+            }
+        }
+    ) { padding ->
+        Box(modifier = Modifier.fillMaxSize().screenPadding(padding)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = MaterialTheme.spacing.xl, vertical = MaterialTheme.spacing.lg),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.md, Alignment.CenterVertically)
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.logo_transparent),
+                    contentDescription = null,
+                    modifier = Modifier.size(88.dp)
+                )
+                Text(
+                    stringResource(if (user == null) R.string.login_first_vault else R.string.login_your_vault),
+                    style = MaterialTheme.typography.headlineMedium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() }
+                )
+                VaultPill(user ?: workspaceSpecLabel(state.workspaceSpec)) { vaultsOpen = true }
+
+                if (user != null) {
+                    PasswordField(
+                        value = state.password,
+                        onValueChange = onPasswordChange,
+                        label = stringResource(R.string.login_password),
+                        modifier = Modifier.fillMaxWidth(),
+                        isError = passwordError != null,
+                        supportingText = passwordError?.let { { Text(it) } },
+                        onDone = onOpen
+                    )
+                    if (state.biometricEnabledForUser) {
+                        FilledTonalButton(
+                            onClick = onBiometric, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                        ) {
+                            Icon(Icons.Default.Fingerprint, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.biometric_unlock))
+                        }
+                    }
+                    if (biometricError != null) {
+                        Text(
+                            biometricError, color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        )
+                    }
+                }
+                Text(
+                    "V${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (onShowUpdate != null) {
+                IconButton(onClick = onShowUpdate, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+                    Icon(
+                        Icons.Default.Autorenew,
+                        contentDescription = stringResource(R.string.update_available_icon),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+    }
+
+    if (vaultsOpen) {
+        VaultsSheet(
+            state,
+            onSelectUser = { vaultsOpen = false; onSelectUser(it) },
+            onSelectFolder = { vaultsOpen = false; onSelectFolder(it) },
+            onChooseFolder = { vaultsOpen = false; onChooseFolder() },
+            onCreate = { vaultsOpen = false; onCreate() },
+            onDismiss = { vaultsOpen = false }
+        )
+    }
+}
+
+@Composable
+private fun VaultPill(name: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = PillShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Row(
+            modifier = Modifier.heightIn(min = 40.dp).padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                name, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+            )
+            Icon(Icons.Default.ArrowDropDown, contentDescription = stringResource(R.string.login_change_vault))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VaultsSheet(
+    state: LoginUiState,
+    onSelectUser: (String) -> Unit,
+    onSelectFolder: (String) -> Unit,
+    onChooseFolder: () -> Unit,
+    onCreate: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        // La feuille prend elle-même la marge de la barre du système.
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = MaterialTheme.spacing.lg)) {
+            if (state.users.isNotEmpty()) {
+                SectionTitle(stringResource(R.string.login_vaults))
+                Column(modifier = Modifier.selectableGroup()) {
+                    state.users.forEach { user -> Option(user, user == state.selectedUser) { onSelectUser(user) } }
+                }
+            }
+            SectionTitle(stringResource(R.string.workspace_label))
+            Column(modifier = Modifier.selectableGroup()) {
+                state.workspaceOptions.forEach { spec ->
+                    Option(workspaceSpecLabel(spec), spec == state.workspaceSpec) { onSelectFolder(spec) }
+                }
+            }
+            TextButton(onClick = onChooseFolder) { Text(stringResource(R.string.workspace_choose_folder)) }
+            HorizontalDivider()
+            TextButton(onClick = onCreate, modifier = Modifier.padding(bottom = MaterialTheme.spacing.lg)) {
+                Text(stringResource(R.string.login_create_user))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Option(label: String, selected: Boolean, onClick: () -> Unit) = LabelRow(
+    label = label,
+    modifier = Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick),
+    leading = { RadioButton(selected = selected, onClick = null) }
+)
+
 @Composable
 private fun workspaceSpecLabel(spec: String): String = when {
     spec == WorkspaceManager.SPEC_EXTERNAL -> stringResource(R.string.workspace_external)
@@ -459,12 +452,14 @@ private fun CreateUserDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.login_create_user)) },
         text = {
-            Column {
+            // Avec le clavier ouvert, la boîte est plus petite que son contenu.
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = state.newUsername,
                     onValueChange = onUsernameChange,
                     label = { Text(stringResource(R.string.login_new_username)) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -505,7 +500,7 @@ private fun CreateUserDialog(
         },
         confirmButton = {
             TextButton(onClick = onCreate, enabled = !state.isLoading) {
-                Text(stringResource(R.string.common_save))
+                Text(stringResource(R.string.login_create_confirm))
             }
         },
         dismissButton = {
