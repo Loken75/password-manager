@@ -31,6 +31,8 @@ subprojects {
 
         tasks.withType<Test> {
             useJUnitPlatform()
+            // Un échec en CI doit dire pourquoi : le rapport HTML n'y est pas conservé.
+            testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         }
     }
 }
