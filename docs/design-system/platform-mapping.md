@@ -29,7 +29,7 @@ FlatLaf se thème via `.properties` (UIManager keys) → slot direct dans le pip
 | `color.surface` | `@background`, `Panel.background` | |
 | `color.text.primary` | `@foreground` | |
 | `color.outline` | `Component.borderColor` | |
-| `radius.button` (12) | `Button.arc` | défaut 6 → 12 |
+| `radius.button` | `Button.arc` = 12 | un diamètre : 12 fait un rayon de 6 |
 | `radius.input` (12) | `Component.arc` | combos/spinners/text |
 | `size.focusRing` (2) | `Component.focusWidth` | + `Component.innerFocusWidth` ; ≥ 3:1 |
 | — | `ScrollBar.width=10`, `ScrollBar.showButtons=false` | scrollbars fines |
@@ -37,7 +37,7 @@ FlatLaf se thème via `.properties` (UIManager keys) → slot direct dans le pip
 | `font.family.sans` | `defaultFont` | Inter si dispo, repli système |
 
 Leviers retenus pour la « refonte complète » : titlebar/décorations natives intégrées,
-cartes arrondies (au lieu de `JTable`), layout responsive (remplacement des largeurs en
+liste ou tableau au choix, layout responsive (remplacement des largeurs en
 pixels durs), motion minimal (fondus courts, gated reduced-motion). **Pas** de
 glassmorphism/blur en Swing (se bat avec le toolkit, instable HiDPI).
 

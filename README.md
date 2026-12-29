@@ -7,7 +7,7 @@ Gestionnaire de mots de passe multiplateforme securise. Stocke, organise et prot
 - **3 types d'entrees** :
   - **Mots de passe** : identifiant, email, pseudo, mot de passe, URL, categorie, tags (page dediee)
   - **Applications** : nom d'utilisateur et code PIN (page dediee)
-  - **Cles SSH** : cle privee, cle publique, type, empreinte, generation (ED25519/RSA) et import PEM (gerees dans un onglet des parametres, sur desktop comme sur Android)
+  - **Cles SSH** : cle privee, cle publique, type, empreinte, generation (ED25519/RSA) et import PEM (rubrique de la colonne de gauche sur desktop, écran des paramètres sur Android)
 - Coffre-fort chiffre par utilisateur (AES-256-GCM avec AAD, PBKDF2 600 000 iterations)
 - Chiffrement par enveloppe DEK/KEK (changement de mot de passe instantane)
 - Generateur de mots de passe cryptographiquement sur (SecureRandom)
@@ -24,11 +24,11 @@ Gestionnaire de mots de passe multiplateforme securise. Stocke, organise et prot
 - Effacement securise du presse-papiers (`SecureClipboard` avec `char[]`, efface a la perte de propriete)
 - Protection anti brute-force sur l'ecran de connexion
 - Verification semi-automatique des mises a jour via l'API GitHub Releases
-- **Desktop** : navigation laterale (Mots de passe, Applications, Audit, Parametres) + barre de menus de fenetre ; recherche, tri et filtres integres a chaque page
-- **Desktop** : tableau de bord (cartes Entrees / Favoris / Securite) et rangee "Recemment utilises" sur la page Mots de passe
+- **Desktop** : colonne de gauche (Tout, Favoris, Mots de passe, Applications, Clés SSH, catégories avec leurs compteurs, Audit, Réglages, état de la synchro) et une seule recherche pour tout le coffre
+- **Desktop** : deux affichages au choix, **Liste** (trois volets, détail à droite) et **Tableau** (colonnes triables, cases à cocher, aperçu en bas) ; on passe de l'un à l'autre dans les réglages, sans perdre la recherche ni la sélection
 - **Desktop** : distribution autonome avec JRE embarque (aucune installation Java requise)
-- **Desktop** : selection multiple, menu "Actions..." (suppression, categorie, favoris en masse), menu contextuel (clic droit) et **navigation au clavier** de la liste (fleches + Entree, anneau de focus)
-- **Desktop** : boutons de copie en ligne dans le panneau de details (identifiant, email, pseudo, mot de passe, URL) avec confirmation "Copie ✓"
+- **Desktop** : actions en lot sur les trois types (suppression, catégorie, favoris), menu du clic droit et usage complet au clavier
+- **Desktop** : un bouton « Copier » par champ dans le détail ; les secrets restent masqués et se remasquent après 30 s
 - **Android** : application native Jetpack Compose / Material 3 avec injection de dependances Hilt (APK)
 - **Android** : HorizontalPager (swipe) avec selecteur de page deroulant (Mots de passe / Applications)
 - **Android** : gestion des cles SSH (ecran dedie dans les parametres)
@@ -149,19 +149,15 @@ Au premier lancement, aucun coffre n'existe. Cliquez sur **Creer un coffre** (a 
 
 ### Desktop (Windows, Linux, macOS)
 
-Apres connexion, l'interface se compose de :
+Après l'ouverture du coffre, la fenêtre se compose de :
 
-- **Barre de menus** (fenetre) : Fichier (Importer, Exporter, Deconnexion, Quitter), Edition (Changer le mot de passe maitre), Outils (Synchroniser, Generateur), Aide (A propos)
-- **Barre laterale "NAVIGATION"** : les pages **Mots de passe**, **Applications**, **Audit** et **Parametres** (la page active est surlignee)
-- **Page** (centre) : barre de recherche en temps reel + icone **tri** (menu : sens + critere) + icone **filtres** (panneau de chips multi-selection : favoris, categories, force, dates) + bouton **"+ Nouvelle entree"**
-  - Sur **Mots de passe** : tableau de bord (cartes **Entrees / Favoris / Securite** /20) et rangee **"Recemment utilises"** au-dessus de la liste
-  - **Liste de cartes** (favicon/avatar, titre, sous-titre, badge de force, etoile favori) navigable au clavier (fleches + Entree) avec selection multiple et menu "Actions..." en masse
-- **Panneau droit** (~360 px) : details de l'entree selectionnee avec boutons copier en ligne (confirmation "Copie ✓") ; champs adaptes au type
-- **Menu contextuel** (clic droit) : modifier, supprimer, dupliquer, copier mot de passe/identifiant/email/URL, ouvrir l'URL
-- **Barre de notification** : mise a jour disponible (barre jaune en haut, masquable)
-- **Barre de statut** : utilisateur connecté, nombre d'entrées et état de la synchronisation (à jour, en attente, hors ligne, conflits, erreur) ; un clic sur l'état ouvre ce qu'il y a à faire
-
-Les **categories** et les **cles SSH** se gerent depuis **Parametres** (onglets dedies). L'**Audit** est une page a part entiere (organisee en sections, voir plus bas).
+- **Barre de menus** : Fichier, Édition, Outils, Aide, avec les raccourcis clavier
+- **Recherche** en haut, et un cadenas pour verrouiller
+- **Colonne de gauche** : Tout, Favoris, Mots de passe, Applications, Clés SSH, les catégories, chacune avec son nombre d'entrées, puis Audit, Réglages et l'état de la synchronisation (à jour, en attente, hors ligne, conflits, erreur) ; un clic sur l'état ouvre ce qu'il y a à faire
+- **Page du coffre**, dans l'affichage choisi dans les réglages :
+  - **Liste** : les entrées au milieu, le détail à droite
+  - **Tableau** : une ligne par entrée, colonnes triables, cases à cocher pour les actions en lot, aperçu en bas
+- **Barre de notification** : mise à jour disponible (en haut, masquable)
 
 ### Android
 
@@ -180,22 +176,22 @@ Apres connexion, l'interface se compose de :
 
 | Fonctionnalite | Desktop | Android |
 |---|---|---|
-| Navigation entre types | Oui (barre laterale de navigation) | Oui (selecteur de page deroulant + HorizontalPager, 2 pages + ecran dedie SSH) |
+| Navigation entre types | Oui (colonne de gauche) | Oui (selecteur de page deroulant + HorizontalPager, 2 pages + ecran dedie SSH) |
 | Mots de passe (identifiant, email, URL, categorie, tags) | Oui | Oui |
 | Applications (nom d'utilisateur, code PIN) | Oui | Oui |
-| Cles SSH (cle privee, cle publique, type, empreinte) | Oui (onglet dans les parametres) | Oui (ecran dedie dans les parametres) |
+| Cles SSH (cle privee, cle publique, type, empreinte) | Oui (rubrique du coffre) | Oui (ecran dedie dans les parametres) |
 | CRUD entrees (tous types) | Oui | Oui |
 | Dupliquer une entree | Oui (3 types, clic droit) | Oui (mots de passe et applications) |
 | Favoris (etoile, tri prioritaire, tous types) | Oui | Oui |
-| Filtres avances (categorie, force, date, favoris) | Oui (chips multi-selection) | Oui (categorie et force multi-selection) |
+| Filtres avances (categorie, force, date, favoris) | Oui (cases à cocher) | Oui (categorie et force multi-selection) |
 | Favicons des sites web | Oui | Oui |
 | Generateur de mots de passe | Oui | Oui |
 | Analyse de securite + HIBP (mots de passe uniquement) | Oui | Oui |
 | Import/export unifie (CSV/JSON/chiffre) | Oui | Oui (via SAF) |
 | Recherche et tri (9 criteres, tous types) | Oui | Oui |
-| Selection multiple + actions en masse (tous types) | Oui (menu "Actions...") | Oui |
+| Selection multiple + actions en masse (tous types) | Oui (Ctrl, Maj ou cases à cocher) | Oui |
 | Menu contextuel (clic droit) | Oui | Non |
-| Gestion des categories (ajout et suppression) | Oui (onglet des parametres) | Oui (ecran dedie) |
+| Gestion des categories (ajout et suppression) | Oui (Réglages > Catégories) | Oui (ecran dedie) |
 | Verification des mises a jour | Oui (auto + manuel) | Oui (auto a la connexion + icone persistante) |
 | Themes Systeme/Clair/Sombre | Oui (FlatLaf) | Oui (Material 3 / Dynamic Colors) |
 | Deverrouillage biometrique (empreinte digitale) | Non | Oui (BiometricPrompt + AndroidKeyStore) |
@@ -220,7 +216,7 @@ Genere un rapport sur :
 - Mots de passe **anciens** (non modifies depuis 180+ jours, configurable)
 - Mots de passe **compromis** (verification HIBP via k-Anonymity, declenchee manuellement)
 
-Sur desktop comme sur Android, l'Audit est une **page dediee** organisee en sections (Vue d'ensemble, A risque, Points forts, Composition, Completude, Activite) avec des stats : score /20, forts, % uniques, categories, favoris, sans URL/email, activite 30 jours, plus ancien.
+L'Audit est une **page dédiée**. Sur Android, elle est découpée en sections (Vue d'ensemble, A risque, Points forts, Composition, Completude, Activite). Sur desktop, elle commence par ce qu'il faut corriger, chaque mot de passe signalé s'ouvrant d'un clic, puis donne les chiffres : note /20, % uniques, categories, favoris, sans URL/email, activite 30 jours, plus ancien.
 
 Indicateur de force : Faible (rouge), Moyen (orange), Fort (vert), Tres fort (bleu).
 
@@ -254,7 +250,7 @@ Les deux clients utilisent le même moteur (`SyncEngine`, dans `:core`), pour le
 **Côté serveur** : port 22, un utilisateur dédié limité au SFTP, un répertoire distant tel que `/coffres`, et une clé
 SSH par appareil. Créer une clé ED25519 dans l'application, puis autoriser sa clé publique sur le serveur :
 
-- desktop : **Paramètres > Clés SSH**, puis **Copier la clé publique** dans l'onglet Synchronisation ;
+- desktop : rubrique **Clés SSH > Ajouter une clé**, puis **Réglages > Synchronisation > Copier la clé publique** ;
 - Android : **Paramètres > Gérer les clés SSH > Partager la clé publique**.
 
 ---
@@ -265,6 +261,7 @@ SSH par appareil. Créer une clé ED25519 dans l'application, puis autoriser sa 
 |---|---|---|
 | Langue (FR/EN) | Oui | Oui (via AppCompatDelegate + locales_config) |
 | Theme (Systeme/Clair/Sombre) | Oui | Oui |
+| Affichage Liste ou Tableau | Oui | Non |
 | Verrouillage automatique (1-60 min) | Oui | Oui |
 | Effacement presse-papiers (5-120 s) | Oui | Oui |
 | Deverrouillage biometrique | Non | Oui (toggle ON/OFF) |
@@ -281,14 +278,21 @@ La cle des donnees ne change pas : une ancienne copie du coffre s'ouvre toujours
 
 | Raccourci | Action |
 |---|---|
-| `Ctrl+N` | Nouvelle entree |
-| `Ctrl+F` | Placer le focus sur la recherche de la page active |
-| `Suppr` | Supprimer l'entree selectionnee |
+| `Ctrl+N` | Nouvelle entrée, du type de la rubrique ouverte (clés SSH comprises) |
+| `Ctrl+E` ou `Entrée` | Modifier l'entrée choisie |
+| `Ctrl+C` | Copier l'identifiant (l'e-mail s'il n'y en a pas, la clé publique d'une clé SSH) |
+| `Ctrl+Maj+C` | Copier le mot de passe, le code PIN ou la clé privée |
+| `Suppr` | Supprimer, après confirmation |
+| `Ctrl+F` | Rechercher |
 | `F5` | Actualiser l'affichage |
-| Fleches `Haut`/`Bas` | Naviguer dans la liste des entrees (carte focalisee) |
-| `Entree` | Se connecter (ecran de connexion) ou modifier la carte focalisee |
-| Double-clic | Modifier l'entree |
-| Clic droit | Menu contextuel (modifier, supprimer, copier, ouvrir URL, dupliquer) |
+| `Ctrl+L` | Verrouiller |
+| Flèches, `Ctrl`+clic, `Maj`+clic | Parcourir et choisir des entrées |
+| `Espace` | Cocher la ligne (Tableau) |
+| `Bas` ou `Entrée` dans la recherche | Passer aux résultats ; `Échap` efface la recherche |
+| Double-clic | Modifier l'entrée |
+| Clic droit | Menu de l'entrée ou du lot |
+
+Dans un champ de texte, `Ctrl+C` et `Suppr` gardent leur rôle habituel. Un champ de mot de passe refuse la copie.
 
 ---
 
@@ -382,7 +386,7 @@ password-manager/
 |-- depot-maven/                       # Loken314r-vault-crypto (JAR, sources, metadonnees Maven)
 |
 |-- desktop/                           # Interface Swing (Java 17)
-|   +-- ui/                            # LoginFrame, MainFrame (sidebar + JMenuBar), CoffrePasswordsPanel/CoffreAppsPanel/CoffreSshPanel/CoffreSettingsPanel, SecurityAuditController, ui/components, SecureClipboard, dialogs
+|   +-- ui/                            # LoginFrame, MainFrame (Sidebar + VaultPage/AuditPage/SettingsPage), VaultBrowser, EntryActions, formulaires, ui/components, SecureClipboard
 |   +-- config/                        # ConfigManager, ConfigEncryptor (persistance config desktop)
 |   +-- i18n/                          # LanguageManager (FR/EN)
 |   +-- sync/                          # DesktopSync (moteur + ordonnanceur), SFTPRepository (JSch), KnownHosts

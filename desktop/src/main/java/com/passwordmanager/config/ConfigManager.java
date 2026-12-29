@@ -69,6 +69,8 @@ public class ConfigManager {
         config.setAutoLockMinutes(parseIntSafe(props.getProperty("security.auto_lock_minutes"), 15));
         config.setClipboardClearSeconds(parseIntSafe(props.getProperty("security.clipboard_clear_seconds"), 30));
         config.setTheme(ThemeMode.fromValue(props.getProperty("app.theme", "light")));
+        config.setEntryDisplay(EntryDisplay.fromValue(props.getProperty("app.entry_display")));
+        config.setFaviconsEnabled(Boolean.parseBoolean(props.getProperty("app.favicons", "true")));
 
         return config;
     }
@@ -80,6 +82,8 @@ public class ConfigManager {
         Properties props = new Properties();
         props.setProperty("app.language", config.getLanguage());
         props.setProperty("app.theme", config.getTheme().getValue());
+        props.setProperty("app.entry_display", config.getEntryDisplay().getValue());
+        props.setProperty("app.favicons", String.valueOf(config.isFaviconsEnabled()));
         props.setProperty("storage.mode", config.getStorageMode().getValue());
         props.setProperty("sftp.host", ConfigEncryptor.encrypt(config.getSftpHost()));
         // Port is intentionally not encrypted: it's not a secret (standard 22),

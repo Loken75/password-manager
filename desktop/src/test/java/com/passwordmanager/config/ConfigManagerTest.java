@@ -135,4 +135,32 @@ class ConfigManagerTest {
         assertNotNull(config);
         assertTrue(new File(configPath).exists());
     }
+
+    @Test
+    void entryDisplaySurvivesARestart() {
+        ConfigManager manager = new ConfigManager(tempDir.resolve("config.properties").toString());
+        assertEquals(EntryDisplay.LIST, manager.loadConfig().getEntryDisplay());
+        AppConfig config = manager.loadConfig();
+        config.setEntryDisplay(EntryDisplay.TABLE);
+        manager.saveConfig(config);
+        assertEquals(EntryDisplay.TABLE, manager.loadConfig().getEntryDisplay());
+    }
+
+    /** Témoin du défaut : le réglage était oublié à la fermeture, et les icônes de nouveau demandées. */
+    @Test
+    void refusedWebsiteIconsStayRefusedAfterARestart() {
+        ConfigManager manager = new ConfigManager(tempDir.resolve("config.properties").toString());
+        AppConfig config = manager.loadConfig();
+        assertTrue(config.isFaviconsEnabled());
+        config.setFaviconsEnabled(false);
+        manager.saveConfig(config);
+        assertFalse(manager.loadConfig().isFaviconsEnabled());
+    }
+
+    @Test
+    void unknownEntryDisplayFallsBackToTheList() throws Exception {
+        Path file = tempDir.resolve("config.properties");
+        java.nio.file.Files.writeString(file, "app.entry_display=mosaic\n");
+        assertEquals(EntryDisplay.LIST, new ConfigManager(file.toString()).loadConfig().getEntryDisplay());
+    }
 }

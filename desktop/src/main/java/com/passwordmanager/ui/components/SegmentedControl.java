@@ -1,68 +1,63 @@
 package com.passwordmanager.ui.components;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import com.passwordmanager.ui.theme.DesignTokens;
 
-import javax.swing.AbstractButton;
-import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.JToggleButton;
-import java.awt.Cursor;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.function.IntConsumer;
 
-/**
- * A segmented control (iOS/Material "segmented buttons") used to switch between the three entry
- * types — surfacing Passwords / Applications / SSH keys consistently on both clients.
- * Source: docs/design-system/components.md (SegmentedTabs).
- */
+/** Quelques choix exclusifs côte à côte. Ils se parcourent au clavier comme des boutons radio. */
 public class SegmentedControl extends RoundedPanel {
+    private final List<JToggleButton> segments = new ArrayList<>();
+    private IntConsumer onSelect = index -> { };
 
-    private final ButtonGroup group = new ButtonGroup();
-    private IntConsumer onSelect;
-
-    public SegmentedControl(String... segments) {
-        setArc(DesignTokens.RADIUS_BUTTON);
+    public SegmentedControl(String... names) {
+        setArc(DesignTokens.ARC_CONTROL + 4);
         setFillColor(DesignTokens.surfaceSubtle());
         setDrawBorder(false);
         setLayout(new FlowLayout(FlowLayout.LEFT, 2, 2));
-
-        for (int i = 0; i < segments.length; i++) {
-            final int index = i;
-            JToggleButton tab = new JToggleButton(segments[i]);
-            tab.setFocusPainted(false);
-            tab.setBorder(BorderFactory.createEmptyBorder(6, 16, 6, 16));
-            tab.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            tab.addItemListener(e -> {
-                applyStyle(tab);
-                if (tab.isSelected() && onSelect != null) {
-                    onSelect.accept(index);
-                }
-            });
-            group.add(tab);
-            add(tab);
-            if (i == 0) {
-                tab.setSelected(true);
-                applyStyle(tab);
-            }
+        ButtonGroup group = new ButtonGroup();
+        for (String name : names) {
+            int index = segments.size();
+            JToggleButton segment = Buttons.flat(new JToggleButton(name));
+            segment.setMargin(new java.awt.Insets(4, 12, 4, 12));
+            segment.putClientProperty(FlatClientProperties.STYLE, Map.of(
+                "toolbar.selectedBackground", DesignTokens.accentContainer()));
+            segment.setForeground(DesignTokens.onSurfaceFaint());
+            segment.addItemListener(e -> segment.setForeground(
+                segment.isSelected() ? DesignTokens.onAccentContainer() : DesignTokens.onSurfaceFaint()));
+            segment.addActionListener(e -> onSelect.accept(index));
+            group.add(segment);
+            segments.add(segment);
+            add(segment);
         }
+        segments.get(0).setSelected(true);
     }
 
-    private void applyStyle(AbstractButton tab) {
-        if (tab.isSelected()) {
-            // Sober "raised card" selected segment with accent text (calm, not a loud fill).
-            tab.setContentAreaFilled(true);
-            tab.setOpaque(true);
-            tab.setBackground(DesignTokens.surface());
-            tab.setForeground(DesignTokens.accent());
-        } else {
-            tab.setContentAreaFilled(false);
-            tab.setOpaque(false);
-            tab.setForeground(DesignTokens.onSurfaceFaint());
-        }
-    }
-
+    /** Prévenu d'un choix de l'utilisateur, pas de {@link #setSelectedIndex}. */
     public SegmentedControl onSelect(IntConsumer listener) {
         this.onSelect = listener;
         return this;
     }
+
+    public void setSelectedIndex(int index) { segments.get(index).setSelected(true); }
+
+    public int getSelectedIndex() {
+        for (int i = 0; i < segments.size(); i++) {
+            if (segments.get(i).isSelected()) return i;
+        }
+        return -1;
+    }
+
+    /** Le clic de l'utilisateur sur ce choix. */
+    public void click(int index) { segments.get(index).doClick(0); }
+
+    @Override
+    public Dimension getMaximumSize() { return getPreferredSize(); }
 }
