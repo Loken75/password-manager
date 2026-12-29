@@ -7,12 +7,10 @@ import com.google.gson.stream.JsonWriter;
 import com.passwordmanager.crypto.*;
 import com.passwordmanager.util.DateUtils;
 import com.passwordmanager.util.FileSecurityUtils;
-import com.passwordmanager.util.SecureWiper;
 import com.passwordmanager.vault.store.FileVaultStore;
 import com.passwordmanager.vault.store.VaultStore;
 
 import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 
@@ -21,9 +19,6 @@ import java.util.*;
  * Import/export is delegated to VaultImporter/VaultExporter.
  */
 public class VaultManager {
-    private static final String VAULT_VERSION = "2.0";
-    /** AAD binds the vault version to the GCM ciphertext, preventing parameter substitution. */
-    private static final byte[] VAULT_AAD = VAULT_VERSION.getBytes(StandardCharsets.UTF_8);
     /** Filename scheme for vault files: {@code vault_<username>.enc} (+ {@code .bak}/{@code .sync_meta}/{@code .pending} sidecars). */
     public static final String VAULT_FILE_PREFIX = "vault_";
     public static final String VAULT_FILE_SUFFIX = ".enc";
@@ -33,6 +28,14 @@ public class VaultManager {
     private final VaultImporter importer;
     private final VaultExporter exporter;
     private final VaultStore store;
+    private final VaultCipher cipher;
+    /**
+     * Un seul enregistrement à la fois dans le processus : deux écritures concurrentes (écran et
+     * synchro) partageraient le même fichier temporaire, et la plus ancienne pourrait gagner.
+     * Ordre de verrouillage : celui-ci, puis le moniteur du coffre ; ne jamais appeler
+     * {@link #saveVault} en tenant déjà {@code synchronized (vault)}.
+     */
+    private static final Object SAVE_LOCK = new Object();
 
     public VaultManager(String vaultDirectory) {
         this(new FileVaultStore(vaultDirectory), new CryptoService());
@@ -49,6 +52,7 @@ public class VaultManager {
     public VaultManager(VaultStore store, EncryptionService cryptoService) {
         this.store = store;
         this.cryptoService = cryptoService;
+        this.cipher = new VaultCipher(cryptoService);
         this.gson = new GsonBuilder()
             .setPrettyPrinting()
             .registerTypeHierarchyAdapter(char[].class, new CharArrayAdapter())
@@ -59,6 +63,8 @@ public class VaultManager {
 
     public VaultStore getStore() { return store; }
     public String getVaultDirectory() { return store.describe(); }
+    /** Chiffrement et déchiffrement d'un coffre en mémoire, sans fichier. */
+    public VaultCipher getCipher() { return cipher; }
     public VaultImporter getImporter() { return importer; }
     public VaultExporter getExporter() { return exporter; }
 
@@ -122,11 +128,8 @@ public class VaultManager {
         return new VaultLoadResult(vault, session);
     }
 
-    /**
-     * Loads a vault, auto-migrating v1.0 format to v2.0 DEK/KEK format.
-     */
     /** Maximum vault file size: 50 MB. */
-    private static final long MAX_VAULT_FILE_SIZE = 50L * 1024 * 1024;
+    public static final long MAX_VAULT_FILE_SIZE = 50L * 1024 * 1024;
 
     /** Minimum accepted PBKDF2 iteration count (OWASP 2025 floor; matches the default). */
     private static final int MIN_KDF_ITERATIONS = 600_000;
@@ -138,73 +141,37 @@ public class VaultManager {
      */
     private static final int MAX_KDF_ITERATIONS = 10_000_000;
 
+    /**
+     * Loads a vault, auto-migrating v1.0 format to v2.0 DEK/KEK format.
+     *
+     * @throws VaultDecryptionException wrong master password (or tampered ciphertext)
+     * @throws IOException              missing, damaged or oversized file
+     */
     public VaultLoadResult loadVault(String username, char[] masterPassword)
             throws VaultDecryptionException, VaultEncryptionException, IOException {
         String name = vaultFilename(username);
-        long fileSize = store.size(name);
-        if (fileSize > MAX_VAULT_FILE_SIZE) {
-            throw new IOException("Vault file exceeds maximum size (" + MAX_VAULT_FILE_SIZE / (1024 * 1024) + " MB)");
-        }
+        checkFileSize(store.size(name));
         byte[] fileBytes = store.read(name);
-        String fileContent;
-        try {
-            fileContent = new String(fileBytes, StandardCharsets.UTF_8);
-        } finally {
-            SecureWiper.wipe(fileBytes);
+        JsonObject json = VaultCipher.parse(fileBytes);
+        if (!isLegacy(json)) {
+            return cipher.openWith(VaultCipher.readEnvelope(fileBytes), fileBytes, masterPassword);
         }
-        JsonObject json = JsonParser.parseString(fileContent).getAsJsonObject();
-        String version = json.has("version") ? json.get("version").getAsString() : "1.0";
-
-        VaultSession session;
-        byte[] vaultJsonBytes;
-
-        if ("2.0".equals(version)) {
-            requireJsonField(json, "salt", "kek_iv", "encrypted_dek", "kdf_iterations", "data_iv", "encrypted_data");
-            byte[] salt = Base64.getDecoder().decode(json.get("salt").getAsString());
-            byte[] kekIv = Base64.getDecoder().decode(json.get("kek_iv").getAsString());
-            byte[] encryptedDek = Base64.getDecoder().decode(json.get("encrypted_dek").getAsString());
-            int iterations = readKdfIterations(json);
-            byte[] dataIv = Base64.getDecoder().decode(json.get("data_iv").getAsString());
-            byte[] ciphertext = Base64.getDecoder().decode(json.get("encrypted_data").getAsString());
-
-            session = cryptoService.openSession(salt, kekIv, encryptedDek, iterations, masterPassword);
-            // Try with AAD first (v2.0+), fall back to without AAD for pre-AAD vaults
-            try {
-                vaultJsonBytes = cryptoService.decryptData(dataIv, ciphertext, session.getDataKey(), VAULT_AAD);
-            } catch (VaultDecryptionException e) {
-                vaultJsonBytes = cryptoService.decryptData(dataIv, ciphertext, session.getDataKey());
-            }
-        } else {
-            // Legacy v1.0: password directly derives the data key
-            requireJsonField(json, "salt", "iv", "encrypted_data");
-            byte[] salt = Base64.getDecoder().decode(json.get("salt").getAsString());
-            byte[] iv = Base64.getDecoder().decode(json.get("iv").getAsString());
-            byte[] ciphertext = Base64.getDecoder().decode(json.get("encrypted_data").getAsString());
-
-            vaultJsonBytes = cryptoService.decryptLegacy(salt, iv, ciphertext, masterPassword);
-            // Auto-migrate: create new DEK/KEK session
-            session = cryptoService.createSession(masterPassword);
-        }
-
-        char[] vaultChars = decodeUtf8(vaultJsonBytes);
-        SecureWiper.wipe(vaultJsonBytes);
-        Vault vault;
-        try {
-            vault = VaultJsonCodec.decode(vaultChars);
-        } finally {
-            SecureWiper.wipe(vaultChars);
-        }
-        if (vault == null) {
-            throw new IOException("Corrupted vault file: deserialization returned null");
-        }
-        vault.ensureInitialized();
-
-        // If migrated from v1.0, save in v2.0 format immediately
-        if (!"2.0".equals(version)) {
-            saveVault(vault, username, session);
-        }
-
+        // Auto-migrate: new DEK/KEK session, saved in v2.0 format immediately.
+        Vault vault = decryptLegacy(json, masterPassword);
+        VaultSession session = cryptoService.createSession(masterPassword);
+        saveVault(vault, username, session);
         return new VaultLoadResult(vault, session);
+    }
+
+    private static boolean isLegacy(JsonObject json) {
+        return !json.has("version") || !json.get("version").isJsonPrimitive()
+            || !VaultCipher.VAULT_VERSION.equals(json.get("version").getAsString());
+    }
+
+    /** Legacy v1.0: the password directly derives the data key. */
+    private Vault decryptLegacy(JsonObject json, char[] password) throws VaultDecryptionException, IOException {
+        return VaultCipher.decodeAndWipe(cryptoService.decryptLegacy(VaultCipher.field(json, "salt"),
+            VaultCipher.field(json, "iv"), VaultCipher.field(json, "encrypted_data"), password));
     }
 
     /**
@@ -213,45 +180,69 @@ public class VaultManager {
      */
     public void saveVault(Vault vault, String username, VaultSession session)
             throws VaultEncryptionException, IOException {
-        // Stamp + serialize under the Vault monitor so the encoded snapshot is internally
-        // consistent w.r.t. concurrent service mutations (the same monitor the *Service
-        // classes and Vault's own mutators use). Crypto and file I/O run outside the lock.
-        char[] vaultChars;
-        synchronized (vault) {
-            vault.setUpdatedAt(DateUtils.getCurrentTimestamp());
-            // Secrets never become a String -- encode straight to char[].
-            vaultChars = VaultJsonCodec.encode(vault);
+        synchronized (SAVE_LOCK) {
+            write(vault, username, session, session.getEnvelope());
         }
-        byte[] vaultBytes = encodeUtf8(vaultChars);
-        SecureWiper.wipe(vaultChars);
-        String envelopeJson;
+    }
+
+    /**
+     * Enregistre seulement si un changement marqué par {@link Vault#markUnsaved} ou un enregistrement
+     * manqué attend encore : un enregistrement de l'utilisateur, passé entre-temps, suffit.
+     */
+    public void saveIfUnsaved(Vault vault, String username, VaultSession session)
+            throws VaultEncryptionException, IOException {
+        synchronized (SAVE_LOCK) {
+            if (vault.isUnsaved()) write(vault, username, session, session.getEnvelope());
+        }
+    }
+
+    /**
+     * Enregistre sous une autre enveloppe de la même clé, puis la fait adopter par la session. Le
+     * disque d'abord : en cas d'échec, la session garde l'enveloppe que le fichier porte encore, et
+     * la synchro ne peut pas en envoyer une autre.
+     */
+    public void saveUnderEnvelope(Vault vault, String username, VaultSession session, VaultEnvelope envelope)
+            throws VaultEncryptionException, IOException {
+        synchronized (SAVE_LOCK) {
+            write(vault, username, session, envelope);
+            cipher.adoptEnvelope(session, envelope);
+        }
+    }
+
+    /** L'appelant tient {@link #SAVE_LOCK}. */
+    private void write(Vault vault, String username, VaultSession session, VaultEnvelope envelope)
+            throws VaultEncryptionException, IOException {
+        boolean saved = false;
         try {
-            EncryptedPayload encData = cryptoService.encryptData(vaultBytes, session.getDataKey(), VAULT_AAD);
+            // Stamp + serialize under the Vault monitor so the encoded snapshot is internally
+            // consistent w.r.t. concurrent service mutations (the same monitor the *Service
+            // classes and Vault's own mutators use). Crypto and file I/O run outside the monitor.
+            char[] vaultChars;
+            synchronized (vault) {
+                if (vault.isWiped()) {
+                    throw new IllegalStateException("Refusing to save a wiped vault");
+                }
+                vault.setUpdatedAt(DateUtils.getCurrentTimestamp());
+                // Secrets never become a String -- encode straight to char[].
+                vaultChars = VaultJsonCodec.encode(vault);
+                vault.clearUnsaved();
+            }
+            byte[] fileBytes = cipher.encryptAndWipe(vaultChars, session, envelope);
 
-            JsonObject envelope = new JsonObject();
-            envelope.addProperty("version", VAULT_VERSION);
-            envelope.addProperty("kdf", "PBKDF2WithHmacSHA256");
-            envelope.addProperty("kdf_iterations", session.getKdfIterations());
-            envelope.addProperty("salt", Base64.getEncoder().encodeToString(session.getSalt()));
-            envelope.addProperty("kek_iv", Base64.getEncoder().encodeToString(session.getKekIv()));
-            envelope.addProperty("encrypted_dek", Base64.getEncoder().encodeToString(session.getEncryptedDek()));
-            envelope.addProperty("data_iv", Base64.getEncoder().encodeToString(encData.getIv()));
-            envelope.addProperty("encrypted_data", Base64.getEncoder().encodeToString(encData.getCiphertext()));
-            envelopeJson = envelope.toString();
+            String name = vaultFilename(username);
+
+            // Backup existing file before overwriting (single rolling .bak)
+            if (store.exists(name)) {
+                store.copy(name, name + VAULT_BACKUP_SUFFIX);
+                cleanupOldBackups(username);
+            }
+
+            // Atomic write delegated to the store (temp + rename + permissions where applicable)
+            store.writeAtomic(name, fileBytes);
+            saved = true;
         } finally {
-            SecureWiper.wipe(vaultBytes);
+            if (!saved) vault.markUnsaved();
         }
-
-        String name = vaultFilename(username);
-
-        // Backup existing file before overwriting (single rolling .bak)
-        if (store.exists(name)) {
-            store.copy(name, name + VAULT_BACKUP_SUFFIX);
-            cleanupOldBackups(username);
-        }
-
-        // Atomic write delegated to the store (temp + rename + permissions where applicable)
-        store.writeAtomic(name, envelopeJson.getBytes(StandardCharsets.UTF_8));
     }
 
     public String[] listUsers() {
@@ -306,97 +297,15 @@ public class VaultManager {
     public VaultSession changeMasterPassword(String username, Vault vault,
                                               VaultSession currentSession, char[] newPassword)
             throws VaultEncryptionException, IOException {
-        VaultSession updatedSession = cryptoService.changePassword(currentSession, newPassword);
-        saveVault(vault, username, updatedSession);
-        return updatedSession;
+        saveUnderEnvelope(vault, username, currentSession,
+            cryptoService.wrapDataKey(currentSession, newPassword));
+        return currentSession;
     }
 
-    /**
-     * Reloads a vault from disk using an existing session's DEK.
-     * Used after sync downloads a remote vault file (same DEK, no need for master password).
-     */
-    public Vault reloadVault(String username, VaultSession session)
-            throws VaultDecryptionException, IOException {
-        String name = vaultFilename(username);
-        long fileSize = store.size(name);
+    private static void checkFileSize(long fileSize) throws IOException {
         if (fileSize > MAX_VAULT_FILE_SIZE) {
             throw new IOException("Vault file exceeds maximum size (" + MAX_VAULT_FILE_SIZE / (1024 * 1024) + " MB)");
         }
-        byte[] fileBytes = store.read(name);
-        String fileContent;
-        try {
-            fileContent = new String(fileBytes, StandardCharsets.UTF_8);
-        } finally {
-            SecureWiper.wipe(fileBytes);
-        }
-        JsonObject json = JsonParser.parseString(fileContent).getAsJsonObject();
-
-        requireJsonField(json, "data_iv", "encrypted_data");
-        byte[] dataIv = Base64.getDecoder().decode(json.get("data_iv").getAsString());
-        byte[] ciphertext = Base64.getDecoder().decode(json.get("encrypted_data").getAsString());
-
-        byte[] vaultJsonBytes;
-        try {
-            vaultJsonBytes = cryptoService.decryptData(dataIv, ciphertext, session.getDataKey(), VAULT_AAD);
-        } catch (VaultDecryptionException e) {
-            vaultJsonBytes = cryptoService.decryptData(dataIv, ciphertext, session.getDataKey());
-        }
-        char[] vaultChars = decodeUtf8(vaultJsonBytes);
-        SecureWiper.wipe(vaultJsonBytes);
-        Vault vault;
-        try {
-            vault = VaultJsonCodec.decode(vaultChars);
-        } finally {
-            SecureWiper.wipe(vaultChars);
-        }
-        if (vault != null) vault.ensureInitialized();
-        return vault;
-    }
-
-    /**
-     * Decrypts a vault from an arbitrary file path using an existing session's DEK.
-     * Used by Android sync to decrypt a downloaded remote vault without overwriting the local file.
-     *
-     * @param encFilePath absolute path to the encrypted vault file
-     * @param session     active session whose DEK can decrypt the data
-     * @return the decrypted Vault
-     */
-    public Vault decryptVaultFile(String encFilePath, VaultSession session)
-            throws VaultDecryptionException, IOException {
-        Path filePath = Paths.get(encFilePath);
-        long fileSize = Files.size(filePath);
-        if (fileSize > MAX_VAULT_FILE_SIZE) {
-            throw new IOException("Vault file exceeds maximum size (" + MAX_VAULT_FILE_SIZE / (1024 * 1024) + " MB)");
-        }
-        byte[] fileBytes = Files.readAllBytes(filePath);
-        String fileContent;
-        try {
-            fileContent = new String(fileBytes, StandardCharsets.UTF_8);
-        } finally {
-            SecureWiper.wipe(fileBytes);
-        }
-        JsonObject json = JsonParser.parseString(fileContent).getAsJsonObject();
-
-        requireJsonField(json, "data_iv", "encrypted_data");
-        byte[] dataIv = Base64.getDecoder().decode(json.get("data_iv").getAsString());
-        byte[] ciphertext = Base64.getDecoder().decode(json.get("encrypted_data").getAsString());
-
-        byte[] vaultJsonBytes;
-        try {
-            vaultJsonBytes = cryptoService.decryptData(dataIv, ciphertext, session.getDataKey(), VAULT_AAD);
-        } catch (VaultDecryptionException e) {
-            vaultJsonBytes = cryptoService.decryptData(dataIv, ciphertext, session.getDataKey());
-        }
-        char[] vaultChars = decodeUtf8(vaultJsonBytes);
-        SecureWiper.wipe(vaultJsonBytes);
-        Vault vault;
-        try {
-            vault = VaultJsonCodec.decode(vaultChars);
-        } finally {
-            SecureWiper.wipe(vaultChars);
-        }
-        if (vault != null) vault.ensureInitialized();
-        return vault;
     }
 
     /**
@@ -439,85 +348,14 @@ public class VaultManager {
     public Vault importEncryptedVault(char[] sourcePassword, String encFilePath)
             throws VaultDecryptionException, IOException {
         Path filePath = Paths.get(encFilePath);
-        long fileSize = Files.size(filePath);
-        if (fileSize > MAX_VAULT_FILE_SIZE) {
-            throw new IOException("Vault file exceeds maximum size (" + MAX_VAULT_FILE_SIZE / (1024 * 1024) + " MB)");
-        }
+        checkFileSize(Files.size(filePath));
         byte[] fileBytes = Files.readAllBytes(filePath);
-        String fileContent;
-        try {
-            fileContent = new String(fileBytes, StandardCharsets.UTF_8);
-        } finally {
-            SecureWiper.wipe(fileBytes);
-        }
-        JsonObject json = JsonParser.parseString(fileContent).getAsJsonObject();
-        String version = json.has("version") ? json.get("version").getAsString() : "1.0";
-
-        byte[] vaultJsonBytes;
-
-        if ("2.0".equals(version)) {
-            requireJsonField(json, "salt", "kek_iv", "encrypted_dek", "kdf_iterations", "data_iv", "encrypted_data");
-            byte[] salt = Base64.getDecoder().decode(json.get("salt").getAsString());
-            byte[] kekIv = Base64.getDecoder().decode(json.get("kek_iv").getAsString());
-            byte[] encryptedDek = Base64.getDecoder().decode(json.get("encrypted_dek").getAsString());
-            int iterations = readKdfIterations(json);
-            byte[] dataIv = Base64.getDecoder().decode(json.get("data_iv").getAsString());
-            byte[] ciphertext = Base64.getDecoder().decode(json.get("encrypted_data").getAsString());
-
-            VaultSession session = cryptoService.openSession(salt, kekIv, encryptedDek, iterations, sourcePassword);
-            try {
-                vaultJsonBytes = cryptoService.decryptData(dataIv, ciphertext, session.getDataKey(), VAULT_AAD);
-            } catch (VaultDecryptionException e) {
-                vaultJsonBytes = cryptoService.decryptData(dataIv, ciphertext, session.getDataKey());
-            }
-            session.destroy();
-        } else {
-            requireJsonField(json, "salt", "iv", "encrypted_data");
-            byte[] salt = Base64.getDecoder().decode(json.get("salt").getAsString());
-            byte[] iv = Base64.getDecoder().decode(json.get("iv").getAsString());
-            byte[] ciphertext = Base64.getDecoder().decode(json.get("encrypted_data").getAsString());
-            vaultJsonBytes = cryptoService.decryptLegacy(salt, iv, ciphertext, sourcePassword);
-        }
-
-        char[] vaultChars = decodeUtf8(vaultJsonBytes);
-        SecureWiper.wipe(vaultJsonBytes);
-        Vault sourceVault;
-        try {
-            sourceVault = VaultJsonCodec.decode(vaultChars);
-        } finally {
-            SecureWiper.wipe(vaultChars);
-        }
-
-        if (sourceVault == null) {
-            return new Vault("import");
-        }
-        sourceVault.ensureInitialized();
-        return sourceVault;
-    }
-
-    /**
-     * Adopts the envelope (password-derived key material) from an external vault
-     * file into the session, so a master-password change made on another device is
-     * preserved when this device next saves/uploads (R4). Requires the file to be a
-     * synced copy of the same vault (shared DEK). No-op for legacy/non-enveloped files.
-     */
-    public void adoptEnvelopeFromFile(VaultSession session, String encFilePath) throws IOException {
-        byte[] fileBytes = Files.readAllBytes(Paths.get(encFilePath));
-        JsonObject json;
-        try {
-            json = JsonParser.parseString(new String(fileBytes, StandardCharsets.UTF_8)).getAsJsonObject();
-        } finally {
-            SecureWiper.wipe(fileBytes);
-        }
-        if (!json.has("salt") || !json.has("kek_iv") || !json.has("encrypted_dek")
-                || !json.has("kdf_iterations")) {
-            return; // not a v2.0 enveloped vault -- nothing to adopt
-        }
-        byte[] salt = Base64.getDecoder().decode(json.get("salt").getAsString());
-        byte[] kekIv = Base64.getDecoder().decode(json.get("kek_iv").getAsString());
-        byte[] encryptedDek = Base64.getDecoder().decode(json.get("encrypted_dek").getAsString());
-        int iterations = readKdfIterations(json);
-        cryptoService.adoptEnvelope(session, salt, kekIv, encryptedDek, iterations);
+        JsonObject json = VaultCipher.parse(fileBytes);
+        if (isLegacy(json)) return decryptLegacy(json, sourcePassword);
+        VaultLoadResult source =
+            cipher.openWith(VaultCipher.readEnvelope(fileBytes), fileBytes, sourcePassword);
+        source.getSession().destroy();
+        return source.getVault();
     }
 
     /**
@@ -530,7 +368,7 @@ public class VaultManager {
      * source or a corrupted file. The field is read as a {@code long} so an oversized
      * value cannot wrap around the {@code int} range before the bounds check.
      */
-    private static int readKdfIterations(JsonObject json) throws IOException {
+    static int readKdfIterations(JsonObject json) throws IOException {
         long iterations;
         try {
             iterations = json.get("kdf_iterations").getAsLong();
@@ -547,7 +385,7 @@ public class VaultManager {
     /**
      * Validates that the given JSON object contains all required fields.
      */
-    private static void requireJsonField(JsonObject json, String... fields) throws IOException {
+    static void requireJsonField(JsonObject json, String... fields) throws IOException {
         for (String field : fields) {
             if (!json.has(field) || json.get(field).isJsonNull()) {
                 throw new IOException("Corrupted vault file: missing required field '" + field + "'");
@@ -575,22 +413,6 @@ public class VaultManager {
         } catch (IOException e) {
             // best-effort cleanup; ignore
         }
-    }
-
-    /**
-     * UTF-8 encodes a char[] to a byte[] without creating a String. Wipes the
-     * transient encoder buffer (which held the secret characters).
-     */
-    private static byte[] encodeUtf8(char[] chars) {
-        return com.passwordmanager.util.SecureCharsets.toUtf8Bytes(chars);
-    }
-
-    /**
-     * UTF-8 decodes a byte[] to a char[] without creating a String. Wipes the
-     * transient decoder buffer (which held the secret characters).
-     */
-    private static char[] decodeUtf8(byte[] bytes) {
-        return com.passwordmanager.util.SecureCharsets.toChars(bytes);
     }
 
     /**

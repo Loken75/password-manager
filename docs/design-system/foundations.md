@@ -43,6 +43,10 @@ Seul usage « couleur signifiante » de l'app. Mappées sur les 4 niveaux de
 
 ### Contraste WCAG 2.2 AA (vérifié)
 
+Sur desktop, la section `desktop` de `tokens.json` donne des teintes plus soutenues, reprises par `DesignTokens` :
+tout texte, y compris les forces, les badges et la rubrique active, atteint 4,5:1 sur chaque fond où il paraît, en clair
+et en sombre. `ContrastTest` le vérifie. Les ratios ci-dessous valent pour les tokens communs.
+
 Ratios calculés sur les couples critiques (cible : texte 4.5:1, large 3:1, UI 3:1) :
 
 | Couple | Ratio | Verdict |
@@ -81,9 +85,10 @@ sidebar desktop, en simple puce grise. La palette `category.*` (10 teintes) est
 | label | 12 | 16 | medium | chips, badges, libellés |
 | **mono** | 14–16 | — | regular | **mots de passe, clés, empreintes, PIN** |
 
-Familles : `Inter` / défauts plateforme en sans ; `JetBrains Mono` / défauts en mono.
-Repli système complet listé dans les tokens (pas de dépendance bloquante à une police
-embarquée).
+Familles : `Atkinson Hyperlegible Next` pour les textes, `Atkinson Hyperlegible Mono` pour les
+secrets, identifiants et empreintes. Elles sont dessinées pour que O et 0, ou I, l, 1 et | ne se
+confondent pas. Embarquées dans les deux applis avec leur licence (OFL) ; un caractère absent vient
+des polices du système.
 
 ## Forme (rayons)
 

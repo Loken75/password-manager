@@ -2,25 +2,18 @@
 <resources>
     <!-- Application -->
     <string name="app_title">Password Manager</string>
-    <!-- Brand name, never translated (shown on the login screen) -->
-    <string name="app_brand">Password Manager</string>
-    <string name="app_version">V%1$s</string>
 
     <!-- Login -->
-    <string name="login_username">Username</string>
     <string name="login_password">Master password</string>
-    <string name="login_button">Login</string>
     <string name="login_create_user">Create a vault</string>
     <string name="login_new_username">Username</string>
-    <string name="login_user_created">User created successfully</string>
-    <string name="login_no_user">Please select a user</string>
+    <string name="login_user_created">Vault created</string>
 
     <!-- Workspace (working folder) -->
     <string name="workspace_label">Working folder</string>
     <string name="workspace_internal">Internal (private)</string>
     <string name="workspace_external">External (USB-accessible)</string>
     <string name="workspace_migrate_title">Move vaults?</string>
-    <string name="workspace_migrate_message">Move %1$d vault(s) to the new folder? Choose \"Keep here\" to leave them in the current folder.</string>
     <string name="workspace_migrate_move">Move</string>
     <string name="workspace_migrate_keep">Keep here</string>
     <string name="workspace_choose_folder">Choose folder…</string>
@@ -33,18 +26,13 @@
     <string name="error_invalid_username">Username can only contain letters, numbers and underscores</string>
     <string name="error_user_exists">This user already exists</string>
     <string name="error_too_many_attempts">Too many failed attempts. Please wait.</string>
-    <string name="error_file_not_found">File not found</string>
-    <string name="error_file_not_readable">File is not readable</string>
 
     <!-- Vault -->
     <string name="vault_new_entry">New entry</string>
     <string name="vault_edit_entry">Edit entry</string>
     <string name="vault_delete_entry">Delete entry</string>
     <string name="vault_delete_confirm">Are you sure you want to delete this entry?</string>
-    <string name="vault_delete_selected_confirm">Are you sure you want to delete %1$d selected entry(ies)?</string>
-    <string name="vault_search">Search…</string>
-    <string name="vault_entries">entries</string>
-    <string name="vault_details">Details</string>
+    <string name="vault_search">Search the vault</string>
 
     <!-- Entry fields -->
     <string name="entry_title">Title</string>
@@ -55,9 +43,6 @@
     <string name="entry_notes">Notes</string>
     <string name="entry_category">Category</string>
     <string name="entry_tags">Tags (comma separated)</string>
-    <string name="entry_created">Created on</string>
-    <string name="entry_updated">Modified on</string>
-    <string name="entry_show_password">Show</string>
     <string name="entry_generate">Generate</string>
     <string name="entry_copy">Copy</string>
     <string name="entry_copy_username">Copy username</string>
@@ -78,7 +63,6 @@
     <string name="generator_digits">Digits (0-9)</string>
     <string name="generator_special">Special characters (!@#$%…)</string>
     <string name="generator_exclude_ambiguous">Exclude ambiguous characters (0/O, 1/l)</string>
-    <string name="generator_generate">Generate</string>
     <string name="generator_use">Use</string>
     <string name="generator_copy">Copy</string>
 
@@ -96,21 +80,18 @@
     <string name="category_default_social">Social networks</string>
     <string name="category_default_work">Work</string>
     <string name="category_default_other">Other</string>
-    <string name="category_all">All categories</string>
     <string name="category_add">Add category</string>
     <string name="category_new">New category</string>
 
     <!-- Settings -->
-    <string name="settings_title">Settings</string>
-    <string name="settings_general">General</string>
     <string name="settings_security">Security</string>
     <string name="settings_language">Language</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
-    <string name="settings_auto_lock">Auto-lock (minutes)</string>
-    <string name="settings_clipboard_clear">Clipboard clear (seconds)</string>
+    <string name="settings_auto_lock">Automatic lock</string>
+    <string name="settings_clipboard_clear">Clear the clipboard after</string>
     <string name="settings_change_master">Change master password</string>
 
     <!-- Menu / Actions -->
@@ -118,25 +99,11 @@
     <string name="menu_duplicate_prefix">Copy of</string>
     <string name="menu_import">Import…</string>
     <string name="menu_export">Export…</string>
-    <string name="menu_settings">Settings</string>
     <string name="menu_lock">Lock</string>
     <string name="menu_sync_now">Sync now</string>
-    <string name="menu_security_audit">Security Audit</string>
-    <string name="menu_sort_name">Sort by name</string>
-    <string name="menu_sort_username">Sort by username</string>
-    <string name="menu_sort_email">Sort by email</string>
-    <string name="menu_sort_url">Sort by URL</string>
-    <string name="menu_sort_date">Sort by date</string>
-    <string name="menu_sort_created">Sort by creation date</string>
-    <string name="menu_sort_modified">Sort by modification date</string>
-    <string name="menu_sort_category">Sort by category</string>
-    <string name="menu_sort_strength">Sort by strength</string>
-    <string name="menu_sort_ascending">Ascending</string>
-    <string name="menu_sort_descending">Descending</string>
 
     <!-- Import/Export -->
     <string name="import_title">Import</string>
-    <string name="import_success">Import successful: %1$d entries imported</string>
     <string name="import_error">Import error</string>
     <string name="import_format_csv">CSV</string>
     <string name="import_format_json">JSON</string>
@@ -154,7 +121,6 @@
     <string name="common_cancel">Cancel</string>
     <string name="common_save">Save</string>
     <string name="common_error">Error</string>
-    <string name="common_success">Success</string>
     <string name="common_ok">OK</string>
     <string name="common_delete">Delete</string>
 
@@ -167,29 +133,18 @@
     <string name="security_password_changed">Master password changed successfully</string>
     <string name="security_password_requirements">Min. 12 characters, 1 uppercase, 1 lowercase, 1 digit, 1 special</string>
 
-    <!-- About -->
-    <string name="about_title">About</string>
-    <string name="about_description">Secure Password Manager\nAES-256-GCM Encryption\nV%1$s</string>
-
     <!-- Navigation -->
     <string name="nav_vault">Vault</string>
     <string name="nav_generator">Generator</string>
     <string name="nav_audit">Audit</string>
     <string name="nav_settings">Settings</string>
-    <string name="nav_logout">Quit</string>
 
     <!-- Empty states -->
     <string name="vault_empty">Your vault is empty</string>
-    <string name="vault_empty_subtitle">Tap + to add your first password</string>
+    <string name="vault_empty_subtitle">Tap + to add your first entry</string>
     <string name="vault_search_empty">No results</string>
-    <string name="vault_search_empty_subtitle">No entries match your search</string>
     <string name="vault_sort">Sort</string>
     <string name="vault_menu">Menu</string>
-    <string name="vault_select_page">Switch page</string>
-
-    <!-- Detail sections -->
-    <string name="detail_section_info">Information</string>
-    <string name="detail_section_security">Security</string>
 
     <!-- Feedback -->
     <string name="password_copied">Password copied</string>
@@ -198,23 +153,12 @@
     <string name="audit_title">Security Audit</string>
     <string name="audit_weak_passwords">Weak passwords</string>
     <string name="audit_duplicate_passwords">Duplicate passwords</string>
-    <string name="audit_old_passwords">Old passwords (> %1$d days)</string>
+    <string name="audit_old_passwords">Old passwords</string>
     <string name="audit_no_issues">No issues detected</string>
-    <string name="audit_issues_found">%1$d issue(s) detected</string>
-
-    <!-- Dashboard (bento stats) -->
-    <string name="dashboard_security">Security</string>
-    <string name="dashboard_favorites">Favorites</string>
-    <string name="dashboard_weak_caption">Weak</string>
-    <string name="dashboard_tip_entries">Total number of entries stored in this vault.</string>
-    <string name="dashboard_tip_favorites">Number of entries marked as favorite.</string>
-    <string name="dashboard_tip_security">Overall security score, based on the average strength of your passwords (out of 20).</string>
-    <string name="dashboard_tip_force">Number of passwords rated weak that you should strengthen first.</string>
 
     <!-- Multi-select -->
     <string name="vault_select_all">Select all</string>
     <string name="vault_change_category">Change category</string>
-    <string name="vault_selected_count">%1$d selected</string>
 
     <!-- Sync / SFTP -->
     <string name="settings_sync">Synchronization</string>
@@ -226,6 +170,7 @@
     <string name="settings_test_connection">Test connection</string>
     <string name="settings_connection_ok">Connection successful</string>
     <string name="settings_connection_fail">Connection failed</string>
+    <string name="settings_connection_unsupported">The server cannot replace a file in one step: syncing would not be safe there.</string>
     <string name="sftp_hostkey_title">Confirm server identity</string>
     <string name="sftp_hostkey_message">First connection to %1$s.\n\nKey type: %2$s\nFingerprint:\n%3$s\n\nVerify this fingerprint matches your server before trusting it.</string>
     <string name="sftp_hostkey_trust">Trust</string>
@@ -234,13 +179,6 @@
     <string name="sftp_hostkey_trust_changed">Trust new key</string>
     <string name="settings_local_only">Local only</string>
     <string name="settings_remote_server">Remote server</string>
-    <string name="sync_now">Sync now</string>
-    <string name="sync_success">Sync successful</string>
-    <string name="sync_error">Sync error</string>
-    <string name="sync_conflict_title">Sync conflict</string>
-    <string name="sync_conflict_message">The remote vault has been modified since your last sync.</string>
-    <string name="sync_keep_local">Keep my local changes</string>
-    <string name="sync_keep_remote">Use server version</string>
 
     <!-- Category management -->
     <string name="settings_manage_categories">Manage categories</string>
@@ -253,43 +191,31 @@
     <string name="update_available">A new version is available: %1$s</string>
     <string name="update_download">Download</string>
     <string name="update_dismiss">Later</string>
-    <string name="update_check">Check for updates</string>
-    <string name="update_checking">Checking…</string>
-    <string name="update_up_to_date">You are up to date!</string>
-    <string name="update_error">Unable to check for updates</string>
     <string name="update_available_icon">Update available</string>
 
     <!-- Favorites -->
     <string name="entry_favorite">Favorites</string>
-    <string name="entry_toggle_favorite">Toggle favorite</string>
 
     <!-- HIBP Breach Detection -->
-    <string name="audit_breached_passwords">Breached passwords (HIBP)</string>
-    <string name="audit_breach_count">%1$d password(s) found in data breaches</string>
+    <string name="audit_breached_passwords">Known leaks</string>
     <string name="audit_breach_checking">Checking against known breaches…</string>
     <string name="audit_breach_error">Could not check breaches (network error)</string>
     <string name="audit_check_now">Check</string>
-    <string name="audit_breach_hint">Tap “Check” to scan your passwords against known breaches.</string>
+    <string name="audit_breach_hint">Tap “Check” to look for your passwords in known leaks. Only the first five characters of a fingerprint are sent.</string>
 
     <!-- Audit — sections & stats -->
-    <string name="audit_overview">Overview</string>
-    <string name="audit_at_risk">At risk</string>
     <string name="audit_strengths">Strengths</string>
     <string name="audit_composition">Composition</string>
-    <string name="audit_completeness">Completeness</string>
     <string name="audit_activity">Activity</string>
     <string name="audit_strong_passwords">Strong passwords</string>
-    <string name="audit_stat_score">Score</string>
-    <string name="audit_stat_to_fix">To fix</string>
-    <string name="audit_stat_strong">Strong</string>
-    <string name="audit_stat_unique">Unique</string>
+    <string name="audit_stat_unique">Unique passwords</string>
     <string name="audit_stat_categories">Categories</string>
     <string name="audit_stat_favorites">Favorites</string>
-    <string name="audit_stat_no_url">No URL</string>
+    <string name="audit_stat_no_url">Without a website</string>
     <string name="audit_stat_no_email">No email</string>
-    <string name="audit_stat_added">Added (30d)</string>
-    <string name="audit_stat_modified">Modified (30d)</string>
-    <string name="audit_stat_oldest">Oldest</string>
+    <string name="audit_stat_added">Added in the last 30 days</string>
+    <string name="audit_stat_modified">Modified in the last 30 days</string>
+    <string name="audit_stat_oldest">Oldest change</string>
     <string name="audit_age_days">%1$d d</string>
     <string name="audit_age_months">%1$d mo</string>
     <string name="audit_age_years">%1$d y</string>
@@ -308,18 +234,12 @@
     <string name="biometric_key_invalidated">Biometric data invalidated. Please log in with your password.</string>
     <string name="biometric_credential_expired">Master password was changed. Please log in with your new password.</string>
     <string name="biometric_lockout">Too many failed biometric attempts. Please use your password.</string>
-    <string name="biometric_enabled">Biometric unlock enabled</string>
-    <string name="biometric_disabled">Biometric unlock disabled</string>
     <string name="settings_biometric">Biometric unlock</string>
     <string name="settings_favicons">Website favicons</string>
 
     <!-- Autofill -->
-    <string name="settings_autofill">Enable autofill service</string>
+    <string name="settings_autofill">Autofill service</string>
     <string name="autofill_unlock_prompt">Unlock vault to autofill</string>
-
-    <!-- Bulk Actions -->
-    <string name="vault_bulk_actions">Actions</string>
-    <string name="vault_toggle_favorites">Toggle favorites</string>
 
     <!-- SSH Key Management -->
     <string name="ssh_key_management_title">SSH Keys</string>
@@ -333,6 +253,8 @@
     <string name="ssh_key_name">Key name</string>
     <string name="ssh_key_type">Key type</string>
     <string name="ssh_key_public_key">Public key</string>
+    <string name="ssh_key_share_public">Share public key</string>
+    <string name="ssh_key_public_hint">This line is not a secret. Give it to the server to allow this phone.</string>
     <string name="ssh_key_view_public">Public key</string>
     <string name="ssh_key_delete_confirm">Delete this SSH key?</string>
     <string name="ssh_key_name_required">Key name is required</string>
@@ -343,20 +265,235 @@
     <string name="ssh_key_manage">Manage SSH keys</string>
     <string name="ssh_key_none_available">No keys — add one first</string>
 
-    <!-- Sync Merge -->
-    <string name="sync_merge_conflicts">Merge conflicts detected</string>
-    <string name="sync_merge_local_version">Local version</string>
-    <string name="sync_merge_remote_version">Remote version</string>
-    <string name="sync_merge_resolve">Resolve conflicts</string>
-    <string name="sync_merge_auto_merged">Changes auto-merged successfully</string>
     <string name="filter_created_since">Created since</string>
     <string name="filter_modified_since">Modified since</string>
     <string name="filter_created_on">Created on</string>
     <string name="filter_modified_on">Modified on</string>
-    <string name="vault_filter">Filter</string>
-    <string name="filter_title">Filters</string>
     <string name="filter_reset">Reset</string>
     <string name="filter_dates">Dates</string>
     <string name="filter_favorites_only">Favorites</string>
-    <string name="filter_show_results">View %1$d results</string>
+
+    <!-- Vault sync -->
+    <string name="settings_sftp_user_hint">A dedicated account on the server is recommended.</string>
+    <string name="settings_sftp_remote_path_hint">Folder on the server, for example /coffres</string>
+    <string name="sync_details">See sync details</string>
+    <string name="sync_close">Close</string>
+    <string name="sync_later">Decide later</string>
+    <string name="sync_last_success">last sync at %1$s</string>
+    <string name="sync_never">No successful sync since the vault was unlocked.</string>
+    <string name="sync_state_disabled">Sync not set up</string>
+    <string name="sync_state_up_to_date">Vault up to date</string>
+    <string name="sync_state_pending">Waiting to sync</string>
+    <string name="sync_state_running">Syncing…</string>
+    <string name="sync_state_offline">Offline</string>
+    <string name="sync_state_conflicts">Choices to make</string>
+    <string name="sync_state_error">Sync error</string>
+    <string name="sync_state_key_mismatch">Different vault on the server</string>
+    <string name="sync_state_remote_suspect">Check the vault on the server</string>
+    <string name="sync_state_password">Master password changed on another device</string>
+    <string name="sync_cause_disabled">Host, user or SSH key is missing. Complete them in Settings.</string>
+    <string name="sync_cause_key_mismatch">The vault on the server was not created from this one: it has another encryption key. Nothing was changed. To start from the server vault, copy it to this device as a new vault, then import your entries.</string>
+    <string name="sync_cause_network">The server cannot be reached. Your changes are kept here and will be sent later. If you connect through a VPN (such as Tailscale), check that it is on.</string>
+    <string name="sync_cause_authentication">The server refused the SSH key. Automatic sync is paused, because repeated refusals can get your address banned. Check the user and that the public key is on the server, then try once.</string>
+    <string name="sync_cause_key_missing">The selected SSH key is no longer in the vault, or none is selected. Nothing was sent to the server. Choose a key in the settings.</string>
+    <string name="sync_cause_host_key">The identity of the server is not confirmed. Automatic sync is paused until you check it.</string>
+    <string name="sync_cause_access_denied">The server does not allow this account to use the folder.</string>
+    <string name="sync_cause_path_missing">The remote directory does not exist. Check it in Settings.</string>
+    <string name="sync_cause_refused">The server refused an operation. Nothing was lost.</string>
+    <string name="sync_cause_busy">Another device is syncing. A new attempt will follow.</string>
+    <string name="sync_cause_vault_missing">The vault has disappeared from the server. It is still complete on this device.</string>
+    <string name="sync_cause_vault_damaged">The vault on the server is empty or damaged. It was not used, and your vault here is intact.</string>
+    <string name="sync_cause_vault_too_large">The vault on the server is abnormally large. It was not used.</string>
+    <string name="sync_cause_local_storage">The vault could not be read or written on this device. Check the free space and the vault folder.</string>
+    <string name="sync_cause_internal">Unexpected error. Your vault here is intact.</string>
+    <string name="sync_action_host_key">Check the server identity</string>
+    <string name="sync_action_conflicts">Choose the versions to keep</string>
+    <string name="sync_action_password">Enter the new password</string>
+    <string name="sync_action_recreate">Put the vault back on the server</string>
+    <string name="sync_action_failed">The operation could not be completed. Nothing was lost; try again.</string>
+    <string name="sync_recreate_message">If you removed it on purpose, or if the server was reinstalled, the vault from this device will be sent. If another folder was configured by mistake, cancel and correct it in Settings.</string>
+    <string name="sync_recreate_confirm">Send</string>
+    <string name="sync_password_title">Master password changed</string>
+    <string name="sync_password_message">The master password was changed on another device. Enter the new one to use it here too.</string>
+    <string name="sync_password_field">New master password</string>
+    <string name="sync_password_wrong">This is not the new password.</string>
+    <string name="sync_password_confirm">Use it here</string>
+    <string name="sync_password_keep_message">Or keep the password of this device: it will replace the new one on the server and will be asked for on the other devices.</string>
+    <string name="sync_password_keep">Keep the password of this device</string>
+    <string name="sync_password_adopted">The new master password now opens the vault on this device.</string>
+    <string name="sync_password_biometric">Fingerprint unlock used the old password and was turned off. You can turn it back on in Settings.</string>
+    <string name="sync_conflicts_title">Versions to choose</string>
+    <string name="sync_conflicts_message">These entries were changed both here and on another device. Make your choices, then apply them together. An entry without a choice, or leaving this screen, postpones the decision: both versions are kept.</string>
+    <string name="sync_conflicts_changed">Some entries have changed in the meantime. Check the versions below and choose again; your other choices are saved.</string>
+    <string name="sync_conflicts_apply">Apply choices</string>
+    <string name="sync_version_local">On this device</string>
+    <string name="sync_version_remote">On the server</string>
+    <string name="sync_deleted_local">Deleted on this device</string>
+    <string name="sync_deleted_remote">Deleted on the server</string>
+    <string name="sync_conflicts_all_local">Keep everything from this device</string>
+    <string name="sync_conflicts_all_remote">Take everything from the server</string>
+    <string name="sync_conflicts_deletions_none">No entry will be deleted.</string>
+    <plurals name="sync_conflicts_deletions">
+        <item quantity="one">%1$d entry will be deleted.</item>
+        <item quantity="other">%1$d entries will be deleted.</item>
+    </plurals>
+    <string name="sync_choose_local">Keep the version of this device</string>
+    <string name="sync_choose_remote">Keep the server version</string>
+    <string name="sync_choose_both">Keep both</string>
+    <string name="sync_choose_delete">Delete it everywhere</string>
+    <string name="sync_type_password">Password</string>
+    <string name="sync_type_app">Application</string>
+    <string name="sync_type_ssh_key">SSH key</string>
+    <string name="sync_field_key_type">Key type</string>
+    <string name="sync_field_fingerprint">Fingerprint</string>
+    <string name="sync_secrets_show">Show secrets</string>
+    <string name="sync_secrets_hide">Hide secrets</string>
+    <string name="sync_private_key_hidden">Not displayed</string>
+    <string name="sync_value_yes">Yes</string>
+    <string name="sync_value_no">No</string>
+    <string name="sync_value_empty">(empty)</string>
+    <string name="edit_received_title">Entry changed by sync</string>
+    <string name="edit_received_modified">A newer version of this entry arrived from another device while you were editing it.</string>
+    <string name="edit_received_deleted">This entry was deleted on another device while you were editing it.</string>
+    <string name="edit_received_mine">Save mine</string>
+    <string name="edit_received_both">Keep both</string>
+    <string name="edit_received_theirs">Use the received version</string>
+    <string name="edit_received_recreate">Save as a new entry</string>
+    <string name="edit_received_discard">Discard my changes</string>
+    <plurals name="sync_conflict_count">
+        <item quantity="one">%d choice to make</item>
+        <item quantity="other">%d choices to make</item>
+    </plurals>
+
+    <!-- Quitter un formulaire modifié -->
+    <string name="edit_discard_title">Discard your changes?</string>
+    <string name="edit_discard_message">Your changes are not saved.</string>
+    <string name="edit_discard_confirm">Discard</string>
+    <string name="edit_discard_keep">Keep editing</string>
+
+    <!-- Descriptions lues par TalkBack ; %1$s : nom du champ -->
+    <string name="common_back">Back</string>
+    <string name="field_show">Show: %1$s</string>
+    <string name="field_hide">Hide: %1$s</string>
+    <string name="favorite_add">Add to favorites</string>
+    <string name="favorite_remove">Remove from favorites</string>
+
+    <!-- Fiche et saisie d'une entrée -->
+    <string name="entry_title_required">A title is needed to find this entry again</string>
+    <string name="entry_category_tags">Category and tags</string>
+    <string name="entry_created_at">Created on %1$s</string>
+    <string name="entry_updated_at">Modified on %1$s</string>
+    <string name="entry_open_site">Open the website</string>
+    <string name="entry_copied">Copied</string>
+    <string name="entry_copy_pin">Copy PIN</string>
+    <string name="field_copy">Copy: %1$s</string>
+
+    <!-- Générateur -->
+    <string name="generator_new">New one</string>
+    <string name="generator_shorter">One character less</string>
+    <string name="generator_longer">One character more</string>
+
+    <!-- Audit -->
+    <string name="audit_fix_first">Fix first</string>
+    <string name="audit_nothing_to_review">Nothing to review</string>
+    <plurals name="audit_to_review">
+        <item quantity="one">%1$d password to review</item>
+        <item quantity="other">%1$d passwords to review</item>
+    </plurals>
+    <string name="audit_score">Score: %1$d/20</string>
+    <string name="audit_weak_hint">Weak or medium: the easiest to guess.</string>
+    <string name="audit_duplicate_hint">The same password opens several accounts: one leak is enough for all of them.</string>
+    <string name="audit_none">None for now</string>
+    <string name="audit_not_checked">not checked</string>
+    <string name="audit_expanded">Expanded</string>
+    <string name="audit_collapsed">Collapsed</string>
+
+    <!-- Déverrouillage -->
+    <string name="login_open">Open</string>
+    <string name="login_your_vault">Your vault</string>
+    <string name="login_first_vault">Create your first vault</string>
+    <string name="login_change_vault">Change vault or folder</string>
+    <string name="login_vaults">Vaults</string>
+    <string name="login_create_confirm">Create</string>
+
+    <!-- Coffre -->
+    <string name="vault_kind_all">All</string>
+    <string name="vault_filter_sort">Sort and filter</string>
+    <plurals name="vault_filter_sort_active">
+        <item quantity="one">Sort and filter, %1$d filter set</item>
+        <item quantity="other">Sort and filter, %1$d filters set</item>
+    </plurals>
+    <string name="vault_search_clear">Clear the search</string>
+    <string name="vault_search_empty_for">Nothing in the vault matches “%1$s”.</string>
+    <string name="vault_filter_empty">No entry matches these filters.</string>
+    <string name="vault_clear_all">Show the whole vault</string>
+    <plurals name="vault_count">
+        <item quantity="one">%1$d entry</item>
+        <item quantity="other">%1$d entries</item>
+    </plurals>
+    <plurals name="vault_show_count">
+        <item quantity="one">See %1$d entry</item>
+        <item quantity="other">See %1$d entries</item>
+    </plurals>
+    <string name="vault_others">Everything else (%1$d)</string>
+    <string name="vault_open">Open</string>
+    <string name="vault_select">Select</string>
+    <string name="vault_is_favorite">Favorite</string>
+    <string name="vault_pin_saved">Code saved</string>
+    <string name="vault_selection_close">Leave the selection</string>
+    <plurals name="vault_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="vault_delete_selected">
+        <item quantity="one">Delete %1$d selected entry?</item>
+        <item quantity="other">Delete %1$d selected entries?</item>
+    </plurals>
+    <string name="sort_direction">Order</string>
+    <string name="sort_normal">Normal</string>
+    <string name="sort_reversed">Reversed</string>
+    <string name="sort_site">Website</string>
+    <string name="sort_created">Created</string>
+    <string name="sort_modified">Modified</string>
+    <string name="filter_date_clear">Remove</string>
+
+    <!-- Synchro : pastille et bandeau -->
+    <string name="sync_pill_up_to_date">Up to date</string>
+    <string name="sync_pill_running">Syncing…</string>
+    <string name="sync_pill_pending">Waiting</string>
+    <string name="sync_pill_disabled">Not set up</string>
+    <string name="sync_pill_attention">Check</string>
+    <plurals name="sync_pill_conflicts">
+        <item quantity="one">%1$d choice</item>
+        <item quantity="other">%1$d choices</item>
+    </plurals>
+    <string name="sync_notice_conflicts">Entries changed here and on another device. Tap to choose the version to keep.</string>
+    <string name="sync_notice_attention">Syncing is waiting for you. Tap to see why.</string>
+    <string name="sync_notice_offline">Your changes stay here and will be sent later.</string>
+    <string name="sync_version_newest">%1$s, the most recent</string>
+
+    <!-- Réglages -->
+    <string name="settings_server">Server and SSH key</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_favicons_hint">Asked directly from each site when an entry is saved.</string>
+    <string name="settings_import_hint">CSV, JSON or encrypted file</string>
+    <string name="settings_export_hint">Encrypted backup, CSV or JSON</string>
+    <string name="duration_minutes">%1$d min</string>
+    <string name="duration_seconds">%1$d s</string>
+    <plurals name="import_done">
+        <item quantity="one">%1$d entry imported</item>
+        <item quantity="other">%1$d entries imported</item>
+    </plurals>
+
+    <!-- Audit : ancienneté -->
+    <plurals name="audit_old_hint">
+        <item quantity="one">Unchanged for more than %1$d day.</item>
+        <item quantity="other">Unchanged for more than %1$d days.</item>
+    </plurals>
+
+    <!-- Changement de dossier -->
+    <plurals name="workspace_migrate_message">
+        <item quantity="one">Move %1$d vault to the new folder? Choose “Keep here” to leave it in the current folder.</item>
+        <item quantity="other">Move %1$d vaults to the new folder? Choose “Keep here” to leave them in the current folder.</item>
+    </plurals>
 </resources>

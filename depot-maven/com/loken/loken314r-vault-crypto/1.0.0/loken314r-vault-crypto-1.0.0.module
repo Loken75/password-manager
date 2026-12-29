@@ -1,0 +1,80 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.loken",
+    "module": "loken314r-vault-crypto",
+    "version": "1.0.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.12"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 17,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "loken314r-vault-crypto-1.0.0.jar",
+          "url": "loken314r-vault-crypto-1.0.0.jar",
+          "size": 7092,
+          "sha512": "48fd7d043d45eac4ecb85859d1f4a4f2517bf1b6ba13701121b3de5f232274de5036487d6efa33e027dc77a80661a3bb7684900c85febe79fd8746109f56b1c5",
+          "sha256": "8ea97b9f3c35c99dc06bffeff8712aad431d3f369303374540164f920d24ed48",
+          "sha1": "a694dbc3cb0f321695d8ed21dce5b1bb01bb976a",
+          "md5": "f7df32f949f4137d09e30b201efcdf21"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 17,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "loken314r-vault-crypto-1.0.0.jar",
+          "url": "loken314r-vault-crypto-1.0.0.jar",
+          "size": 7092,
+          "sha512": "48fd7d043d45eac4ecb85859d1f4a4f2517bf1b6ba13701121b3de5f232274de5036487d6efa33e027dc77a80661a3bb7684900c85febe79fd8746109f56b1c5",
+          "sha256": "8ea97b9f3c35c99dc06bffeff8712aad431d3f369303374540164f920d24ed48",
+          "sha1": "a694dbc3cb0f321695d8ed21dce5b1bb01bb976a",
+          "md5": "f7df32f949f4137d09e30b201efcdf21"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "loken314r-vault-crypto-1.0.0-sources.jar",
+          "url": "loken314r-vault-crypto-1.0.0-sources.jar",
+          "size": 6234,
+          "sha512": "34f3de77b6ee65e4df70f70a7143e1679ffefd5c7bd14ff5668afbacc662e3fbfe885cc549a6360d38881b03929a1b8952e3bb7870cce0c13d02c87aa159bfe3",
+          "sha256": "1684e52add013047f3b196264a19fa471ec2983b607c33968ecf7668c0491b5b",
+          "sha1": "f5f0d3cd1aff729e2c3f3760871dbe5ad68a6bb6",
+          "md5": "1e9da0855279375adcac100a6f6b7136"
+        }
+      ]
+    }
+  ]
+}

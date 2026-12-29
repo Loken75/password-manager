@@ -63,7 +63,7 @@ Les quatre jobs s'executent **en parallele** et sont independants.
 1. Checkout du code
 2. Setup JDK 21 (Temurin) + Android SDK (le SBOM agrege resout le classpath release `:android`) + Gradle
 3. `./gradlew cyclonedxBom` — genere un SBOM CycloneDX agrege (`build/reports/bom.json`)
-4. Scan Trivy du SBOM (`aquasecurity/trivy-action`, `scan-type: sbom`) — **echoue** (`exit-code: 1`) sur toute vulnerabilite **HIGH/CRITICAL**
+4. Scan Trivy du SBOM (`aquasecurity/trivy-action` v0.36.0, epinglee par SHA de commit, `scan-type: sbom`) — **echoue** (`exit-code: 1`) sur toute vulnerabilite **HIGH/CRITICAL**
 5. Upload du SBOM en artifact (`sbom-cyclonedx`, `if: always()`)
 
 ### Mises a jour de dependances (Dependabot)
@@ -256,7 +256,7 @@ Temurin JDK 21 (Eclipse Adoptium). Le JDK (pas le JRE) est necessaire car
 - run: ./gradlew :core:test :desktop:test
 ```
 
-Execute les ~420 tests unitaires et d'integration (core + desktop, dont l'integration SFTP reelle). Si les tests echouent,
+Execute les ~690 tests unitaires et d'integration (core + desktop, dont l'integration SFTP reelle). Si les tests echouent,
 le build s'arrete et la release n'est pas creee.
 
 > **Note** : on specifie `:core:test :desktop:test` et non `test` pour eviter
@@ -579,7 +579,7 @@ Aucune installation de Java n'est requise : le JRE est embarque.
 | **JDK desktop**     | Temurin 21 (build + jlink)                                   |
 | **JDK Android**     | Temurin 17 (AGP 8.7.3)                                       |
 | **Build system**    | Gradle 8.12 (wrapper), multi-module `:core`/`:desktop`/`:android` |
-| **Tests desktop**   | `:core:test` + `:desktop:test` sur chaque OS desktop (~420 tests) |
+| **Tests desktop**   | `:core:test` + `:desktop:test` sur chaque OS desktop (~690 tests) |
 | **Taille desktop**  | ~20-25 Mo (JAR 2 Mo + JRE compresse ~57 Mo / par OS)        |
 | **Taille APK**      | ~5-10 Mo (release, signe)                                    |
 | **Checksums**       | SHA256SUMS.txt genere et publie avec chaque release          |

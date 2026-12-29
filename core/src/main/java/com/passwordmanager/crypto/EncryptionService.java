@@ -48,9 +48,10 @@ public interface EncryptionService {
     }
 
     /**
-     * Re-encrypts the DEK with a new password-derived KEK (for password change).
+     * Wraps the session's DEK with a new password-derived KEK (for password change). The session is
+     * left as is: the caller adopts the envelope once the vault is safely saved under it.
      */
-    VaultSession changePassword(VaultSession session, char[] newPassword) throws VaultEncryptionException;
+    VaultEnvelope wrapDataKey(VaultSession session, char[] newPassword) throws VaultEncryptionException;
 
     /**
      * Decrypts a v1.0 legacy vault (password directly derives the data key).

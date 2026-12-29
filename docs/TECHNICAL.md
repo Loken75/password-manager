@@ -36,7 +36,7 @@ Password Manager est une application multiplateforme (desktop + Android) permett
 - Interface bilingue francais/anglais
 - Themes systeme, clair et sombre
 - Injection de dependances Hilt sur le module Android
-- ~534 tests unitaires et d'integration (core, desktop et Android), plus des tests
+- Plus de 600 tests unitaires et d'integration (core, desktop et Android), plus des tests
   instrumentes Android (Keystore AES-GCM, EncryptedSharedPreferences, smoke Compose)
 
 ---
@@ -106,21 +106,21 @@ Des scripts de lancement sont fournis dans `scripts/` :
   |               VaultManager, VaultStoreMigrator, VaultService (facade), BaseVaultService<T>,
   |               PasswordService, AppService, VaultImporter, VaultExporter, EntryFilter, SortField
   |-- vault/store/ VaultStore (abstraction stockage), FileVaultStore (java.nio.file)
-  |-- security/   HibpChecker (k-Anonymity API)
-  |-- sync/       EntryMerger (fusion generique), SyncService (orchestration), LocalRepository,
-  |               LocalSyncRepository, RemoteSyncRepository (interfaces), ConflictStrategy
+  |-- security/   HibpChecker (k-Anonymity API), AuditReport
+  |-- sync/       SyncEngine, SyncScheduler, ThreeWayMerger, EntryType, SyncStateStore,
+  |               RemoteVaultRepository (interface), RemoteVaultWriter, EntryImporter, ConflictStrategy
   |-- config/     AppConfig, AppVersion, StorageMode, ThemeMode (modeles uniquement)
   |-- update/     UpdateChecker, UpdateInfo, VersionComparator
   +-- util/       SecureWiper, FileSecurityUtils, PasswordValidator, DateUtils, FaviconService
 
 :desktop (Java 17, depends on :core)
-  |-- ui/         LoginFrame, MainFrame (sidebar + JMenuBar), CoffrePasswordsPanel, CoffreAppsPanel, CoffreSshPanel, CoffreSettingsPanel, SecurityAuditController,
-  |               EntryDialog, AppEntryDialog, SshKeyEntryDialog, SecureClipboard,
-  |               ConflictResolutionDialog (generique VaultItem), ...
+  |-- ui/         LoginFrame, MainFrame, Sidebar, VaultPage (VaultBrowser, EntryActions, EntryListView,
+  |               EntryTableView, EntryDetailPanel), AuditPage, SettingsPage, formulaires (FormDialog),
+  |               SecureClipboard, ConflictResolutionDialog, ...
   |-- config/     ConfigManager, ConfigEncryptor (persistance config.properties)
   |-- i18n/       LanguageManager (FR/EN) + resources/i18n/messages_{fr,en}.properties
-  |-- sync/       SFTPRepository (client JSch implementant RemoteSyncRepository),
-  |               DesktopSyncFactory (construit le SyncService :core depuis AppConfig)
+  |-- sync/       DesktopSync (SyncEngine + SyncScheduler de :core), SFTPRepository
+  |               (client JSch, RemoteVaultRepository), KnownHosts
   +-- update/     DesktopUpdateManager
 
 :android (Kotlin 2.1, depends on :core, Hilt DI)
@@ -130,8 +130,8 @@ Des scripts de lancement sont fournis dans `scripts/` :
   |               BiometricHelper, SshHostKeyStore/SftpHostKeyVerifier, FaviconRepository/FaviconCache,
   |               DebugSampleData (builds debug only: seed idempotent d'exemples varies pour tester tris/filtres)
   |-- di/         AppModule (Hilt @Provides @Singleton)
-  |-- ui/         Compose screens + @HiltViewModel (login, vault, app, generator, settings, audit, sync)
-  |               VaultTabHost (HorizontalPager 2 pages + selecteur deroulant), AppListVM, AppEditVM, AppDetailVM
+  |-- ui/         Compose screens + @HiltViewModel (login, vault, generator, settings, transfer, audit, sync)
+  |               Une seule liste, une seule fiche et une seule saisie pour les mots de passe et les applications
   +-- update/     AndroidUpdateManager
 ```
 
@@ -149,21 +149,18 @@ Main
               |-- VaultService (facade) ---- Vault ---- PasswordEntry[], AppEntry[], SshKeyEntry[]
               |     |-- PasswordService
               |     +-- AppService
-              |-- SyncService (sync, syncAfterMerge)
-              |     |-- LocalRepository
+              |-- DesktopSync (SyncEngine + SyncScheduler)
+              |     |-- SwingVaultThread, DeviceSyncState
               |     +-- SFTPRepository
               |-- DesktopUpdateManager (update)
               |     +-- UpdateChecker (core/update)
-              +-- Sidebar de navigation + CardLayout
-                    |-- CoffrePasswordsPanel (page mots de passe)
-                    |     |-- EntryDialog
-                    |     |     +-- PasswordGeneratorDialog
-                    |     +-- EntryCardPanel / StrengthMeter ---- PasswordStrengthAnalyzer (crypto)
-                    |-- CoffreAppsPanel (page applications)
-                    |     +-- AppEntryDialog
-                    |-- SecurityAuditController.buildAuditView() (page Audit)
-                    |-- CoffreSettingsPanel (page Parametres : onglets dont Cles SSH)
-                    |     +-- CoffreSshPanel ---- SshKeyEntryDialog
+              +-- Sidebar (rubriques, categories, pages, etat de la synchro) + CardLayout
+                    |-- VaultPage (page du coffre)
+                    |     |-- VaultBrowser (rubrique, recherche, tri, filtres, selection) ---- VaultQuery (core)
+                    |     |-- EntryActions (toutes les actions) ---- EntryDialogs ---- PasswordForm, AppForm, SshKeyForm
+                    |     +-- EntryListView OU EntryTableView ---- EntryDetailPanel ---- SecretFieldPanel, StrengthMeter
+                    |-- AuditPage ---- AuditReport et HibpChecker (core)
+                    |-- SettingsPage ---- SyncSettingsPanel
                     +-- ConflictResolutionDialog (generique VaultItem)
 ```
 
@@ -178,34 +175,32 @@ AppModule (@Module @InstallIn(SingletonComponent))
   +-- @Provides @Singleton WorkspaceManager (-> AndroidWorkspaceManager)
   +-- @Provides @Singleton AndroidVaultRepository (wraps VaultManager(workspaceManager.currentStore()))
   +-- @Provides @Singleton ConfigRepository (-> AndroidConfigRepository)
-  +-- @Provides @Singleton SessionHolder (init + return)
+  +-- @Provides @Singleton SessionHolder (init avec SyncManager + return)
+  +-- @Provides @Singleton SyncManager, SessionGuard (synchro et verrouillage, portee application)
   +-- @Provides @Singleton BiometricHelper
   +-- @Provides @Singleton SshHostKeyStore (epinglage host-key SFTP)
   +-- @Provides @Singleton FaviconService + FaviconRepository
 
 @AndroidEntryPoint
 MainActivity (extends AppCompatActivity, single Activity)
-  +-- @Inject ConfigRepository, SessionHolder
+  +-- @Inject ConfigRepository
   +-- Applique la locale sauvegardee au demarrage via AppCompatDelegate.setApplicationLocales()
   +-- AppNavigation (NavHost)
         |-- LoginScreen / @HiltViewModel LoginViewModel
         |     +-- @Inject AndroidVaultRepository, SessionHolder
-        |-- VaultListScreen (VaultTabHost + HorizontalPager, 2 pages via selecteur deroulant)
-        |     |-- VaultListViewModel (@Inject SessionHolder, @ApplicationContext)
-        |     +-- AppListScreen / @HiltViewModel AppListViewModel
-        |           +-- @Inject SessionHolder
+        |-- VaultListScreen / @HiltViewModel VaultListViewModel
+        |     +-- @Inject SessionHolder, ConfigRepository, FaviconRepository, FaviconCache, SecretClipboard
         |-- EntryDetailScreen / @HiltViewModel EntryDetailViewModel
         |     +-- @Inject SessionHolder
         |-- EntryEditScreen / @HiltViewModel EntryEditViewModel
-        |     +-- @Inject SessionHolder (onCleared efface le password)
-        |-- AppDetailScreen / @HiltViewModel AppDetailViewModel
-        |     +-- @Inject SessionHolder
-        |-- AppEditScreen / @HiltViewModel AppEditViewModel
-        |     +-- @Inject SessionHolder (onCleared efface le pin)
+        |     +-- @Inject SessionHolder (onCleared efface le mot de passe ou le code)
         |-- GeneratorScreen / @HiltViewModel GeneratorViewModel
         |     +-- PasswordGenerator.generate()
         |-- SettingsScreen / @HiltViewModel SettingsViewModel
         |     +-- @Inject ConfigRepository, BiometricHelper, SessionHolder
+        |-- ServerSettingsScreen / SettingsViewModel (instance a part)
+        |-- TransferDialogs / @HiltViewModel TransferViewModel (import et export, dans les reglages)
+        |-- SyncDialogs / @HiltViewModel SyncViewModel (une instance pour toute l'activite)
         |-- CategoryManagementScreen / @HiltViewModel CategoryManagementViewModel
         |     +-- @Inject SessionHolder (addCategory, removeCategory with cascade)
         |-- ChangeMasterPasswordScreen / @HiltViewModel ChangeMasterPasswordViewModel
@@ -282,7 +277,7 @@ EncryptedPayload encryptData(byte[] plaintext, SecretKey dataKey, byte[] aad)
 EncryptedPayload encryptData(byte[] plaintext, SecretKey dataKey)  // default: aad=null
 byte[] decryptData(byte[] iv, byte[] ciphertext, SecretKey dataKey, byte[] aad)
 byte[] decryptData(byte[] iv, byte[] ciphertext, SecretKey dataKey)  // default: aad=null
-VaultSession changePassword(VaultSession session, char[] newPassword)
+VaultEnvelope wrapDataKey(VaultSession session, char[] newPassword)
 byte[] decryptLegacy(byte[] salt, byte[] iv, byte[] ciphertext, char[] masterPassword)
 ```
 
@@ -292,7 +287,7 @@ Implemente `EncryptionService` avec AES-256-GCM. Points cles :
 - `createSession()` : genere une DEK aleatoire, derive la KEK, chiffre la DEK avec la KEK, efface `rawDek` et detruit la KEK dans le bloc `finally`.
 - `openSession()` : derive la KEK, dechiffre la DEK, retourne une `VaultSession`. Efface la KEK dans le `finally`.
 - `encryptData()/decryptData()` : supportent un parametre optionnel `byte[] aad` (Additional Authenticated Data) pour lier des metadonnees au ciphertext GCM. Le `VaultManager` passe la version du coffre (`"2.0"`) comme AAD pour prevenir la substitution de parametres.
-- `changePassword()` : genere un nouveau sel + KEK, re-chiffre la DEK existante, met a jour l'enveloppe dans la session. Les octets bruts de la DEK (`rawDek`) sont effaces dans le bloc `finally`, et l'ancienne KEK est detruite.
+- `wrapDataKey()` : genere un nouveau sel + KEK, re-chiffre la DEK existante et rend l'enveloppe. La session garde la sienne : `VaultManager.saveUnderEnvelope` ne la remplace qu'une fois le fichier ecrit. La DEK ne change pas, donc une ancienne copie du coffre et l'ancien mot de passe l'ouvrent encore (voir FUNCTIONAL, section 16). Les octets bruts de la DEK (`rawDek`) sont effaces dans le bloc `finally`, et l'ancienne KEK est detruite.
 - `decryptLegacy()` : supporte les coffres v1.0 ou le mot de passe derivait directement la cle de donnees (100 000 iterations).
 
 #### `KeyDerivation`
@@ -321,7 +316,7 @@ public class VaultSession implements Destroyable, AutoCloseable {
     public byte[] getSalt()          // retourne un clone
     public byte[] getKekIv()         // retourne un clone
     public byte[] getEncryptedDek()  // retourne un clone
-    void updateEnvelope(...)         // package-private, pour changePassword
+    void updateEnvelope(...)         // package-private, une fois le fichier ecrit
     public void destroy()            // efface toutes les donnees sensibles (log FINE si SecretKey.destroy() non supporte)
     public void close()              // delegue a destroy()
 }
@@ -398,7 +393,7 @@ Les champs sensibles de la configuration (identifiants SFTP) sont chiffres au re
 | `PasswordEntry extends VaultItem` | Entree mot de passe (username, email, password `char[]`, url, category, tags) |
 | `AppEntry extends VaultItem` | Entree application (username, pin `char[]`) |
 | `Vault` | Modele de donnees du coffre (version, utilisateur, 3 listes : `entries` (passwords), `appEntries`, `sshKeyEntries`, categories, parametres). Constructeur prive no-arg pour la deserialisation Gson. `getEntries()`/`getCategories()`/`getSettings()` retournent des vues non-modifiables ; `*Mutable()` pour l'acces en mutation. `ensureInitialized()` garantit les collections non-null apres deserialisation |
-| `VaultManager` | Persistance : creation, chargement, sauvegarde, migration v1->v2, backup, import/export. Appelle `ensureInitialized()` apres chaque deserialisation Gson. `decryptVaultFile()` pour le dechiffrement d'un coffre externe |
+| `VaultManager` | Persistance : creation, chargement, sauvegarde, migration v1->v2, backup, import/export. Appelle `ensureInitialized()` apres chaque deserialisation Gson. |
 | `SshKeyEntry extends VaultItem` | Entree cle SSH (privateKey `char[]`, publicKey, keyType, fingerprint). Copie defensive / effacement securise sur `privateKey` |
 | `VaultService` | Facade delegant aux 3 sous-services (`PasswordService`, `AppService`, `SshKeyService`). Expose `getPasswordService()`, `getAppService()`, `getSshKeyService()` |
 | `SshKeyService extends BaseVaultService<SshKeyEntry>` | Operations specifiques cles SSH : recherche sur titre/type/empreinte |
@@ -413,6 +408,7 @@ Les champs sensibles de la configuration (identifiants SFTP) sont chiffres au re
 | `EntryFilter` | Filtres combines explicitement types pour `PasswordEntry` (categorie, force, date, favoris, texte) |
 | `VaultStore` (package `vault.store`) | Interface d'abstraction du stockage des fichiers de coffre, decouplant `VaultManager` du systeme de fichiers. Primitives sur des noms de fichiers nus (`list`, `exists`, `size`, `read`, `writeAtomic`, `copy`, `delete`, `lastModified`, `pathOf`, `describe`) ; rejet du path traversal. Permet le « dossier de travail » (workspace) configurable |
 | `FileVaultStore` (package `vault.store`) | Implementation `java.nio.file` : ecriture atomique (temp + `ATOMIC_MOVE` avec repli), permissions owner-only via `FileSecurityUtils`. Utilisee par le desktop et par le stockage interne Android |
+| `VaultCipher` | Chiffrement et dechiffrement d'un coffre entre memoire et octets (format v2.0 et fichiers d'etat scelles de la synchro), sans acces au disque |
 | `VaultStoreMigrator` | Deplace les fichiers `vault_*` (coffre + sidecars `.bak`/`.sync_meta`/`.pending`) entre deux `VaultStore` (copie-puis-suppression, sans ecrasement). Partage desktop (changement de dossier) / Android (migration SAF). Retourne `Result(moved, skipped, failed)` |
 
 **VaultManager — details :**
@@ -421,9 +417,8 @@ Les champs sensibles de la configuration (identifiants SFTP) sont chiffres au re
 - Ecriture atomique : fichier temporaire -> permissions restrictives sur le temporaire -> `Files.move(ATOMIC_MOVE)` avec fallback
 - Sauvegarde `.bak` unique, remplacee a chaque sauvegarde (le nettoyage `cleanupOldBackups` vise 3 fichiers max mais reste sans effet en pratique : un seul nom `.bak` est ecrit)
 - `loadVault()` verifie la taille du fichier avant lecture (limite 50 Mo) et valide la presence de tous les champs JSON obligatoires (via `requireJsonField()`) avant decodage
-- `reloadVault()` et `importEncryptedVault()` appliquent la meme validation des champs JSON
-- `decryptVaultFile(String encFilePath, VaultSession session)` : dechiffre un coffre externe avec la session courante et retourne le `Vault`
-- `importEncryptedVault(char[] sourcePassword, String encFilePath)` : dechiffre un coffre externe et retourne les entrees sans ecraser le coffre courant
+- `importEncryptedVault()` applique la meme validation des champs JSON
+- `importEncryptedVault(char[] sourcePassword, String encFilePath)` : dechiffre un coffre externe et le retourne ; `EntryImporter.importInto()` verse ensuite ses entrees dans le coffre courant
 - `deleteVault()` supprime aussi tous les fichiers `.bak` de l'utilisateur
 - Validation du nom d'utilisateur : regex `[a-zA-Z0-9_]+`
 - Serialisation du coffre via `VaultJsonCodec` (codec JSON maison, `:core`) : les secrets (`password`/`pin`/`privateKey`) restent en `char[]` de bout en bout, **jamais materialises en `String`** ; `saveVault`/`loadVault` encodent/decodent en UTF-8 via `CharBuffer`/`ByteBuffer`. Le `CharArrayAdapter` Gson n'est conserve que pour l'import JSON externe
@@ -453,7 +448,7 @@ Les champs sensibles de la configuration (identifiants SFTP) sont chiffres au re
 - `getPrivateKey()` retourne un clone (copie defensive)
 - `setPrivateKey()` efface l'ancienne cle via `SecureWiper.wipe()` avant d'affecter le nouveau clone
 - `wipe()` efface la cle privee et nullifie les champs sensibles
-- Desktop : onglet Parametres > Cles SSH (`CoffreSshPanel`) avec liste, detail et formulaire (`SshKeyEntryDialog`)
+- Desktop : rubrique Clés SSH ; ajout par `SshKeyForm` (créer, importer un fichier, coller), type, empreinte et clé publique déduits par `SshKeys` ; `SshKeyDetailsForm` ne change que le nom et les notes
 - Android : ecran dedie dans les parametres (`SshKeyManagementScreen`)
 
 **VaultService (facade) — details :**
@@ -462,7 +457,7 @@ Les champs sensibles de la configuration (identifiants SFTP) sont chiffres au re
 - Les methodes historiques (CRUD, recherche, tri) sont conservees pour compatibilite et deleguent a `PasswordService`
 
 **BaseVaultService\<T extends VaultItem\> — details :**
-- CRUD generique : `addEntry(T)`, `updateEntry(T)`, `deleteEntry(String)` (soft-delete par tombstone), `purgeTombstones(int maxAgeDays)`
+- CRUD generique : `addEntry(T)`, `updateEntry(T)`, `deleteEntry(String)` (soft-delete par tombstone)
 - Accesseurs de lecture : `getActiveList()` (hors tombstones), `getReadOnlyList()`, `search(String)`
 - Recherche insensible a la casse sur titre et notes
 - `toggleFavorite(String entryId)` / `bulkSetFavorite(List<String>, boolean)` : bascule et operations en masse sur les favoris
@@ -501,7 +496,7 @@ Les champs sensibles de la configuration (identifiants SFTP) sont chiffres au re
 
 **VaultExporter — details :**
 - Export multi-type CSV avec colonne `type` (password/app) ; les cles SSH ne sont pas incluses en CSV (JSON et .enc uniquement)
-- Protection anti-injection de formules CSV : prefixe `'` devant les champs commencant par `=`, `+`, `-`, `@`, `\t`, `\r`
+- Protection anti-injection de formules CSV : prefixe `'` devant les champs commencant par `=`, `+`, `-`, `@`, `\t`, `\r` (`CsvFormulaGuard`), retiré à l'import si l'en-tête est celui de nos exports
 - Export en `char[]` pour permettre l'effacement securise par l'appelant
 - Effacement du StringBuilder intermediaire apres extraction en `char[]`
 
@@ -549,41 +544,21 @@ Les **modeles** de configuration sont dans `:core` ; la **persistance** (`Config
 
 ### 5.3. `com.passwordmanager.sync`
 
-| Classe | Role |
-|--------|------|
-L'orchestration de synchronisation et ses abstractions vivent desormais dans `:core` (depuis le refactor « Lot E.1a »), ce qui les rend partageables et testables hors UI. Seul le client SFTP concret (`SFTPRepository`, JSch) et la fabrique de configuration (`DesktopSyncFactory`) restent dans `:desktop`. Cote Android, le **transport SFTP** a ete extrait dans `AndroidSftpRepository` (module `:android`), qui implemente l'interface `:core` `RemoteSyncRepository` (auparavant duplique inline dans `VaultListViewModel` et `SettingsViewModel`). Seule **l'orchestration** Android (comparaison de hash a trois voies) reste inline dans `VaultListViewModel` (migration vers `SyncService` planifiee).
+L'orchestration de la synchronisation vit dans `:core` : les deux clients utilisent le moteur `SyncEngine` (section 8.0). Chacun fournit son client SFTP (`SFTPRepository` sur PC, `AndroidSftpRepository` sur Android), son état privé et son branchement à la session (sections 8.1 et 8.2).
 
 | Classe | Module | Role |
 |--------|--------|------|
-| `EntryMerger` | :core | Fusion bidirectionnelle generique : `merge<T extends VaultItem>(List<T> local, List<T> remote)`. Appliquee aux 3 types d'entrees sur les deux plateformes (desktop et Android) |
-| `SyncService` | :core | Orchestration de la synchronisation (comparaison de hash SHA-256 a trois voies, detection de conflit, mode hors-ligne). Constructeur a interfaces uniquement (`LocalSyncRepository`, `RemoteSyncRepository`, `StorageMode`) ; transport-agnostique |
-| `LocalSyncRepository` | :core | Interface du depot local (testabilite / mock) |
-| `RemoteSyncRepository` | :core | Interface du depot distant (testabilite / mock) |
-| `LocalRepository` | :core | Implementation locale : ecritures atomiques, prevention du path traversal, backups, meta de sync |
+| `SyncEngine`, `SyncScheduler` | :core | Moteur commun et son ordonnanceur (section 8.0, avec les autres classes du moteur) |
+| `RemoteVaultRepository` | :core | Interface du dossier distant, realisee par chaque client ; noms valides par `validateName` |
+| `EntryImporter` | :core | Import d'un `.enc` : entree identique ignoree, version differente ajoutee a cote sous un nouvel identifiant, entree supprimee ici restauree, date du jour, marques de suppression non importees |
 | `ConflictStrategy` | :core | Enum : `KEEP_LOCAL`, `KEEP_REMOTE`, `KEEP_BOTH` |
-| `SFTPRepository` | :desktop | Client SFTP via JSch implementant `RemoteSyncRepository` (authentification par cle fichier ou cle du coffre-fort en `byte[]`, `StrictHostKeyChecking=yes`, limite 50 Mo, validation des noms de fichiers distants contre le path traversal) |
-| `DesktopSyncFactory` | :desktop | Construit un `SyncService` depuis `AppConfig` (depot local + `SFTPRepository`, choix cle fichier vs cle du coffre) |
+| `SFTPRepository` | :desktop | Client JSch réalisant `RemoteVaultRepository` : clé en fichier ou clé du coffre en `byte[]`, `StrictHostKeyChecking=yes`, une seule présentation de clé par connexion, noms distants validés. |
+| `DesktopSync` | :desktop | Synchro d'un coffre ouvert : réunit moteur, ordonnanceur et réglages (section 8.1) |
+| `SyncSettings`, `DeviceSyncState`, `SwingVaultThread` | :desktop | Réglages figés ; état dans `~/.password-manager/sync` ; `VaultThread` sur l'EDT |
+| `KnownHosts`, `HostKeyException` | :desktop | Clé d'hôte refusée, avec son empreinte ; ajout à `known_hosts` après confirmation. Une clé d'un autre type que celle connue compte comme changée |
+| `SshKeys` | :desktop | Création (ED25519 au format OpenSSH, RSA) et lecture des clés SSH |
 
-**Flux de synchronisation :**
-
-1. Verification du mode (LOCAL -> pas de sync)
-2. Flush des modifications en attente (mode hors-ligne)
-3. Si le fichier distant n'existe pas -> upload
-4. Telechargement du fichier distant dans un fichier temporaire
-5. Verification du fichier telecharge (non-vide, commence par `{`)
-6. Comparaison des hashes SHA-256 a trois voies (local, distant, dernier sync)
-7. Si local == distant -> synchronise
-8. Si seul un cote a change -> upload/download ; si les deux ont change -> conflit (le distant telecharge est conserve pour la fusion)
-9. Nettoyage du fichier temporaire dans le bloc `finally` (sauf en cas de conflit)
-
-**Gestion hors-ligne :**
-- Si le serveur est injoignable, un marqueur `.pending` est cree localement
-- Au prochain sync reussi, les modifications en attente sont rejouees
-
-**LocalRepository — details :**
-- Validation des noms de fichiers : rejet de `..`, `/`, `\`, `File.separator`, noms commencant par `~`
-- Backup horodate : `{filename}_backup_{yyyyMMdd_HHmmss}.enc`
-- Rotation : 5 fichiers de backup maximum par fichier
+Le déroulement d'une synchro, la fusion et les fichiers d'état sont décrits en 8.0.
 
 ### 5.4. `com.passwordmanager.util`
 
@@ -646,21 +621,22 @@ Ce package et les fichiers de ressources `i18n/messages_{fr,en}.properties` sont
 
 | Classe | Role |
 |--------|------|
-| `LoginFrame` | Ecran de connexion, creation d'utilisateur, toggle visibilite mot de passe, changement de langue. Login et creation (PBKDF2) executes hors EDT via `BackgroundTask` (fenetre reactive, statut « Verification… ») |
+| `LoginFrame`, `LoginPanel` | Ecran de connexion : le mot de passe maitre d'abord, l'utilisateur, le dossier et la langue dessous. `LoginPanel` est le contenu, testable sans fenêtre. Login et creation (PBKDF2) executes hors EDT via `BackgroundTask` (fenetre reactive, statut « Verification… ») |
 | `BackgroundTask` | Utilitaire : execute le travail bloquant (PBKDF2, I/O fichier) hors EDT via `SwingWorker` derriere un indicateur d'occupation (glass pane qui bloque la saisie), resultat/erreur rendus sur l'EDT. Les secrets sont effaces dans la tache de fond. Utilise par login/creation/changement de mot de passe maitre et import/export |
-| `MainFrame` | Fenetre principale : `JMenuBar` de fenetre (Fichier/Edition/Outils/Aide, dont Deconnexion), **barre laterale de navigation** (Mots de passe, Applications, Audit, Parametres) pilotant un `CardLayout` central, barre de notification (NORTH) + barre de statut (SOUTH), auto-lock, shutdown hook (retire au verrouillage) |
-| `CoffrePasswordsPanel` | Page mots de passe : barre de controle (recherche, icone tri -> menu, icone filtres -> chips multi-selection, bouton "+ Nouvelle entree"), tableau de bord (cartes Entrees/Favoris/Securite), rangee "Recemment utilises" (MRU en memoire), liste de cartes (`EntryCardPanel`) + panneau de details (boutons copier avec feedback "Copie ✓"). Selection multiple, menu contextuel (clic droit), **navigation clavier** (fleches/Entree, anneau de focus). Favicons asynchrones (`SwingWorker`) |
-| `CoffreAppsPanel` | Page applications : meme structure de liste/details et de controles (sans categorie ni force) |
-| `SecurityAuditController` | Construit la **page Audit** (`buildAuditView()` -> composant scrollable embarque dans `MainFrame`, plus de dialog) : sections Vue d'ensemble, A risque (callouts repliables faibles/reutilises/anciens/HIBP), Points forts, Composition, Completude, Activite. Verification HIBP asynchrone via `SwingWorker<List<PasswordEntry>, Integer>` + `JProgressBar` |
-| `EntryDialog` | Formulaire modal de creation/edition d'entree mot de passe. Capture l'entree a la sauvegarde, vide le champ secret (best-effort) et se dispose sur toute fermeture (`DISPOSE_ON_CLOSE`) |
-| `AppEntryDialog` | Formulaire modal de creation/edition d'entree application. Meme cycle de capture/wipe/dispose que `EntryDialog` |
-| `CoffreSshPanel` | Onglet **Parametres > Cles SSH** : liste de cartes `SshKeyEntry` (type, empreinte), detail, selection multiple, operations en masse, generation de cles (ED25519/RSA via JSch), import de fichiers PEM, bouton "+ Nouvelle cle" (creation manuelle) |
-| `SshKeyEntryDialog` | Formulaire modal de creation/edition de cle SSH (nom, type, cle privee, cle publique, empreinte). Meme cycle de capture/wipe/dispose que `EntryDialog` (la cle privee est videe du champ a la fermeture) |
-| `PasswordGeneratorDialog` | Dialogue du generateur de mots de passe. Timer clipboard `javax.swing.Timer` annule a la fermeture |
+| `MainFrame` | Fenetre principale : `JMenuBar`, recherche et verrouillage en haut, `Sidebar` à gauche, `CardLayout` (coffre, audit, réglages) au centre. Tient la session, enregistre, verrouille, quitte ; auto-lock, shutdown hook (retire au verrouillage). Langue et thème la reconstruisent autour de la même synchro |
+| `Sidebar` | Rubriques et catégories avec compteurs, Audit, Réglages, état de la synchro |
+| `VaultBrowser` | Modèle commun aux deux affichages : rubrique, recherche, tri, filtres, sélection et entrées cochées. Ne dessine rien. La sélection est retenue par identifiant et survit à une synchro |
+| `EntryActions` | Toutes les actions sur les entrées choisies, appelées par les vues, les menus et le clavier. Une question posée (`Prompts`) laisse passer synchro et verrouillage : la cible est retenue avant, le coffre revérifié après |
+| `VaultPage`, `EntryView` | `VaultPage` assemble modèle, actions et vue, et change de vue sans toucher au reste. `EntryListView` (JList) et `EntryTableView` (JTable) ne font que dessiner. Elles retirent le Ctrl+C de Swing, qui copierait hors de `SecureClipboard` |
+| `EntryDetailPanel` | Détail d'une entrée, reconstruit à chaque changement : un secret montré est donc toujours remasqué |
+| `AuditPage` | Page Audit ; les chiffres viennent d'`AuditReport` (:core), commun aux deux applis. Vérification HIBP à la demande, hors EDT ; une réponse manquante n'est jamais présentée comme « aucune fuite » |
+| `FormDialog`, `FormDialog.Form` | Fenêtre de saisie commune. Le contenu (`PasswordForm`, `AppForm`, `SshKeyForm`, `SshKeyDetailsForm`, `MasterPasswordForm`) est un panneau à part, testable sans écran ; il écrit l'erreur sous le champ (`FormField`) et efface ses secrets à toute fermeture |
+| `PasswordGeneratorForm` | Générateur, ouvert seul (copie) ou depuis un formulaire (remplit le champ) |
 | `ImportExportController` | Popup unifiee d'import/export (CSV, JSON, coffre chiffre .enc) avec champ mot de passe pour l'import chiffre. Lecture/ecriture de fichier et dechiffrement PBKDF2 du .enc executes hors EDT (`BackgroundTask`) ; l'acces au coffre vivant (parse/mutation/serialisation) reste sur l'EDT pour rester serialise avec la fusion de sync |
-| `CoffreSettingsPanel` | **Page** des parametres (in-shell, plus un dialogue) en onglets : General, Categories, Securite, Synchronisation, Cles SSH. Gestion des categories (ajout/suppression). Source de cle SSH configurable (`CardLayout`). Test SFTP sur `SwingWorker` (hors EDT). Pied de page : bouton Appliquer (plus de Retour) |
-| `ConflictResolutionDialog` | Dialogue generique de resolution de conflits pour tous les sous-types `VaultItem` |
-| `StrengthBarHelper` | Utilitaire d'affichage de la barre de force (couleurs : rouge/orange/vert/bleu) |
+| `SettingsPage`, `SyncSettingsPanel` | Réglages en quatre groupes : Général, Catégories, Sécurité, Synchronisation. Chaque changement est enregistré et appliqué aussitôt, sauf la connexion au serveur, qui se valide. Test SFTP sur `SwingWorker` (hors EDT) |
+| `Shortcuts`, `Labels`, `Favicons` | Raccourcis et leur texte ; noms traduits des niveaux et catégories ; icônes des sites, lues en cache à l'affichage et cherchées seulement après un enregistrement |
+| `SyncController`, `SyncStatusView` | État en bas de la colonne de gauche et dialogues qu'il ouvre (conflits, mot de passe, clé d'hôte, distant absent) ; `SyncStatusView` est sans Swing |
+| `ConflictResolutionDialog`, `ConflictView` | Choix d'une version par conflit, tous types et suppressions ; `ConflictView` calcule sans Swing les champs qui diffèrent |
 
 ---
 
@@ -758,14 +734,14 @@ Emplacement : `~/.password-manager/data/.config_key`
 | Copie defensive | `PasswordEntry.getPassword()`, `AppEntry.getPin()`, `SshKeyEntry.getPrivateKey()` retournent des clones. Les setters effacent l'ancienne valeur avant clone |
 | Copie defensive session | `VaultSession.getSalt/getKekIv/getEncryptedDek()` retournent des clones |
 | Nettoyage de session | La DEK est detenue en clair sous forme de `byte[]` possede par `VaultSession` ; `destroy()` efface reellement (`SecureWiper.wipe`) la DEK, le sel, l'IV et la DEK chiffree. Le KEK derive du mot de passe est lui aussi manipule en `byte[]` (`KeyDerivation.deriveKeyBytes`) et efface en `finally` apres chaque operation dans `CryptoService`. **Limite JCA residuelle** : chaque operation cipher doit reconstruire un `SecretKeySpec` transitoire (`getDataKey()`), dont la copie interne des octets n'est pas effacable et subsiste jusqu'au GC ; cette exposition est de courte duree, contrairement a l'ancienne ou la DEK persistait toute la session. `getDataKey()` leve `IllegalStateException` apres destruction |
-| Nettoyage Swing | Insertion via `Document.insertString()` au lieu de `JPasswordField.setText(String)` pour minimiser l'interning. Les dialogues d'edition (mot de passe / PIN / cle SSH) capturent l'entree a la sauvegarde puis vident le champ secret a toute fermeture (annuler / sauver / X) et se disposent. **Best-effort** : le `GapContent` de Swing ne peut etre zeroe de facon fiable (JDK 17+ bloque la reflexion sur les internes `java.desktop`), donc le contenu est retire mais pas garanti reecrit |
+| Nettoyage Swing | Insertion via `Document.insertString()` au lieu de `JPasswordField.setText(String)` pour minimiser l'interning. Les formulaires (mot de passe / PIN / cle SSH) lisent la saisie a la validation puis vident le champ secret a toute fermeture (annuler / sauver / X) et se disposent. **Best-effort** : le `GapContent` de Swing ne peut etre zeroe de facon fiable (JDK 17+ bloque la reflexion sur les internes `java.desktop`), donc le contenu est retire mais pas garanti reecrit |
 | Thread safety (coffre `:core`) | Tout acces a l'etat partage du `Vault` (services CRUD, mutateurs `Vault`, serialisation a la sauvegarde) est serialise sur un **moniteur unique** (l'instance `Vault`), evitant les races — p.ex. une sauvegarde concurrente avec l'application d'une fusion de sync |
-| Nettoyage ViewModel (Android) | `EntryEditViewModel.onCleared()`, `EntryDetailViewModel.onCleared()`, `AppDetailViewModel.onCleared()`, `ChangeMasterPasswordViewModel.onCleared()` et `SettingsViewModel.onCleared()` effacent les donnees sensibles de l'etat UI |
+| Nettoyage ViewModel (Android) | `EntryEditViewModel.onCleared()`, `EntryDetailViewModel.onCleared()`, `VaultListViewModel.onCleared()`, `ChangeMasterPasswordViewModel.onCleared()` et `SettingsViewModel.onCleared()` effacent les donnees sensibles de l'etat UI |
 | Biometrie AndroidKeyStore | Cle AES-256-GCM par utilisateur, `setUserAuthenticationRequired(true)`, `setInvalidatedByBiometricEnrollment(true)`. Le mot de passe maitre est chiffre/dechiffre via `CharBuffer`/`ByteBuffer` (sans intermediaire `String`) et stocke dans `EncryptedSharedPreferences`. L'inscription efface le `char[]` du mot de passe apres chiffrement |
 | Invalidation biometrique | Changement de mot de passe maitre → `configRepo.clearBiometricData()` + `biometricHelper.deleteKey()`. Changement d'empreinte → `KeyPermanentlyInvalidatedException` interceptee |
 | Thread safety SessionHolder | Champs `@Volatile` (`vault`, `session`, `vaultService`, `username`) + `@Synchronized` sur `unlock()`, `lock()`, `save()` |
-| Thread safety VaultListViewModel | `pendingPasswordConflicts` marque `@Volatile` ; `syncJob` suivi et annule dans `onCleared()` ; cache favicon borne (`MAX_FAVICONS=50`) |
-| Auto-masquage | Le mot de passe affiche se re-masque automatiquement apres 30 secondes |
+| Thread safety VaultListViewModel | la synchro vit dans `SyncManager` ; cache favicon borne (`MAX_FAVICONS=50`) |
+| Auto-masquage | Le mot de passe affiche se re-masque automatiquement apres 30 secondes. Android : `SecretReveal`, qui masque aussi au passage en arriere-plan ; les etats d'ecran des listes et des fiches ne contiennent pas de secret, lu seulement a l'affichage ou a la copie |
 
 **Frontieres `String` residuelles assumees.** Certaines API plateforme n'acceptent qu'un `String`, qui ne peut etre efface et subsiste en memoire jusqu'au GC. Ces expositions sont assumees comme limite connue (pertinentes seulement face a un attaquant capable de lire la memoire du processus : device roote, dump de tas) :
 
@@ -784,12 +760,11 @@ Hors de ces frontieres (edition/affichage/copie/import), les secrets restent en 
 | Permissions restrictives | POSIX 600 (fichiers) / 700 (repertoires) ; ACL owner-only sur Windows |
 | Ecriture atomique | Fichier temporaire -> permissions restrictives -> `Files.move(ATOMIC_MOVE)` avec fallback |
 | Backup coffre | 1 fichier `.bak` par utilisateur, remplace a chaque sauvegarde (VaultManager) |
-| Backup roulant sync | 5 fichiers horodates max (LocalRepository) |
+| Copies de secours avant fusion | 10 au plus, dans l'etat prive de l'appareil (`SyncStateStore`) |
 | Suppression complete | `deleteVault()` supprime le coffre et tous les fichiers `.bak` associes |
 | Validation des noms d'utilisateur | Regex `[a-zA-Z0-9_]+` pour prevenir le path traversal |
-| Validation des noms de fichiers (local) | Rejet de `..`, `/`, `\`, `~` dans `LocalRepository` |
-| Validation des noms de fichiers (distant) | Rejet de `..`, `/`, `\`, `~` dans `SFTPRepository` |
-| Validation du chemin local (SFTP) | `SFTPRepository.validateLocalPath()` verifie le chemin canonique contre le repertoire vaults pour prevenir le path traversal |
+| Validation des noms de fichiers (local) | Rejet de `..`, `/`, `\`, `~` dans `FileVaultStore` |
+| Validation des noms de fichiers (distant) | Liste blanche de `RemoteVaultRepository.validateName` : lettres, chiffres, `_`, `.`, `-`, un seul sous-dossier, jamais `..` |
 
 ### 7.3. Protection anti brute-force
 
@@ -812,7 +787,7 @@ Hors de ces frontieres (edition/affichage/copie/import), les secrets restent en 
 ### 7.5. Securite SFTP
 
 - Authentification par cle SSH uniquement (pas de mot de passe)
-- Desktop : `StrictHostKeyChecking=yes` (verification via `~/.ssh/known_hosts`)
+- Desktop : `StrictHostKeyChecking=yes` (verification via `~/.ssh/known_hosts`) ; empreinte SHA-256 à confirmer pour un serveur inconnu, refus sans contournement si la clé a changé
 - Android : verification stricte avec epinglage de cle d'hote. La cle est stockee en zone privee de l'app (`SshHostKeyStore`) ; au premier contact (ou si la cle change), l'empreinte SHA-256 est presentee a l'utilisateur pour confirmation explicite avant epinglage (`SftpHostKeyVerifier`). Aucune acceptation aveugle (`accept-new`)
 - Timeouts : connexion 15-30s, canal 10s
 - Identifiants stockes chiffres dans la configuration (desktop: `ConfigEncryptor`, Android: `EncryptedSharedPreferences`)
@@ -820,9 +795,11 @@ Hors de ces frontieres (edition/affichage/copie/import), les secrets restent en 
 ### 7.6. Presse-papiers
 
 - Effacement automatique apres le delai configure (defaut 30s, configurable 5-120s)
-- Desktop : `javax.swing.Timer` (EDT-safe) : annule et relance a chaque nouvelle copie, annule a la fermeture du dialogue
-- Android : `ProcessLifecycleOwner.lifecycleScope` pour le delai, annule automatiquement si le processus meurt
-- Android (API 33+) : flag `ClipDescription.EXTRA_IS_SENSITIVE` pour masquer le contenu copie dans la previsualisation systeme
+- Desktop : `javax.swing.Timer` (EDT-safe) : annule et relance a chaque nouvelle copie
+- Android : `SecretClipboard` est le seul chemin pour copier un secret (ecrans, listes, generateur). Son delai est lie a l'application, pas a l'ecran, et repart a chaque copie ; il est perdu si le processus meurt
+- Android : chaque copie porte une marque (`ClipDescription.extras`). Au delai et a tout verrouillage, seul un contenu marque est efface. En arriere-plan, Android 10+ refuse la lecture : on efface alors dans le doute, si une copie faite ici n'a pas encore ete effacee
+- Android : `ACTION_SCREEN_OFF` efface toujours, coffre ouvert ou non
+- Android (API 33+) : le systeme confirme lui-meme la copie, l'application n'ajoute pas de message ; flag `ClipDescription.EXTRA_IS_SENSITIVE` pour masquer le contenu copie dans la previsualisation systeme
 - Pas de fuite de threads : chaque timer est suivi et arrete avant d'en creer un nouveau
 - Effacement au verrouillage et a la fermeture
 
@@ -830,77 +807,140 @@ Hors de ces frontieres (edition/affichage/copie/import), les secrets restent en 
 
 ## 8. Synchronisation SFTP
 
-### 8.1. Architecture
+### 8.0. Moteur commun `SyncEngine` (`:core`)
 
-**Desktop :**
+Moteur unique des deux clients. Leur branchement est décrit en 8.1 (desktop) et 8.2 (Android).
+
+| Classe | Rôle |
+|--------|------|
+| `SyncEngine` | Une synchro complète, les conflits (`getConflicts`, `resolveAll`) et le changement de mot de passe (`confirmRemotePassword`, `keepLocalPassword`, `unlockWithRemotePassword`) |
+| `SyncScheduler` | Quand synchroniser : déverrouillage, 3 s après un enregistrement (30 s au plus en rafale), toutes les 5 min, à la demande ; reprise de 10 s à 5 min hors ligne. Tient aussi ce qui reste à envoyer, le blocage, « répond à l'utilisateur » et l'attente bornée à la fermeture |
+| `ThreeWayMerger`, `EntryType` | Fusion pure base / local / distant, pour les trois types d'entrées |
+| `EntryField`, `SyncConflict` | Champs comparables de chaque type, dans l'ordre d'affichage, secrets ou non ; ceux qui diffèrent dans un conflit |
+| `EntryEdit` | Copie de travail d'un formulaire, comparée à l'entrée du coffre à l'enregistrement. Seul le contenu compte, pas la date |
+| `ConnectionTest` | Essai de connexion : clé, dossier distant, renommage atomique. Résultat typé |
+| `AbortableSocket` | Socket qu'un autre thread peut fermer, pour couper une connexion en cours au verrouillage |
+| `RemoteVaultRepository`, `RemoteException` | Dossier distant, en octets, avec des erreurs typées. Réalisé par `SFTPRepository` (PC) et `AndroidSftpRepository` |
+| `RemoteVaultWriter` | Verrou et remplacement atomique du fichier distant |
+| `EnvelopeHistory` | Enveloppes déjà remplacées ou refusées, pour ne jamais y revenir |
+| `SyncStateStore` | État privé à l'appareil, par utilisateur et dossier de travail |
+| `VaultThread` | Point d'injection du thread qui manipule le coffre vivant |
+| `SyncState`, `SyncCause`, `SyncReport`, `SyncStatus` | Résultats typés |
+
+**Un tour** (4 au plus si le distant change entre-temps) :
+
+1. Lire le distant (50 Mo au plus) et le déchiffrer avec la DEK de la session.
+2. Calculer la fusion sur une copie ; si elle change le local, en garder une copie de secours (10 au plus).
+3. Refaire la fusion sur le coffre vivant, sous son moniteur et sur son thread, puis enregistrer. Une saisie faite
+   pendant la lecture est donc prise en compte. Si l'enregistrement échoue, le coffre reste marqué « non enregistré »
+   (`Vault.isUnsaved`) : le tour suivant le refait avant d'écrire la base ou d'envoyer. Tout enregistrement réussi, y
+   compris de l'utilisateur, lève la marque.
+4. Noter dans la base ce qui vient d'être reçu.
+5. S'il y a quelque chose à envoyer : prendre le verrou, envoyer sous un nom temporaire, relire, vérifier que le
+   distant et le verrou n'ont pas changé, renommer avec remplacement.
+6. Écrire la nouvelle base.
+
+**Fusion par entrée.** Le contenu est comparé, pas seulement les dates. Changée d'un seul côté : reprise sans
+question. Changée des deux côtés différemment, supprimée d'un côté et modifiée de l'autre, ou différente sans base :
+conflit. Un « changement » daté d'avant la base (serveur ou fichier local restauré) est aussi un conflit. Une entrée
+simplement absente n'est jamais prise pour une suppression : seule la marque de suppression compte. Les catégories
+fusionnent comme des ensembles. Les réglages fusionnent un par un ; changé des deux côtés, celui du serveur est gardé.
+
+**Conflit en attente.** Le coffre local garde la version locale, le fichier distant garde la version distante, et
+celle-ci est aussi conservée, chiffrée, dans l'état local. La base garde l'ancienne valeur : le conflit est donc
+retrouvé à chaque synchro et après un redémarrage. Tout le reste est synchronisé. Chaque résultat, même hors ligne,
+porte le nombre de conflits et le mot de passe à confirmer. `resolveAll` applique tous les choix en une fois : une copie
+de secours, un enregistrement, une écriture d'état. Il rend les conflits dont une version a changé entre-temps.
+
+**État local** (`sync_<utilisateur>_<clé>.*`, la clé étant déduite du dossier de travail) :
+
+| Fichier | Contenu |
+|---------|---------|
+| `.base` | Dernier état synchronisé, scellé avec la DEK |
+| `.conflicts` | Versions distantes en conflit, scellées avec la DEK |
+| `.inflight` | Envoi en cours de validation, pour reconnaître son propre fichier si la réponse se perd |
+| `.envelope` | Enveloppe d'un autre appareil, à confirmer |
+| `.envelopes` | Empreintes des enveloppes retirées (200 au plus), scellées avec la DEK |
+| `.blocked` | Cause qui interdit les essais automatiques |
+| `avant-synchro_….enc` | Copies de secours, au format d'un coffre (importables) |
+
+Ce dossier doit être privé à l'appareil. Dans le dossier de travail, un outil comme Syncthing mélangerait les bases.
+
+**Verrou.** Dossier `<coffre>.lock` contenant un jeton par prétendant : le verrou est à celui qui s'y trouve seul.
+Sans activité depuis 2 min, il est abandonné. L'âge est mesuré avec la seule horloge du serveur.
+
+**Distant douteux** (`REMOTE_SUSPECT`) : absent alors qu'une base existe, vide, tronqué, illisible ou trop gros. Rien
+n'est écrit. Seul `SSH_FX_NO_SUCH_FILE` vaut « absent », et recréer le fichier demande `SyncTrigger.RECREATE_REMOTE`.
+**Autre clé** (`KEY_MISMATCH`) : coffre créé à part, rien n'est écrit.
+
+**Mot de passe maître changé ailleurs.** Rien dans le fichier distant ne prouve qu'une enveloppe s'ouvre. L'appareil
+garde donc la sienne en local et laisse l'autre sur le serveur, jusqu'à ce que l'utilisateur saisisse le nouveau mot
+de passe. Un serveur malveillant ne peut ainsi pas rendre le coffre local inouvrable. Il peut encore effacer sa
+copie, la remplacer par une ancienne ou refuser le service. La nouvelle enveloppe est écrite sur le disque avant d'être
+adoptée par la session : un échec laisse l'ancien mot de passe valable partout.
+
+**Ancienne enveloppe ressortie.** `EnvelopeHistory` retient les enveloppes remplacées ou refusées ici. Si le serveur en
+renvoie une, elle n'est pas proposée et le mot de passe courant est renvoyé, trois fois au plus par session du moteur
+pour que deux appareils en désaccord ne se répondent pas sans fin. Limites : un appareil sans état (réinstallé) ne peut
+pas reconnaître un rejeu, et un état plus ancien ne connaît que l'enveloppe de sa base.
+
+**Refus d'authentification ou clé d'hôte inconnue.** Le serveur bannit l'adresse après quelques refus. Plus aucun
+essai automatique, même après un redémarrage, jusqu'à un essai manuel réussi, un « Tester la connexion » réussi ou un vrai
+changement de connexion (contenu de la clé SSH compris). Un « Tester la connexion » refusé avec les réglages en service
+pose le même blocage. JSch est réglé pour ne présenter la clé qu'une fois par connexion. Une clé du coffre choisie mais
+absente (`KEY_MISSING`) fait échouer la connexion avant d'ouvrir une socket, sans se rabattre sur un fichier. Le serveur
+n'a rien vu : ce n'est pas un refus et rien n'est bloqué.
+
+**Verrouillage pendant une synchro.** `close()` coupe la connexion en cours sur un autre thread, sans attendre, pour que
+le déverrouillage suivant n'attende pas. Un envoi commencé n'est pas coupé.
+
+**Cohabitation avec la v1.6.4.** Le format du coffre est inchangé. Un client v1.6.4 ignore le verrou et écrit sur
+place : le contrôle avant renommage couvre presque toute la fenêtre, pas l'instant du renommage. Il peut aussi
+trancher seul un conflit d'application ou de clé SSH, et adopter une enveloppe sans contrôle. À n'utiliser que le
+temps de la mise à jour.
+
+### 8.1. Intégration desktop
+
 ```
-MainFrame
-    +-- SyncService (synchronized, execute sur SwingWorker)
-            |-- LocalRepository (ecritures atomiques, prevention path traversal)
-            +-- SFTPRepository (JSch, authentification par cle)
+MainFrame                       (enregistre, puis DesktopSync.userSaved())
+    +-- SyncController          (colonne de gauche et dialogues, sur l'EDT)
+    +-- DesktopSync             (du déverrouillage au verrouillage)
+            |-- SyncScheduler   (:core, sur un thread démon unique)
+            +-- SyncEngine      (:core)
+                    |-- SwingVaultThread   (coffre vivant : EDT seulement)
+                    |-- DeviceSyncState    (~/.password-manager/sync, droits du propriétaire seul)
+                    +-- SFTPRepository     (JSch)
 ```
 
-**Android :**
-```
-VaultListViewModel
-    +-- syncNow() (coroutine Dispatchers.IO)
-            |-- AndroidSftpRepository (implemente RemoteSyncRepository :core ;
-            |     JSch + host-key epingle via SftpHostKeyVerifier)
-            |-- Comparaison SHA-256 local vs distant
-            |-- EntryMerger (fusion bidirectionnelle pour les 3 types)
-            +-- Resolution de conflits interactive (ConflictResolutionScreen)
-```
+- L'état de synchro est propre à l'appareil : il reste dans le profil, jamais dans le dossier de travail, qui peut être
+  partagé par un autre outil.
+- `DesktopSync` survit à la reconstruction de la fenêtre (langue, thème). « Appliquer » ne lève un blocage que si la
+  connexion a vraiment changé, clé du coffre comprise.
+- Verrouillage : `stop()`, puis effacement du coffre et de la session. Fermeture : fenêtre masquée, puis
+  `finishThenStop` (10 s au plus) sur un thread à part, puis effacement et sortie.
 
-Le **transport SFTP** Android est centralise dans `AndroidSftpRepository` (`AndroidSftpRepository.fromConfig(...)`), qui implemente l'interface `:core` `RemoteSyncRepository` (connexion, transfert, verification de la cle d'hote) — il n'est plus duplique inline dans `VaultListViewModel`/`SettingsViewModel`. En revanche, **l'orchestration** (comparaison a trois voies) reste implementee directement dans `VaultListViewModel`, fonctionnellement equivalente au moteur `:core` (meme `EntryMerger`, dechiffrement du vrai distant via `decryptVaultFile`, adoption d'enveloppe). La duplication de cette orchestration entre `SyncService` (`:core`) et la sync inline Android est une dette assumee (non bloquante).
+### 8.2. Intégration Android
 
-### 8.2. Algorithme de synchronisation
+| Classe (`android/sync/`, `android/ui/sync/`) | Role |
+|--------|------|
+| `SyncManager` | Singleton. Cree un `SyncEngine` et un `SyncScheduler` par session. Expose `status`, `vaultChanges` (les ecrans se relisent) et `requestedReports` (synchros demandees seulement) |
+| `SessionObserver` | Ce que `SessionHolder` signale : `onUnlocked`, `onSaved` (enregistrements de l'utilisateur, jamais une fusion), `onLocking` (avant tout effacement) |
+| `SessionGuard` | Delai de verrouillage et synchro au passage en arriere-plan et au retour. Un deverrouillage qui finit en arriere-plan arme aussi l'echeance ; ecran eteint, il est annule aussitot. Lie a l'application, pas a l'activite. L'echeance est aussi verifiee au retour, car le systeme peut geler l'application |
+| `SftpSettings` | Reglages de connexion figes. `SyncManager` garde ceux pris au deverrouillage ou en quittant l'ecran des parametres ; la saisie en cours n'est ni enregistree ni utilisee, sauf par « Tester la connexion » |
+| `SftpSyncSource` | Reglages SFTP enregistres, cle prise dans le coffre ouvert, identifiant du dossier de travail (`currentSpec()`) et de la connexion |
+| `DispatcherVaultThread` | Execute la fusion sur le thread principal et attend sa fin |
+| `SyncViewModel`, `SyncPill`, `SyncBanner`, `SyncDialogs`, `ConflictResolutionScreen` | Etat et decisions. Une seule instance de `SyncViewModel`, tenue par `AppNavigation` ; ses dialogues ne se montrent que sur un onglet, jamais par-dessus une saisie. Un dialogue ne s'ouvre qu'apres un geste de l'utilisateur |
 
-```
-1. Si mode LOCAL -> retour immediat
-2. Flush des modifications .pending (mode hors-ligne)
-3. Si fichier distant absent -> upload du fichier local + memorisation du hash synchronise
-4. Telechargement du fichier distant dans un temporaire (verifie non-vide / JSON)
-5. Calcul SHA-256 : hash local, hash distant, hash du dernier sync (sync_meta)
-6. Hashes local == distant -> deja synchronise
-7. Comparaison a TROIS voies (pas de timestamp ; via sync_meta) :
-   - seul le local a change   -> upload
-   - seul le distant a change -> download (+ backup local) + adoption d'enveloppe (R4)
-   - les deux ont change      -> CONFLIT
-8. Sur CONFLIT, le distant telecharge est CONSERVE (`SyncResult.getRemoteTempPath()`)
-   pour fusionner sur le VRAI distant (R-merge), pas sur une relecture du local
-9. finally : suppression du temporaire SAUF en cas de conflit, deconnexion SFTP
-```
-
-### 8.3. Resolution des conflits
-
-**Voie principale (fusion par entree)** : sur CONFLIT, le client dechiffre le distant conserve
-(`decryptVaultFile(remoteTempPath)`), **adopte son enveloppe** dans la session
-(`adoptEnvelopeFromFile` — pour qu'un changement de mot de passe maitre fait sur un autre
-appareil ne soit pas annule, **R4**), fusionne via `EntryMerger` (mots de passe en resolution
-interactive, applications/cles SSH auto-resolues), puis sauvegarde et re-uploade le resultat.
-
-**Voie de repli (fichier entier)**, si la fusion par entree echoue :
-
-| Mode | Comportement |
-|------|-------------|
-| `KEEP_LOCAL` | Upload du fichier local (ecrase le distant) |
-| `KEEP_REMOTE` | Telechargement du distant (verifie non-vide et JSON valide) |
-| `KEEP_BOTH` | Backup local horodate, puis telechargement du distant |
-
-### 8.4. Mode hors-ligne
-
-Quand le serveur est injoignable, un fichier `.pending` est cree. Au prochain sync reussi, les modifications en attente sont envoyees avant la synchronisation normale.
-
-### 8.5. Statuts de synchronisation
-
-| Statut | Signification |
-|--------|--------------|
-| `local` | Mode stockage local, pas de synchronisation |
-| `syncing` | Synchronisation en cours |
-| `synced` | Coffre local et distant identiques |
-| `conflict` | Conflit detecte, intervention requise |
-| `offline` | Serveur injoignable, modifications en attente |
-| `error` | Erreur de synchronisation |
+- **Verrous** : moniteur de `SessionHolder`, puis enregistrement (`VaultManager`), puis moniteur du coffre. Le moteur ne prend jamais le premier. Le thread principal n'attend jamais le moteur : seules `resolveAll`, `getConflicts`, `confirmRemotePassword` et `keepLocalPassword` attendent, et elles sont appelees sur `Dispatchers.IO`.
+- **Verrouillage** : `SessionHolder.lock()` appelle `stop()` avant d'effacer le coffre et la session, sur tous les chemins.
+- **Etat** : `filesDir/sync`, exclu de la sauvegarde et du transfert entre appareils (`data_extraction_rules.xml`), jamais dans le dossier SAF.
+- **Conflits** : les choix se font sans attendre le reseau, puis « Appliquer les choix » les enregistre ensemble.
+- **Retour au premier plan** : pas de synchro si la derniere reussite a moins d'une minute et que rien n'est a envoyer.
+- **Empreinte** : `BiometricHelper.forget` est le seul chemin qui l'oublie quand le mot de passe maitre change.
+- **ED25519** : `SshCrypto` fournit a JSch les classes que l'Android n'a pas, avec Tink. L'echange de cles `curve25519` reste indisponible : le serveur doit aussi accepter `ecdh-sha2-nistp256`.
+- **Cle d'hote** : le type deja epingle est demande en premier.
+- **Dossier SAF** : l'ecriture n'y est pas atomique ; le fichier `.bak` sert de filet.
+- **Saisie concurrente** : `EntryEditViewModel` utilise `EntryEdit`, comme le PC.
 
 ---
 
@@ -939,29 +979,30 @@ Le changement de langue est possible depuis l'ecran de connexion (effet immediat
 
 | Fenetre | Type | Taille | Description |
 |---------|------|--------|-------------|
-| `LoginFrame` | `JFrame` | 450x450 (non-redimensionnable) | Connexion, creation utilisateur, toggle mot de passe, selection de langue, et **selecteur de dossier de travail** (combo des dossiers recents + bouton `...`, migration des coffres entre dossiers via `VaultStoreMigrator`) |
-| `MainFrame` | `JFrame` | 1100x700 (min 900x600) | Barre laterale de navigation + `JMenuBar` de fenetre + `CardLayout` central (Mots de passe, Applications, Audit, Parametres), barre de notification et barre de statut |
-| `EntryDialog` | `JDialog` (modal) | min 550x480 | Creation/edition d'entree mot de passe avec barre de force |
-| `AppEntryDialog` | `JDialog` (modal) | — | Creation/edition d'entree application |
-| `PasswordGeneratorDialog` | `JDialog` (modal) | min 450x420 | Generateur avec options et barre de force |
-| `CoffreSettingsPanel` | panneau in-shell (page) | — | Parametres en onglets (General, Categories, Securite, Synchronisation, Cles SSH) ; l'onglet General affiche le dossier de travail courant + bouton « Changer… » (declenche une reconnexion) |
+| `LoginFrame` | `JFrame` | 540 px de large | Ouverture, création d'un coffre, langue et **selecteur de dossier de travail** (combo des dossiers recents + bouton dossier, migration des coffres entre dossiers via `VaultStoreMigrator`) |
+| `MainFrame` | `JFrame` | 1180x760 (min 960x640) | Menus, recherche, colonne de gauche et page ouverte |
+| `FormDialog` | `JDialog` (modal) | 460 à 600 px selon le contenu | Toutes les saisies : entrées, clés SSH, générateur, mot de passe maître |
 
-#### Page Mots de passe (CoffrePasswordsPanel)
+#### Page du coffre (`VaultPage`)
 
-Disposition (`JSplitPane` liste + details) :
+Un modèle (`VaultBrowser`), un jeu d'actions (`EntryActions`), deux vues. Le réglage `AppConfig.entryDisplay`
+(`LIST` ou `TABLE`, clé `app.entry_display`, valeur inconnue = `LIST`) choisit laquelle.
 
-| Zone | Contenu |
+| Affichage | Contenu |
 |------|---------|
-| Barre de controle (haut) | Recherche en temps reel + icone **tri** (menu : sens + critere) + icone **filtres** (panneau de chips multi-selection : favoris, categories, force, dates) + bouton "+ Nouvelle entree" |
-| Tableau de bord + recents | Cartes **Entrees / Favoris / Securite** (/20, calculees sur tout le coffre) ; rangee **"Recemment utilises"** (MRU en memoire) |
-| Liste (centre) | Liste de cartes `EntryCardPanel` (favicon/avatar, titre, sous-titre, badge de force, etoile). Selection multiple, menu contextuel (clic droit), **navigation clavier** (fleches/Entree, anneau de focus), menu "Actions..." en masse |
-| Details (droite, ~360 px) | Titre, champs avec boutons **copier** (feedback "Copie ✓"), `SecretFieldPanel` masque + `StrengthMeter`, categorie editable, dates, actions Modifier/Dupliquer/Supprimer |
+| Liste (`EntryListView`) | Entrées au milieu (avatar ou icône du site, titre, identifiant, badge « Faible », étoile), détail à droite. Favoris en premier |
+| Tableau (`EntryTableView`) | Case, étoile, titre, identifiant, secret masqué avec copie, catégorie, force, date ; aperçu sur deux colonnes en bas ; actions dans la barre d'outils |
 
-La force est coloree selon le niveau : rouge (Faible), orange (Moyen), vert (Fort), bleu (Tres fort).
+La case, l'étoile et la copie du Tableau agissent sur leur ligne sans changer l'entrée regardée. Une case cochée
+n'est autre qu'une entrée choisie : à partir de deux, ou dès la première case, les actions en lot remplacent le détail.
 
-#### Page Applications (CoffreAppsPanel)
+La force a une couleur et toujours un mot : rouge (Faible), ambre (Moyen), vert (Fort), bleu (Très fort). Les couples de
+couleurs du thème sont tenus à un contraste d'au moins 4,5 par `ContrastTest`.
 
-Meme disposition liste de cartes + details (sans categorie ni force ; le filtre se limite a Favoris + dates). Recherche sur titre et identifiant. Selection multiple, menu contextuel, operations en masse (suppression, favoris). Formulaire via `AppEntryDialog`.
+#### Clavier
+
+Les raccourcis sont des accélérateurs de la barre de menus : ils n'agissent que si le composant qui a le clavier n'en
+veut pas. Un champ de texte garde donc Ctrl+C et Suppr. Ils sont inactifs hors de la page du coffre.
 
 #### Auto-lock (desktop)
 
@@ -989,47 +1030,46 @@ Un `Runtime.addShutdownHook` efface le coffre (`vault.wipe()`), detruit la sessi
 
 | Ecran | Composable | ViewModel | Description |
 |-------|-----------|-----------|-------------|
-| Login | `LoginScreen` | `LoginViewModel` | Dropdown utilisateurs, creation, anti brute-force, deverrouillage biometrique, detection auto des mises a jour (dialog + icone en haut a droite) |
-| Liste | `VaultListScreen` | `VaultListViewModel` | `VaultTabHost` avec `HorizontalPager` (2 pages : mots de passe, applications) selectionnees via un menu deroulant (`VaultPageSelector`) dans la TopAppBar. Recherche, filtres **multi-selection** (categories, force, dates, favoris), tri (incl. force et dates creation/modification, sens croissant/decroissant), menu d'actions partage (`VaultActionsMenu` : import/export/sync), selection multiple, favicons asynchrones, sync SFTP |
-| Liste apps | `AppListScreen` | `AppListViewModel` | Page applications : recherche, tri, filtres, selection multiple, operations en masse, et le meme menu d'actions partage (`VaultActionsMenu`) que les mots de passe (instance `VaultListViewModel` partagee) |
-| Detail | `EntryDetailScreen` | `EntryDetailViewModel` | Lecture seule (identifiant, email), URL cliquable, copier, supprimer |
-| Detail app | `AppDetailScreen` | `AppDetailViewModel` | Lecture seule application, copier username/pin, supprimer |
-| Edition | `EntryEditScreen` | `EntryEditViewModel` | Formulaire CRUD (identifiant, email), lien generateur |
-| Edition app | `AppEditScreen` | `AppEditViewModel` | Formulaire CRUD application (username, pin) |
+| Login | `LoginScreen` | `LoginViewModel` | Mot de passe d'abord, empreinte ; utilisateurs, dossier et creation dans une feuille ouverte par le nom du coffre. Anti brute-force, detection auto des mises a jour (dialog + icone en haut a droite) |
+| Liste | `VaultListScreen` | `VaultListViewModel` | Mots de passe et applications ensemble, par `VaultQuery` (`:core`) : recherche, puces de type et favoris, feuille de tri et de filtres (`VaultFilterSheet`), selection multiple (`VaultSelection`), copie par ligne (`VaultRowItem`), favicons du cache, pastille et bandeau de synchro |
+| Detail | `EntryDetailScreen` | `EntryDetailViewModel` | Lecture seule, deux types ; secret en premier, copies en bas, site ouvert en http ou https seulement (`webAddress`), dupliquer, supprimer |
+| Edition | `EntryEditScreen` | `EntryEditViewModel` | Formulaire des deux types, lien generateur, question avant de perdre une saisie (`LeaveForm`) |
 | Generateur | `GeneratorScreen` | `GeneratorViewModel` | Options, barre de force, copier/utiliser |
-| Parametres | `SettingsScreen` | `SettingsViewModel` | Theme, langue, auto-lock, clipboard, synchronisation SFTP, gestion des categories, activation biometrie |
+| Reglages | `SettingsScreen` | `SettingsViewModel`, `TransferViewModel` | Groupes Securite, Synchronisation, Apparence, Coffre ; import et export (`VaultTransfer`) |
+| Serveur | `ServerSettingsScreen` | `SettingsViewModel` | Mode de stockage, serveur, cle SSH, essai de connexion ; applique en quittant l'ecran |
 | Categories | `CategoryManagementScreen` | `CategoryManagementViewModel` | Ajout/suppression de categories avec validation et cascade |
 | Mot de passe | `ChangeMasterPasswordScreen` | `ChangeMasterPasswordViewModel` | Ancien/nouveau/confirmer, invalidation biometrique |
 | Cles SSH | `SshKeyManagementScreen` | `SshKeyManagementViewModel` | CRUD cles SSH (titre, cle privee, cle publique, type, empreinte) |
-| Audit | `SecurityAuditScreen` | `SecurityAuditViewModel` | Page en sections thematiques : **Vue d'ensemble** (cartes Score /20, A corriger, Forts), **A risque** (callouts repliables Faibles, Reutilises, Anciens, Compromis HIBP — bouton "Verifier" qui lance l'analyse et deplie), **Points forts** (liste forts + % uniques), **Composition** (categories, favoris), **Completude** (sans URL, sans email), **Activite** (ajoutes/modifies 30 j, plus ancien). `runAudit()` fait une seule passe de force (effacement securise des clones) et calcule toutes les stats |
-| Conflits | `ConflictResolutionScreen` | — | Resolution de conflits sync (vue cote-a-cote local/distant, tous types VaultItem) |
+| Audit | `SecurityAuditScreen` | `SecurityAuditViewModel` | Nombre de mots de passe a revoir et score /20, puis volets repliables « A corriger d'abord » (fuites HIBP, faibles, reutilises, anciens), points forts, composition, activite. `runAudit()` fait une seule passe de force (effacement securise des clones) et calcule toutes les stats |
+| Synchro | `SyncPill`, `SyncBanner`, `SyncDialogs`, `ConflictResolutionScreen` | `SyncViewModel` | Etat, explications, conflits (tous types, suppressions comprises, dates des versions), nouveau mot de passe maitre, cle d'hote |
 
 #### Composants reutilisables (`ui/components/`)
 
 | Composant | Role |
 |-----------|------|
 | `PasswordStrengthBar` | Barre animee de force (rouge/orange/vert/bleu) |
-| `BentoDashboard` | Rangee de statistiques en haut de la page mots de passe : **Entrees** (total), **Favoris** (nombre de favoris) et **Securite** (note sur 20, derivee de la force moyenne). Calcule sur **tout le coffre** (liste complete `allEntries`, pas la vue filtree), donc le score est identique a celui de l'ecran Audit. Un appui sur une carte affiche une bulle d'explication (refermee au tap exterieur ou apres 5 s) |
-| `VaultPageSelector` | Menu deroulant de la TopAppBar pour basculer entre les pages **Mots de passe** et **Applications** (pilote le `HorizontalPager`) ; remplace l'ancienne `TabRow` |
-| `PasswordField` | OutlinedTextField avec toggle visibilite |
-| `EntryCard` | Carte mot de passe pour la liste (favicon ou avatar lettre, titre, username ou URL en sous-titre, categorie, etoile favori, barre de force). Support selection multiple (checkbox, long press). Swipe gauche = supprimer, swipe droit = copier mot de passe |
-| `AppEntryCard` | Carte application pour la liste (avatar lettre, titre, username en sous-titre, etoile favori). Support selection multiple. Swipe gauche = supprimer, swipe droit = copier pin |
+| `Layout.kt` | Mise en page commune : `ScreenTopBar`, `BottomActions`, `Modifier.screenPadding`, `SectionCard`, `LabelRow`, `SwitchRow` |
+| `PasswordField` | Champ secret en Atkinson Hyperlegible Mono, bouton afficher/masquer, touche du clavier qui valide |
+| `SecretReveal`, `CopyFeedback`, `LeaveForm` | Remasquage apres 30 s, confirmation « Copie », question avant de quitter une saisie |
+| `FilterSheet`, `DateFilterChip` | Feuille de tri et de filtres, puce de date |
 | `ConfirmDialog` | AlertDialog de confirmation reutilisable |
-| `ImportExportDialog` | Popups import/export unifiees (CSV/JSON/chiffre) avec champ mot de passe masquable (toggle Afficher) |
+| `ImportExportDialog` | Popups import/export unifiees (CSV/JSON/chiffre) avec champ mot de passe masquable |
 
 #### Navigation
 
 Navigation a deux niveaux definie dans `AppNavigation.kt` :
 
-**Onglets (BottomNavBar)** : `TAB_VAULT` (avec `VaultTabHost` / `HorizontalPager` 2 pages, selectionnees via le menu deroulant `VaultPageSelector`), `TAB_GENERATOR`, `TAB_AUDIT`, `TAB_SETTINGS`, plus une action **Quitter** (icone porte de sortie) qui n'est pas une destination : elle appelle `SessionHolder.lock()` (deconnexion → retour au login). Le verrouillage n'est donc plus dans le menu overflow.
+**Onglets (barre du bas)** : `TAB_VAULT`, `TAB_GENERATOR`, `TAB_AUDIT`, `TAB_SETTINGS`. Un second appui sur l'onglet du coffre demande la recherche par un `SharedFlow` sans rejeu. Le verrouillage est un cadenas de la barre de titre du coffre (`SessionHolder.lock()`).
 
-**Routes modales** : `ENTRY_DETAIL(entryId)`, `ENTRY_EDIT(entryId?)`, `APP_DETAIL(entryId)`, `APP_EDIT(entryId?)`, `GENERATOR(returnPassword)`, `CHANGE_MASTER_PASSWORD`, `CATEGORY_MANAGEMENT`, `SSH_KEY_MANAGEMENT`.
+**Routes par-dessus un onglet** : `ENTRY_DETAIL(entryId)`, `ENTRY_EDIT(entryId?, type)`, `GENERATOR`, `SERVER_SETTINGS`, `CHANGE_MASTER_PASSWORD`, `CATEGORY_MANAGEMENT`, `SSH_KEY_MANAGEMENT`.
+
+**Marges de la fenetre** : l'application dessine sous les barres du systeme (Android 15 et suivants). Le haut est pris par la barre de titre de chaque ecran. Le bas est pris une seule fois : par la barre d'onglets, sinon par `BottomActions`, sinon par `Modifier.screenPadding`, qui suit aussi le clavier. Un ecran plein n'est jamais un `Dialog` : son bas sortait de l'ecran.
 
 Le mot de passe genere est passe de `GeneratorScreen` a `EntryEditScreen` via `GeneratedPasswordHolder` (singleton thread-safe avec `set()`/`consume()`, transfert securise en `char[]` sans persistence dans `savedStateHandle`).
 
 #### Auto-lock (Android)
 
-- `ProcessLifecycleOwner` detecte `ON_STOP` (app en arriere-plan)
+- `PasswordManagerApp` observe `ProcessLifecycleOwner` et l'extinction de l'ecran ; `SessionGuard` tient le delai (voir 8.2)
 - Countdown configurable -> `SessionHolder.lock()` -> retour a l'ecran de connexion via `isUnlockedFlow` (StateFlow)
 
 #### Injection de dependances (Hilt)
@@ -1042,7 +1082,8 @@ Le module `AppModule` (`@Module @InstallIn(SingletonComponent)`) fournit :
 | `provideWorkspaceManager` | `@Singleton WorkspaceManager` | Retourne `AndroidWorkspaceManager(context, configRepository)` (resout le `VaultStore` du dossier de travail courant) |
 | `provideVaultRepository` | `@Singleton AndroidVaultRepository` | Cree avec le `VaultStore` du workspace courant : `AndroidVaultRepository(workspaceManager.currentStore())` |
 | `provideConfigRepository` | `@Singleton ConfigRepository` | Retourne `AndroidConfigRepository` (implementation de l'interface `ConfigRepository`) |
-| `provideSessionHolder` | `@Singleton SessionHolder` | Appelle `SessionHolder.init(repository)` puis retourne l'objet singleton |
+| `provideSessionHolder` | `@Singleton SessionHolder` | Appelle `SessionHolder.init(repository, syncManager)` puis retourne l'objet singleton |
+| `provideSyncManager` / `provideSessionGuard` / `provideSecretClipboard` | `@Singleton` | Synchro de la session, verrouillage automatique, copie des secrets |
 | `provideBiometricHelper` | `@Singleton BiometricHelper` | Chiffrement biometrique via AndroidKeyStore |
 | `provideSshHostKeyStore` | `@Singleton SshHostKeyStore` | Magasin d'epinglage des cles d'hote SFTP |
 | `provideFaviconService` / `provideFaviconRepository` | `@Singleton` | Recuperation des favicons (cache disque `:core` + cache memoire reactif) |
@@ -1056,17 +1097,18 @@ L'interface `ConfigRepository` abstrait les operations de configuration (theme, 
 | `AndroidVaultRepository` | Encapsule `VaultManager(store)` ou `store` est un `VaultStore` ; le store est interchangeable a l'execution via `useStore(...)` (hors session) pour changer de dossier de travail |
 | `WorkspaceManager` / `AndroidWorkspaceManager` | Resout et persiste le dossier de travail actif (specs opaques : stockage interne, dossier File, futur `saf:<treeUri>`) ; expose `currentStore(): VaultStore` et cloisonne le nommage des cles biometriques par workspace (`biometricAccount`) |
 | `SafVaultStore` | `VaultStore` adosse a un arbre de documents SAF (`content://` via `DocumentFile`/`ContentResolver`) : pas de `pathOf`, pas de permissions POSIX, `.bak` comme filet de securite |
-| `AndroidSftpRepository` | Client SFTP (JSch) implementant l'interface `:core` `RemoteSyncRepository` ; centralise connexion/transfert et verification host-key (`fromConfig(...)`) |
+| `SshCrypto` | JSch avec ED25519 (classes fournies par Tink) |
+| `AndroidSftpRepository` | Client SFTP (JSch) implementant l'interface `:core` `RemoteVaultRepository` ; centralise connexion/transfert et verification host-key (`fromSettings(...)`) |
 | `ConfigRepository` | Interface de configuration (theme, langue, auto-lock, clipboard, SFTP, favicons, dossier de travail) |
 | `AndroidConfigRepository` | Implementation via `EncryptedSharedPreferences` (MasterKey AES256-GCM). Inclut les parametres SFTP (host, port, user, key path, remote path, storage mode), le dossier de travail (`vault_workspace`) et l'activation des favicons (`favicons_enabled`) |
 | `FaviconCache` | Cache favicon en memoire, reactif (`StateFlow`), `@Singleton`, partage entre la liste et `EntryEditViewModel` |
-| `SessionHolder` | Singleton thread-safe : tient `Vault`, `VaultSession`, `VaultService` (facade), `username` en memoire. Expose `vaultService` (facade avec acces a `passwordService`, `appService`). Champs `@Volatile`, methodes `@Synchronized`. `isUnlockedFlow: StateFlow<Boolean>` |
+| `SessionHolder` | Singleton thread-safe : tient `Vault`, `VaultSession`, `VaultService` (facade), `username` en memoire. Expose `vaultService` (facade avec acces a `passwordService`, `appService`). Champs `@Volatile`, etat modifie sous son moniteur ; `Listener` est prevenu ensuite, hors verrou. `isUnlockedFlow: StateFlow<Boolean>` |
 | `SshHostKeyStore` | Magasin d'epinglage des cles d'hote SFTP en zone privee (`filesDir`). Empreinte SHA-256 (format OpenSSH), verdicts `Match`/`Unknown`/`Changed`. Pur (testable JVM) |
 | `SftpHostKeyVerifier` | Connexion JSch en `StrictHostKeyChecking=yes` adossee a `SshHostKeyStore` : leve `UnknownHostKeyException`/`HostKeyChangedException` pour confirmation explicite de l'empreinte au 1er contact (C2) |
 
 #### Localisation Android
 
-Les 232 cles de traduction sont dans les fichiers de ressources Android :
+Les 378 cles de traduction sont dans les fichiers de ressources Android :
 - `res/values/strings.xml` (anglais, langue par defaut)
 - `res/values-fr/strings.xml` (francais)
 
@@ -1145,71 +1187,73 @@ update.enabled=true
 ### 12.1. Vue d'ensemble
 
 **Framework** : JUnit 5 (Jupiter) 5.14.2
-**Total** : **~534 tests** (unitaires + integration) repartis sur les 3 modules
+**Total** : **917 tests** (unitaires + integration) repartis sur les 3 modules
 
 | Module Gradle | Tests | Framework |
 |---|---|---|
-| `:core` | 376 | JUnit 5 (Java) |
-| `:desktop` | 52 | JUnit 5 (Java, dont tests d'integration SFTP reels) |
-| `:android` | 106 | JUnit 5 (Kotlin, JVM local) |
+| `:core` | 536 | JUnit 5 (Java) |
+| `:desktop` | 164 | JUnit 5 (Java, dont tests d'integration SFTP reels) |
+| `:android` | 217 | JUnit 5 (Kotlin, JVM local) |
 
-> Note : les tests d'orchestration de sync (`SyncServiceTest`, `LocalRepositoryTest`) ont migre de `:desktop` vers `:core` avec le moteur (Lot E.1a). La matrice detaillee ci-dessous est **indicative** et peut etre legerement en retard sur les compteurs reels par classe.
+> Note : la matrice detaillee ci-dessous est **indicative** et peut etre legerement en retard sur les compteurs reels par classe.
 
 ### 12.2. Matrice des tests
 
 | Module | Classe de test | Nombre | Description |
 |--------|---------------|--------|-------------|
-| vault | `VaultServiceTest` | 33 | CRUD, recherche, tri, favoris, filtre, doublons, categories, timestamps, mots de passe anciens |
+| vault | `VaultServiceTest` | 34 | CRUD, recherche, tri, favoris, filtre, doublons, categories, timestamps, mots de passe anciens |
 | vault | `VaultImporterTest` | 33 | CSV (separateurs, alias, BOM, sanitisation, favoris, RFC 4180, round-trip multi-type), JSON (malformed, null), limites |
 | security | `SecurityAuditTest` | 31 | IV, KDF, memoire, permissions, format, import/export, generateur |
-| sync (core) | `SyncServiceTest` | 33 | Synchronisation, hash a 3 voies, conflits, mode hors-ligne, mode local, syncAfterMerge |
-| **android** | `LoginViewModelTest` | 27 | Etat initial, biometrie, selection utilisateur, validation, creation, nettoyage onCleared |
+| **android** | `LoginViewModelTest` | 34 | Etat initial, biometrie, selection utilisateur, validation, creation, nettoyage onCleared |
 | vault | `VaultTest` | 24 | Constructeurs, add/remove entries (3 types), dedup par id, unmodifiable views, mutable accessors, wipe, ensureInitialized, settings |
-| sync (core) | `LocalRepositoryTest` | 17 | Path traversal, lecture/ecriture/suppression, pending, backups |
-| vault | `VaultManagerIntegrationTest` | 16 | Cycle complet avec vraie crypto, validation username, suppression backups |
+| vault | `VaultManagerIntegrationTest` | 15 | Cycle complet avec vraie crypto, validation username, suppression backups |
 | util | `PasswordValidatorTest` | 15 | Politique mot de passe maitre, rejet des 93 mots de passe courants |
 | crypto | `CryptoServiceTest` | 14 | Enveloppe DEK/KEK, chiffrement, AAD, changement mdp, tampering (ciphertext/IV), legacy, destroy/close |
 | update | `VersionComparatorTest` | 13 | Comparaison semantique, pre-release, null, egalite, snapshot |
-| **android** | `SettingsViewModelTest` | 13 | Configuration initiale, setTheme, setLanguage, clamp autoLock, clamp clipboard, biometrie (toggle, activation, desactivation, dialog) |
+| **android** | `SettingsViewModelTest` | 19 | Configuration initiale, setTheme, setLanguage, clamp autoLock, clamp clipboard, biometrie (toggle, activation, desactivation, dialog) |
 | **desktop** | `ConfigEncryptorTest` | 11 | Round-trip, caracteres speciaux, null/vide, corruption, unicite IV, reutilisation cle |
 | **android** | `GeneratorViewModelTest` | 11 | Etat initial, generation, clamp longueur, toggles, force, nettoyage onCleared |
-| sync (core) | `EntryMergerTest` | 13 | Fusion generique, conflits exclus du merge (contrat R1), entrees identiques (tous types) |
-| **desktop** | `SFTPRepositoryTest` | 10 | Validation filename sur upload/download/exists/getRemoteLastModified |
-| crypto | `VaultSessionTest` | 10 | Destroy idempotent, AutoCloseable, copies defensives (salt/iv/dek), updateEnvelope |
+| **desktop** | `DesktopSyncUnitTest` | 2 | EDT, dossier d'état |
+| crypto | `VaultSessionTest` | 12 | Destroy idempotent, AutoCloseable, copies defensives (salt/iv/dek), updateEnvelope |
 | vault | `VaultExporterTest` | 9 | CSV, JSON, injection formules, favoris, round-trip, multi-type |
 | crypto | `PasswordStrengthAnalyzerTest` | 9 | Niveaux de force, score, cas limites |
-| **android** | `EntryEditViewModelTest` | 9 | Formulaire CRUD nouveau/existant, sauvegarde, validation titre vide, toggle favori |
+| **android** | `EntryEditViewModelTest` | 17 | Formulaire CRUD nouveau/existant, sauvegarde, validation titre vide, toggle favori |
 | **android** | `ChangeMasterPasswordViewModelTest` | 9 | Etat initial, validation, mismatch, mot de passe faible, nettoyage onCleared, invalidation biometrique |
 | vault | `SshKeyEntryTest` | 8 | Constructeur, copies defensives privateKey, wipe, equals/hashCode, tombstone |
-| vault | `SshKeyServiceTest` | 10 | CRUD cles SSH, recherche (titre/type/empreinte), tri, favoris, operations en masse |
+| vault | `SshKeyServiceTest` | 13 | CRUD cles SSH, recherche (titre/type/empreinte), tri, favoris, operations en masse |
 | vault | `AppServiceTest` | 7 | CRUD, recherche sur username, favoris, operations en masse |
 | vault | `EntryFilterTest` | 7 | Filtres combines (categorie, force, date, favoris, texte) |
 | crypto | `KeyDerivationTest` | 7 | Generation de cle, unicite du sel, iterations, SecureRandom partage |
 | vault | `AppEntryTest` | 6 | Constructeur, copies defensives pin, wipe, equals/hashCode |
 | **desktop** | `LanguageManagerTest` | 6 | Singleton, getString valide/manquant, setLanguage fr/en, getAvailableLanguages |
 | **desktop** | `AutoLockManagerTest` | 5 | Idempotence start, cleanup, lifecycle, listener |
-| util | `FaviconServiceTest` | 7 | Extraction domaine, cache disque, favicon null, validation image (anti-HTML) |
-| security | `HibpCheckerTest` | 5 | Null, vide, entree valide, caracteres speciaux, unicode |
-| **android** | `SecurityAuditViewModelTest` | 5 | Audit vide, mots de passe faibles, dupliques, anciens, totalIssues |
-| **android** | `EntryDetailViewModelTest` | 5 | Chargement existant/inconnu, toggle visibilite, suppression existant/inexistant |
-| util | `DateUtilsTest` | 5 | Format ISO 8601, round-trip, parsing valide/invalide/null |
+| util | `FaviconServiceTest` | 8 | Extraction domaine, cache disque, favicon null, validation image (anti-HTML) |
+| security | `HibpCheckerTest` | 8 | Null, vide, entree valide, caracteres speciaux, unicode |
+| **android** | `SecurityAuditViewModelTest` | 9 | Audit vide, mots de passe faibles, dupliques, anciens, totalIssues |
+| **android** | `EntryDetailViewModelTest` | 8 | Chargement existant/inconnu, toggle visibilite, suppression existant/inexistant |
+| util | `DateUtilsTest` | 6 | Format ISO 8601, round-trip, parsing valide/invalide/null |
 | crypto | `PasswordGeneratorTest` | 5 | Longueur, types de caracteres, exclusion ambigus |
-| **desktop** | `ConfigManagerTest` | 3 | Valeurs par defaut, persistance, auto-creation |
+| **desktop** | `ConfigManagerTest` | 9 | Valeurs par defaut, persistance, auto-creation |
 | vault | `VaultJsonCodecTest` | 8 | Codec JSON maison : round-trip, caracteres pieges, tombstone, retro-compat Gson, echec propre (R3) |
 | vault.store | `FileVaultStoreTest` | 13 | Primitives `VaultStore` filesystem : list/exists/read/writeAtomic/copy/delete, rejet du path traversal, permissions |
 | vault | `VaultStoreMigratorTest` | 3 | Migration des fichiers `vault_*` entre deux stores (copie-puis-suppression, sans ecrasement) |
-| vault | `VaultManagerCorruptionTest` | 10 | Chargement de coffres corrompus/tronques/alteres : detection et echec propre (dont bornes `kdf_iterations`) |
+| vault | `VaultManagerCorruptionTest` | 11 | Chargement de coffres corrompus/tronques/alteres : detection et echec propre (dont bornes `kdf_iterations`) |
 | vault | `VaultManagerMigrationTest` | 2 | Migration v1.0 -> v2.0 end-to-end : donnees preservees, fichier reecrit en v2.0 (DEK/KEK), mauvais mot de passe rejete |
 | crypto/util | `SshHostKeyStoreTest` (android) | 10 | Empreinte SHA-256, parseKeyType, Match/Unknown/Changed, persistance, isolation hote:port (C2) |
 | **android** | `AutofillDomainMatcherTest` | 6 | Matching autofill : exact, sous-domaine, rejet parent/look-alike (R10) |
-| **android** | `PinningHostKeyRepositoryTest` | 4 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
-| **android** | `ConflictApplyTest` | 4 | Application de fusion sans doublon d'id (R1) |
-| **desktop** | `ConflictApplyTest` | 4 | Application de fusion sans doublon d'id (R1) |
-| **desktop** | `SFTPRepositoryIntegrationTest` | 3 | SFTP reel (MINA) : upload/exists/download, host-key strict |
-| **desktop** | `DesktopSyncFactoryTest` | 2 | Construction du SyncService depuis AppConfig (sans connexion) |
-| **desktop** | `MasterPasswordSyncIntegrationTest` | 2 | Deux appareils : propagation du changement de mot de passe maitre (R4) |
-| **desktop** | `SyncConflictIntegrationTest` | 1 | Conflit expose le VRAI distant pour la fusion (R-merge) |
-| | | **~534** | |
+| **android** | `PinningHostKeyRepositoryTest` | 5 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
+| **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest`, `SecretClipboardTest` | 47 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage, presse-papiers |
+| **desktop** | `DesktopSyncSftpTest` | 19 | Deux PC sur un vrai SFTP : conflit, suppression, mot de passe changé, coupure, clé refusée, fermeture, verrouillage |
+| **desktop** | `KnownHostsTest` | 3 | Clé d'hôte inconnue, confirmée, changée |
+| **desktop** | `SyncViewsTest` | 10 | États, textes des deux langues, présentation des conflits |
+| **desktop** | `SshKeysTest` | 4 | Clés créées par l'application, utilisées par JSch |
+| **desktop** | `FatJarTest` | 3 | JAR livré : création de clés SSH, X25519 |
+| sync (core) | `SyncEngineTest` | 98 | Moteur commun : fusion, conflits, suppressions, coupures a chaque etape, verrou distant, mot de passe change ailleurs, distant douteux |
+| sync (core) | `SyncConvergenceTest` | 30 | Scenarios aleatoires a plusieurs appareils : convergence sans perte silencieuse |
+| sync (core) | `SyncSchedulerTest` | 25 | Declenchement, regroupement des enregistrements, reprise hors ligne, blocage |
+| sync (core) | `EntryImporterTest` | 21 | Import d'un `.enc` sans rien ecraser (3 types) |
+| | autres classes | 175 | |
+| | | **917** | |
 
 ### 12.3. Infrastructure de test Android
 
@@ -1222,6 +1266,8 @@ Les tests Android s'executent sur la JVM locale (pas d'emulateur) :
 | `FakeBiometricHelper` | Test double de `BiometricHelper` (JVM, pas de KeyStore Android) |
 | `FakeWorkspaceManager` | Test double de `WorkspaceManager` (store en memoire/`@TempDir`, pas de SAF) |
 | `TestSessionHelper` | Cree un vault reel sur un `@TempDir` et deverrouille `SessionHolder` |
+| `FakeSystemClipboard` | Presse-papiers en memoire, lisible ou cache |
+| `SyncFixture` | Deux appareils et un serveur en memoire, dossier sans chemin (comme SAF), minuterie avancee a la main |
 
 Tous les tests utilisant `SessionHolder` ont un `@AfterEach` qui appelle `SessionHolder.lock()` pour garantir l'isolation entre tests.
 
@@ -1239,17 +1285,15 @@ Tous les tests utilisant `SessionHolder` ont un `@AfterEach` qui appelle `Sessio
 ### 12.5. Tests de validation des entrees
 
 - **ConfigEncryptor** : round-trip chiffrement/dechiffrement, caracteres speciaux et Unicode, entrees null/vides, donnees corrompues (prefixe `ENC:` invalide), unicite des IV, reutilisation du fichier de cle entre appels
-- **LocalRepository** : rejet des noms de fichiers malicieux (`..`, `/`, `\`, `~`, null, vide), operations CRUD, pending changes, creation et nettoyage de backups
-- **SFTPRepository** : validation des noms de fichiers distants sur les 4 methodes publiques (upload, download, exists, getRemoteLastModified)
+- **FileVaultStore** et **RemoteVaultRepository** : rejet des noms qui sortiraient du dossier local ou distant (`FileVaultStoreTest`, `SyncEngineTest`)
+- **SFTPRepository** : validation des noms de fichiers distants (`SyncEngineSftpTest`)
 - **VaultManager** : rejet des noms d'utilisateur malicieux (null, vide, `../etc`, `user/admin`, `user@host`, espaces, points-virgules), suppression des backups lors de `deleteVault()`
 
 ### 12.6. Tests d'integration SFTP (serveur embarque)
 
 Un serveur SFTP **in-process** (Apache MINA SSHD, scope test du module `:desktop`) permet de tester la synchronisation contre un vrai serveur, sans demon externe ni conteneur (rejouable en CI). Helper : `SftpTestServer` (port ephemere, cle d'hote exposee, cle client generee).
 
-- `SFTPRepositoryIntegrationTest` : upload/exists/download reel via le `SFTPRepository` de production ; rejet d'un hote non approuve (`StrictHostKeyChecking=yes`).
-- `SyncConflictIntegrationTest` : prouve qu'un conflit charge le **vrai distant** pour la fusion (R-merge).
-- `MasterPasswordSyncIntegrationTest` : deux appareils ; un changement de mot de passe maitre est **preserve** (et non annule) grace a l'adoption d'enveloppe (R4).
+- `SyncEngineSftpTest`, `DesktopSyncSftpTest` et `KnownHostsTest` passent par le `SFTPRepository` de production. Le serveur embarqué ne gère pas Ed25519 : `SshKeysTest` vérifie ces clés par signature.
 
 ---
 
@@ -1259,6 +1303,7 @@ Un serveur SFTP **in-process** (Apache MINA SSHD, scope test du module `:desktop
 
 | Bibliotheque | GroupId | Version | Module | Usage |
 |--------------|---------|---------|--------|-------|
+| Loken314r-vault-crypto | `com.loken:loken314r-vault-crypto` | 1.0.0 | :core | AES-256-GCM, PBKDF2 et enveloppe DEK/KEK (JAR et sources versionnes dans `depot-maven/`) |
 | Gson | `com.google.code.gson` | 2.13.2 | :core | JSON de l'enveloppe + import JSON externe (le corps du coffre est (de)serialise par `VaultJsonCodec`, pas par Gson) |
 | JSch (mwiede) | `com.github.mwiede` | 2.27.8 | :desktop, :android | Client SFTP (synchronisation) |
 | FlatLaf | `com.formdev` | 3.7 | :desktop | Look & Feel Swing moderne |
@@ -1277,6 +1322,7 @@ Un serveur SFTP **in-process** (Apache MINA SSHD, scope test du module `:desktop
 | Navigation Compose | 2.8.5 | Routage entre ecrans |
 | Lifecycle ViewModel Compose | 2.8.7 | ViewModel + collectAsStateWithLifecycle |
 | Security Crypto | 1.1.0-alpha06 | EncryptedSharedPreferences |
+| Tink Android | 1.8.0 | Signature ED25519 pour SSH (version deja embarquee par Security Crypto) |
 | Biometric | 1.1.0 | BiometricPrompt, BiometricManager |
 | Coroutines Android | 1.9.0 | Concurrence Kotlin |
 | Desugar JDK Libs | 2.1.4 | Backport List.of() etc. |
@@ -1324,9 +1370,9 @@ password-manager/
 |       |   |-- config/                     # AppConfig, AppVersion, StorageMode, ThemeMode (modeles uniquement)
 |       |   |-- crypto/                     # CryptoService, EncryptionService, KeyDerivation, VaultSession,
 |       |   |                               # PasswordGenerator, PasswordStrengthAnalyzer, EncryptedPayload
-|       |   |-- security/                   # HibpChecker (k-Anonymity HIBP breach detection)
-|       |   |-- sync/                       # EntryMerger, SyncService (orchestration), LocalRepository,
-|       |   |                               # LocalSyncRepository, RemoteSyncRepository, ConflictStrategy
+|       |   |-- security/                   # HibpChecker (k-Anonymity HIBP), AuditReport (calcul de l'audit)
+|       |   |-- sync/                       # SyncEngine, SyncScheduler, ThreeWayMerger, EntryType, SyncStateStore,
+|       |   |                               # RemoteVaultRepository, RemoteVaultWriter, EntryImporter, ConflictStrategy
 |       |   |-- update/                     # UpdateChecker, UpdateInfo, VersionComparator
 |       |   |-- util/                       # SecureWiper, FileSecurityUtils, PasswordValidator, DateUtils,
 |       |   |                               # FaviconService (favicons via /favicon.ico du site, cache disque)
@@ -1338,7 +1384,7 @@ password-manager/
 |       |   |                               # VaultJsonCodec + JsonCharWriter/JsonCharReader (codec JSON, secrets en char[], R3)
 |       |   +-- vault/store/                 # VaultStore (abstraction stockage), FileVaultStore (java.nio.file, ecriture atomique)
 |       |-- main/resources/update.properties # Configuration du systeme de mise a jour
-|       +-- test/java/com/passwordmanager/  # 376 tests (dont SyncServiceTest/LocalRepositoryTest migres, vault.store)
+|       +-- test/java/com/passwordmanager/  # 536 tests
 |
 |-- desktop/                                # :desktop — interface Swing (Java 17)
 |   |-- build.gradle.kts
@@ -1347,17 +1393,16 @@ password-manager/
 |       |   |-- Main.java                   # Point d'entree, detection app.home
 |       |   |-- config/                     # ConfigManager, ConfigEncryptor (persistance config.properties)
 |       |   |-- i18n/                       # LanguageManager
-|       |   |-- sync/                       # SFTPRepository (client JSch), DesktopSyncFactory
-|       |   |-- ui/                         # LoginFrame, MainFrame (sidebar + JMenuBar + CardLayout),
-|       |   |                               # CoffrePasswordsPanel, CoffreAppsPanel, CoffreSshPanel, CoffreSettingsPanel,
-|       |   |                               # EntryDialog, AppEntryDialog, SshKeyEntryDialog, PasswordGeneratorDialog,
-|       |   |                               # SecurityAuditController, ConflictResolutionDialog (generique),
-|       |   |                               # ui/components (EntryCardPanel, BentoCard, ControlIcon, Buttons, ...), ui/theme (DesignTokens),
+|       |   |-- sync/                       # DesktopSync, SFTPRepository (JSch), KnownHosts
+|       |   |-- ui/                         # LoginFrame, MainFrame, Sidebar, VaultPage, VaultBrowser, EntryActions,
+|       |   |                               # EntryListView, EntryTableView, EntryDetailPanel, AuditPage, SettingsPage,
+|       |   |                               # FormDialog et formulaires, ConflictResolutionDialog (generique),
+|       |   |                               # ui/components (Buttons, LineIcon, FormField, SecretFieldPanel, ...), ui/theme (DesignTokens),
 |       |   |                               # SecureClipboard, AutoLockManager, ImportExportController
 |       |   +-- update/                     # DesktopUpdateManager
 |       |-- main/resources/i18n/            # messages_en.properties, messages_fr.properties
 |       |-- main/resources/icons/           # icon.png
-|       +-- test/java/com/passwordmanager/  # 49 tests (dont integration SFTP reelle + helper SftpTestServer)
+|       +-- test/java/com/passwordmanager/  # 164 tests (dont integration SFTP reelle + helper SftpTestServer)
 |
 +-- android/                                # :android — interface Compose (Kotlin 2.1)
     |-- build.gradle.kts                    # AGP 8.7.3, Compose BOM 2024.12, Hilt 2.54, minSdk 26
@@ -1366,37 +1411,38 @@ password-manager/
         |-- main/
         |   |-- AndroidManifest.xml
         |   |-- res/
-        |   |   |-- values/strings.xml      # 232 cles EN
-        |   |   |-- values-fr/strings.xml   # 232 cles FR
+        |   |   |-- values/strings.xml      # 378 cles EN
+        |   |   |-- values-fr/strings.xml   # 378 cles FR
         |   |   |-- values/themes.xml
         |   |   +-- xml/autofill_service_config.xml  # Configuration Autofill Service
         |   +-- kotlin/com/passwordmanager/android/
-        |       |-- PasswordManagerApp.kt   # @HiltAndroidApp
-        |       |-- MainActivity.kt         # @AndroidEntryPoint, AppCompatActivity, locale init, ACTION_SCREEN_OFF lock
+        |       |-- PasswordManagerApp.kt   # @HiltAndroidApp, verrouillage (arriere-plan, ecran eteint)
+        |       |-- sync/                   # SyncManager, SessionGuard, SftpSyncSource, DispatcherVaultThread
+        |       |-- MainActivity.kt         # @AndroidEntryPoint, AppCompatActivity, locale init
         |       |-- autofill/              # PasswordManagerAutofillService (Android Autofill API 26+)
         |       |-- data/                   # AndroidVaultRepository, AndroidConfigRepository,
         |       |                           # ConfigRepository (interface), SessionHolder (@Volatile/@Synchronized),
         |       |                           # WorkspaceManager/AndroidWorkspaceManager + SafVaultStore (dossier de travail, SAF),
-        |       |                           # AndroidSftpRepository (RemoteSyncRepository :core),
+        |       |                           # AndroidSftpRepository (RemoteVaultRepository :core),
         |       |                           # FaviconRepository/FaviconCache, BiometricHelper (AndroidKeyStore),
         |       |                           # SshHostKeyStore + SftpHostKeyVerifier (epinglage host-key SFTP, C2)
         |       |-- di/                     # AppModule (@Module @InstallIn @Provides @Singleton)
         |       |-- update/                # AndroidUpdateManager
         |       +-- ui/
         |           |-- theme/              # Theme.kt, Color.kt, Type.kt
-        |           |-- navigation/         # AppNavigation.kt (VaultTabHost, BottomNavTab, Routes)
+        |           |-- navigation/         # AppNavigation.kt (BottomNavTab, Routes, marges de la fenetre)
         |           |-- login/              # LoginScreen, @HiltViewModel LoginViewModel
-        |           |-- vault/              # VaultListScreen/VM (VaultTabHost, HorizontalPager, multi-select,
-        |           |                       # SFTP sync, filtres), EntryDetailScreen/VM, EntryEditScreen/VM,
-        |           |                       # AppListScreen/VM, AppDetailScreen/VM, AppEditScreen/VM
+        |           |-- vault/              # VaultListScreen/VM (VaultRowItem, VaultFilterSheet, VaultSelection),
+        |           |                       # EntryDetailScreen/VM, EntryEditScreen/VM, EntryAccess
+        |           |-- transfer/           # VaultTransfer, TransferViewModel, TransferActions (import, export)
         |           |-- generator/          # GeneratorScreen, @HiltViewModel GeneratorViewModel
-        |           |-- settings/           # SettingsScreen/VM, ChangeMasterPasswordScreen/VM,
+        |           |-- settings/           # SettingsScreen/VM, ServerSettingsScreen, ChangeMasterPasswordScreen/VM,
         |           |                       # CategoryManagementScreen/VM, SshKeyManagementScreen/VM
         |           |-- audit/              # SecurityAuditScreen, @HiltViewModel SecurityAuditViewModel (HIBP)
-        |           |-- sync/              # ConflictResolutionScreen (resolution bidirectionnelle, tous types VaultItem)
-        |           +-- components/         # PasswordStrengthBar, PasswordField, EntryCard, AppEntryCard,
-        |                                   # ConfirmDialog, ImportExportDialog
-        +-- test/kotlin/com/passwordmanager/android/  # 106 tests (ViewModels + data : SshHostKeyStore, AutofillDomainMatcher, ... + helpers)
+        |           |-- sync/              # SyncViewModel, SyncPill (et bandeau), SyncDialogs, ConflictResolutionScreen
+        |           +-- components/         # Layout, PasswordField, SecretReveal, PasswordStrengthBar, FilterSheet,
+        |                                   # LeaveForm, CopyFeedback, ConfirmDialog, ImportExportDialog
+        +-- test/kotlin/com/passwordmanager/android/  # 217 tests (ViewModels + data : SshHostKeyStore, AutofillDomainMatcher, ... + helpers)
             |-- test/                       # MainDispatcherExtension, FakeConfigRepository,
             |                               # FakeBiometricHelper, FakeWorkspaceManager, TestSessionHelper
             +-- ui/                         # LoginVM, GeneratorVM, EntryDetailVM, EntryEditVM,

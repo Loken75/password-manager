@@ -23,6 +23,10 @@ public class Vault {
     private List<SshKeyEntry> sshKeyEntries;
     private List<String> categories;
     private Map<String, Object> settings;
+    /** Vrai après {@link #wipe()} : un coffre effacé ne doit plus jamais être enregistré. */
+    private transient volatile boolean wiped;
+    /** Vrai si le fichier local n'a pas reçu un changement qu'il devait recevoir. */
+    private transient boolean unsaved;
 
     /** No-arg constructor required by Gson deserialization (jlink runtimes lack sun.misc.Unsafe). */
     @SuppressWarnings("unused")
@@ -57,7 +61,8 @@ public class Vault {
     /**
      * Securely wipes all sensitive data from memory: entries, categories, settings.
      */
-    public void wipe() {
+    public synchronized void wipe() {
+        wiped = true;
         if (entries != null) {
             for (PasswordEntry entry : entries) {
                 entry.wipe();
@@ -87,9 +92,27 @@ public class Vault {
         updatedAt = null;
     }
 
+    /** Indique si ce coffre a été effacé de la mémoire (verrouillage). */
+    public boolean isWiped() { return wiped; }
+
+    /**
+     * Vrai si un enregistrement a échoué, ou si la synchro a changé le coffre et ne l'a pas encore
+     * enregistré. À jour seulement sous le verrou d'enregistrement de {@link VaultManager}.
+     */
+    synchronized boolean isUnsaved() { return unsaved; }
+
+    /** À appeler en changeant le coffre, sous le même moniteur, avant {@link VaultManager#saveIfUnsaved}. */
+    public synchronized void markUnsaved() { unsaved = true; }
+
+    /** L'instantané qui part vers le disque contient tout ce qui précède. */
+    synchronized void clearUnsaved() { unsaved = false; }
+
     /**
      * Ensures all collection fields are non-null after Gson deserialization.
      * Call this after deserializing a Vault from JSON to guard against missing fields.
+     *
+     * <p>Nettoie aussi les clés SSH supprimées par une version antérieure, dont la marque gardait le
+     * nom et les notes. La fusion ne compare pas le contenu des marques : aucun conflit n'en vient.
      */
     public void ensureInitialized() {
         if (entries == null) entries = new ArrayList<>();
@@ -97,6 +120,9 @@ public class Vault {
         if (sshKeyEntries == null) sshKeyEntries = new ArrayList<>();
         if (categories == null) categories = new ArrayList<>();
         if (settings == null) settings = new HashMap<>();
+        for (SshKeyEntry entry : sshKeyEntries) {
+            if (entry.isDeleted()) entry.wipe();
+        }
     }
 
     public String getVersion() { return version; }

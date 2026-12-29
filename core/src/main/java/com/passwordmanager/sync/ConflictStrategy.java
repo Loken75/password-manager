@@ -1,7 +1,7 @@
 package com.passwordmanager.sync;
 
 /**
- * Enumerates conflict resolution strategies for file-level sync conflicts.
+ * What the user can decide for one entry in conflict ({@link SyncEngine#resolveAll}).
  */
 public enum ConflictStrategy {
     KEEP_LOCAL,

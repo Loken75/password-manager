@@ -40,6 +40,9 @@ public abstract class VaultItem {
     /** Securely wipes all sensitive data from this item. */
     public abstract void wipe();
 
+    /** Seconde ligne d'une liste : de quel compte ou de quelle clé il s'agit. Jamais un secret. */
+    public abstract String getSubtitle();
+
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
     public String getTitle() { return title; }

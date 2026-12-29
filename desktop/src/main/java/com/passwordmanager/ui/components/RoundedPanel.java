@@ -14,9 +14,8 @@ import java.awt.RenderingHints;
  */
 public class RoundedPanel extends JPanel {
 
-    private int arc = DesignTokens.RADIUS_CARD;
+    private int arc = DesignTokens.ARC_CARD;
     private Color fillColor;
-    private Color borderColor;
     private boolean drawBorder = true;
 
     public RoundedPanel() {
@@ -33,11 +32,6 @@ public class RoundedPanel extends JPanel {
         return this;
     }
 
-    public RoundedPanel setBorderColor(Color color) {
-        this.borderColor = color;
-        return this;
-    }
-
     public RoundedPanel setDrawBorder(boolean drawBorder) {
         this.drawBorder = drawBorder;
         return this;
@@ -48,13 +42,13 @@ public class RoundedPanel extends JPanel {
         Graphics2D g2 = (Graphics2D) g.create();
         try {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            Color fill = fillColor != null ? fillColor : DesignTokens.surfaceContainer();
+            Color fill = fillColor != null ? fillColor : DesignTokens.background();
             int w = getWidth();
             int h = getHeight();
             g2.setColor(fill);
             g2.fillRoundRect(0, 0, w - 1, h - 1, arc, arc);
             if (drawBorder) {
-                g2.setColor(borderColor != null ? borderColor : DesignTokens.outline());
+                g2.setColor(DesignTokens.outline());
                 g2.drawRoundRect(0, 0, w - 1, h - 1, arc, arc);
             }
         } finally {

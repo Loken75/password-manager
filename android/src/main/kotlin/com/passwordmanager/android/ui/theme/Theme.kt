@@ -17,7 +17,7 @@ import com.passwordmanager.config.ThemeMode
  * Used when Material You dynamic color is unavailable (< API 31) or as the brand fallback.
  * Accent seed: indigo #4F46E5.
  */
-private val LightColorScheme = lightColorScheme(
+internal val LightColorScheme = lightColorScheme(
     primary = Palette.accent40,
     onPrimary = Palette.neutral0,
     primaryContainer = Palette.accent95,
@@ -33,7 +33,7 @@ private val LightColorScheme = lightColorScheme(
     surface = Palette.neutral0,
     onSurface = Palette.neutral100,
     surfaceVariant = Palette.neutral10,
-    onSurfaceVariant = Palette.neutral50,
+    onSurfaceVariant = Palette.neutral55,
     surfaceContainerLowest = Palette.neutral0,
     surfaceContainerLow = Palette.neutral5,
     surfaceContainer = Palette.neutral5,
@@ -41,13 +41,13 @@ private val LightColorScheme = lightColorScheme(
     surfaceContainerHighest = Palette.neutral20,
     outline = Palette.neutral30,
     outlineVariant = Palette.neutral20,
-    error = Palette.red50,
+    error = Palette.red45,
     onError = Palette.neutral0,
     errorContainer = Palette.red90,
     onErrorContainer = Palette.red40,
 )
 
-private val DarkColorScheme = darkColorScheme(
+internal val DarkColorScheme = darkColorScheme(
     primary = Palette.accent60,
     onPrimary = Palette.neutral100,
     primaryContainer = Palette.accent20,
@@ -71,7 +71,7 @@ private val DarkColorScheme = darkColorScheme(
     surfaceContainerHighest = Palette.neutral70,
     outline = Palette.neutral60,
     outlineVariant = Palette.neutral80,
-    error = Palette.red60,
+    error = Palette.red70,
     onError = Palette.neutral100,
     errorContainer = Palette.red40,
     onErrorContainer = Palette.red90,

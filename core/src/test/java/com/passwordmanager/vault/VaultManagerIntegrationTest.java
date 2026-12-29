@@ -107,25 +107,6 @@ class VaultManagerIntegrationTest {
     }
 
     @Test
-    void reloadVaultWithSession() throws Exception {
-        char[] password = "ReloadP@ss!12345".toCharArray();
-
-        VaultLoadResult result = manager.createVault("eve", password);
-        Vault vault = result.getVault();
-        VaultSession session = result.getSession();
-
-        vault.addEntry(new PasswordEntry("Entry1", "u", "p".toCharArray(), "", "", "Cat", null));
-        manager.saveVault(vault, "eve", session);
-
-        // Reload using session (no password needed)
-        Vault reloaded = manager.reloadVault("eve", session);
-        assertEquals(1, reloaded.getEntries().size());
-        assertEquals("Entry1", reloaded.getEntries().get(0).getTitle());
-
-        session.destroy();
-    }
-
-    @Test
     void listUsersAndDelete() throws Exception {
         char[] password = "ListP@ssw0rd!123".toCharArray();
 

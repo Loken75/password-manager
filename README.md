@@ -7,7 +7,7 @@ Gestionnaire de mots de passe multiplateforme securise. Stocke, organise et prot
 - **3 types d'entrees** :
   - **Mots de passe** : identifiant, email, pseudo, mot de passe, URL, categorie, tags (page dediee)
   - **Applications** : nom d'utilisateur et code PIN (page dediee)
-  - **Cles SSH** : cle privee, cle publique, type, empreinte, generation (ED25519/RSA) et import PEM (gerees dans un onglet des parametres, sur desktop comme sur Android)
+  - **Cles SSH** : cle privee, cle publique, type, empreinte, generation (ED25519/RSA) et import PEM (rubrique de la colonne de gauche sur desktop, écran des paramètres sur Android)
 - Coffre-fort chiffre par utilisateur (AES-256-GCM avec AAD, PBKDF2 600 000 iterations)
 - Chiffrement par enveloppe DEK/KEK (changement de mot de passe instantane)
 - Generateur de mots de passe cryptographiquement sur (SecureRandom)
@@ -24,18 +24,21 @@ Gestionnaire de mots de passe multiplateforme securise. Stocke, organise et prot
 - Effacement securise du presse-papiers (`SecureClipboard` avec `char[]`, efface a la perte de propriete)
 - Protection anti brute-force sur l'ecran de connexion
 - Verification semi-automatique des mises a jour via l'API GitHub Releases
-- **Desktop** : navigation laterale (Mots de passe, Applications, Audit, Parametres) + barre de menus de fenetre ; recherche, tri et filtres integres a chaque page
-- **Desktop** : tableau de bord (cartes Entrees / Favoris / Securite) et rangee "Recemment utilises" sur la page Mots de passe
+- Police Atkinson Hyperlegible : O et 0, I, l, 1 et | se distinguent partout
+- Conflits de synchronisation réglables un par un ou tous en une fois, toujours sur votre choix
+- **Desktop** : colonne de gauche (Tout, Favoris, Mots de passe, Applications, Clés SSH, catégories avec leurs compteurs, Audit, Réglages, état de la synchro) et une seule recherche pour tout le coffre
+- **Desktop** : deux affichages au choix, **Liste** (trois volets, détail à droite) et **Tableau** (colonnes triables, cases à cocher, aperçu en bas) ; on passe de l'un à l'autre dans les réglages, sans perdre la recherche ni la sélection
 - **Desktop** : distribution autonome avec JRE embarque (aucune installation Java requise)
-- **Desktop** : selection multiple, menu "Actions..." (suppression, categorie, favoris en masse), menu contextuel (clic droit) et **navigation au clavier** de la liste (fleches + Entree, anneau de focus)
-- **Desktop** : boutons de copie en ligne dans le panneau de details (identifiant, email, pseudo, mot de passe, URL) avec confirmation "Copie ✓"
+- **Desktop** : actions en lot sur les trois types (suppression, catégorie, favoris), menu du clic droit et usage complet au clavier
+- **Desktop** : un bouton « Copier » par champ dans le détail ; les secrets restent masqués et se remasquent après 30 s
 - **Android** : application native Jetpack Compose / Material 3 avec injection de dependances Hilt (APK)
-- **Android** : HorizontalPager (swipe) avec selecteur de page deroulant (Mots de passe / Applications)
+- **Android** : une seule liste pour les mots de passe et les applications, recherche et filtres toujours visibles, bouton de copie sur chaque ligne
 - **Android** : gestion des cles SSH (ecran dedie dans les parametres)
 - **Android** : gestion des categories (ajout, suppression avec reassignation)
 - **Android** : service d'auto-remplissage (Autofill API 26+) — s'applique aux mots de passe uniquement
 - **Android** : deverrouillage biometrique (empreinte digitale) — activable dans les parametres, desactive par defaut
 - **Android** : verrouillage automatique a l'extinction de l'ecran
+- **Android** : synchronisation automatique (deverrouillage, enregistrement, retour dans l'application), etat dans la barre de titre, bandeau quand un choix est attendu ; en cas de conflit, l'application demande toujours
 
 ---
 
@@ -148,59 +151,53 @@ Au premier lancement, aucun coffre n'existe. Cliquez sur **Creer un coffre** (a 
 
 ### Desktop (Windows, Linux, macOS)
 
-Apres connexion, l'interface se compose de :
+Après l'ouverture du coffre, la fenêtre se compose de :
 
-- **Barre de menus** (fenetre) : Fichier (Importer, Exporter, Deconnexion, Quitter), Edition (Changer le mot de passe maitre), Outils (Synchroniser, Generateur), Aide (A propos)
-- **Barre laterale "NAVIGATION"** : les pages **Mots de passe**, **Applications**, **Audit** et **Parametres** (la page active est surlignee)
-- **Page** (centre) : barre de recherche en temps reel + icone **tri** (menu : sens + critere) + icone **filtres** (panneau de chips multi-selection : favoris, categories, force, dates) + bouton **"+ Nouvelle entree"**
-  - Sur **Mots de passe** : tableau de bord (cartes **Entrees / Favoris / Securite** /20) et rangee **"Recemment utilises"** au-dessus de la liste
-  - **Liste de cartes** (favicon/avatar, titre, sous-titre, badge de force, etoile favori) navigable au clavier (fleches + Entree) avec selection multiple et menu "Actions..." en masse
-- **Panneau droit** (~360 px) : details de l'entree selectionnee avec boutons copier en ligne (confirmation "Copie ✓") ; champs adaptes au type
-- **Menu contextuel** (clic droit) : modifier, supprimer, dupliquer, copier mot de passe/identifiant/email/URL, ouvrir l'URL
-- **Barre de notification** : mise a jour disponible (barre jaune en haut, masquable)
-- **Barre de statut** : statut de synchronisation, utilisateur connecte, nombre d'entrees (mis a jour dynamiquement)
-
-Les **categories** et les **cles SSH** se gerent depuis **Parametres** (onglets dedies). L'**Audit** est une page a part entiere (organisee en sections, voir plus bas).
+- **Barre de menus** : Fichier, Édition, Outils, Aide, avec les raccourcis clavier
+- **Recherche** en haut, et un cadenas pour verrouiller
+- **Colonne de gauche** : Tout, Favoris, Mots de passe, Applications, Clés SSH, les catégories, chacune avec son nombre d'entrées, puis Audit, Réglages et l'état de la synchronisation (à jour, en attente, hors ligne, conflits, erreur) ; un clic sur l'état ouvre ce qu'il y a à faire
+- **Page du coffre**, dans l'affichage choisi dans les réglages :
+  - **Liste** : les entrées au milieu, le détail à droite
+  - **Tableau** : une ligne par entrée, colonnes triables, cases à cocher pour les actions en lot, aperçu en bas
+- **Barre de notification** : mise à jour disponible (en haut, masquable)
 
 ### Android
 
 Apres connexion, l'interface se compose de :
 
-- **TopAppBar** : selecteur de page deroulant (**Mots de passe** / **Applications**), recherche, tri (criteres incl. force et dates creation/modification, sens croissant/decroissant), menu overflow (import/export, sync) — present sur les deux pages
-- **HorizontalPager** : navigation entre Mots de passe et Applications par swipe ou via le selecteur de page
-- **Filtres** multi-selection (favoris, categories, force, dates) appliques en direct ; aucun selectionne = tout affiche
-- **Liste scrollable** des entrees avec favicon (ou avatar lettre), etoile favori, indicateur de force (mots de passe) et selection multiple (appui long) avec menu "Actions..." (suppression, categorie, favoris en masse)
-- **FAB** pour nouvelle entree (adapte au type de l'onglet actif)
-- **Barre de navigation du bas** : Coffre, Generateur, Audit, Parametres, **Quitter** (deconnexion)
-- **Mise a jour** : detectee automatiquement sur l'ecran de connexion (dialog) ; une icone de mise a jour reste accessible en haut a droite tant qu'une version est disponible (rouvre le dialog)
-- **Navigation** : ecrans detail (champs adaptes au type), edition, generateur, parametres (SFTP, gestion des categories), audit (mots de passe uniquement)
+- **Barre d'onglets du bas** : Coffre, Générateur, Audit, Réglages
+- **Coffre** : une seule liste pour les mots de passe et les applications, avec recherche, puces (tout, mots de passe, applications, favoris) et bouton **Trier et filtrer** (catégorie, force, dates) ; un bouton de copie sur chaque ligne ; appui long pour choisir plusieurs entrées
+- **Titre du coffre** : état de la synchro et verrouillage ; un bandeau signale ce qui attend une réponse
+- **Fiche** : le secret masqué, les boutons de copie fixés en bas de l'écran, modification et suppression
+- **Réglages** : sécurité, synchronisation (serveur, clés SSH), apparence, catégories, import et export
+- **Mise à jour** : détectée sur l'écran de connexion ; une icône en haut à droite rouvre le message
 
 ### Fonctionnalites communes
 
 | Fonctionnalite | Desktop | Android |
 |---|---|---|
-| Navigation entre types | Oui (barre laterale de navigation) | Oui (selecteur de page deroulant + HorizontalPager, 2 pages + ecran dedie SSH) |
+| Navigation entre types | Oui (colonne de gauche) | Oui (liste unique avec filtres, ecran dedie SSH) |
 | Mots de passe (identifiant, email, URL, categorie, tags) | Oui | Oui |
 | Applications (nom d'utilisateur, code PIN) | Oui | Oui |
-| Cles SSH (cle privee, cle publique, type, empreinte) | Oui (onglet dans les parametres) | Oui (ecran dedie dans les parametres) |
+| Cles SSH (cle privee, cle publique, type, empreinte) | Oui (rubrique du coffre) | Oui (ecran dedie dans les parametres) |
 | CRUD entrees (tous types) | Oui | Oui |
 | Dupliquer une entree | Oui (3 types, clic droit) | Oui (mots de passe et applications) |
 | Favoris (etoile, tri prioritaire, tous types) | Oui | Oui |
-| Filtres avances (categorie, force, date, favoris) | Oui (chips multi-selection) | Oui (categorie et force multi-selection) |
+| Filtres avances (categorie, force, date, favoris) | Oui (cases à cocher) | Oui (type, favoris, categorie et force multi-selection, dates) |
 | Favicons des sites web | Oui | Oui |
 | Generateur de mots de passe | Oui | Oui |
 | Analyse de securite + HIBP (mots de passe uniquement) | Oui | Oui |
 | Import/export unifie (CSV/JSON/chiffre) | Oui | Oui (via SAF) |
 | Recherche et tri (9 criteres, tous types) | Oui | Oui |
-| Selection multiple + actions en masse (tous types) | Oui (menu "Actions...") | Oui |
+| Selection multiple + actions en masse (tous types) | Oui (Ctrl, Maj ou cases à cocher) | Oui |
 | Menu contextuel (clic droit) | Oui | Non |
-| Gestion des categories (ajout et suppression) | Oui (onglet des parametres) | Oui (ecran dedie) |
+| Gestion des categories (ajout et suppression) | Oui (Réglages > Catégories) | Oui (ecran dedie) |
 | Verification des mises a jour | Oui (auto + manuel) | Oui (auto a la connexion + icone persistante) |
 | Themes Systeme/Clair/Sombre | Oui (FlatLaf) | Oui (Material 3 / Dynamic Colors) |
 | Deverrouillage biometrique (empreinte digitale) | Non | Oui (BiometricPrompt + AndroidKeyStore) |
 | Verrouillage automatique | Oui | Oui |
 | Verrouillage ecran eteint | Non | Oui |
-| Synchronisation SFTP bidirectionnelle (tous types) | Oui (cle fichier ou cle du coffre) | Oui |
+| Synchronisation SFTP bidirectionnelle (tous types) | Oui, automatique (cle fichier ou cle du coffre) | Oui, automatique (cle du coffre) |
 | Resolution de conflits (fusion par entree, tous types) | Oui | Oui |
 | Dossier de travail configurable (workspace) | Oui (dossier libre + recents, selecteur au login et parametres) | Oui (via SAF) |
 | Service d'auto-remplissage (mots de passe uniquement) | Non | Oui (API 26+) |
@@ -219,7 +216,7 @@ Genere un rapport sur :
 - Mots de passe **anciens** (non modifies depuis 180+ jours, configurable)
 - Mots de passe **compromis** (verification HIBP via k-Anonymity, declenchee manuellement)
 
-Sur desktop comme sur Android, l'Audit est une **page dediee** organisee en sections (Vue d'ensemble, A risque, Points forts, Composition, Completude, Activite) avec des stats : score /20, forts, % uniques, categories, favoris, sans URL/email, activite 30 jours, plus ancien.
+L'Audit est une **page dédiée**, qui commence par le nombre de mots de passe à revoir et ce qu'il faut corriger d'abord, puis donne les chiffres : note /20, forts, % uniques, catégories, favoris, sans URL/email, activité 30 jours, plus ancien. Sur desktop, chaque mot de passe signalé s'ouvre d'un clic.
 
 Indicateur de force : Faible (rouge), Moyen (orange), Fort (vert), Tres fort (bleu).
 
@@ -227,7 +224,7 @@ Indicateur de force : Faible (rouge), Moyen (orange), Fort (vert), Tres fort (bl
 
 ## Import / Export
 
-Import et export unifies via une popup parametrable proposant 3 formats : **CSV**, **JSON** et **coffre chiffre (.enc)**. Les 3 types d'entrees sont geres : le CSV inclut une colonne `type` pour distinguer mots de passe et applications (retrocompatible : un CSV sans colonne `type` est importe comme mots de passe) ; le JSON gere automatiquement les 3 listes (mots de passe, applications, cles SSH). Les cles SSH sont incluses en JSON et .enc uniquement, pas en CSV. Parseur CSV conforme **RFC 4180** (supporte les retours a la ligne entre guillemets). Detection automatique du separateur (`,` ou `;`) et des colonnes via alias multilingues (incluant email et pseudo). Limite : 10 000 entrees par import. Pour CSV et JSON, les donnees exportees ne sont **pas chiffrees** (avertissement affiche). Protection anti-injection de formules pour les tableurs. L'import d'un coffre chiffre demande le mot de passe maitre du coffre source (avec option afficher/masquer). L'import fonctionne par **fusion** : les entrees importees sont ajoutees au coffre existant sans ecraser les donnees en place.
+Import et export unifies via une popup parametrable proposant 3 formats : **CSV**, **JSON** et **coffre chiffre (.enc)**. Les 3 types d'entrees sont geres : le CSV inclut une colonne `type` pour distinguer mots de passe et applications (retrocompatible : un CSV sans colonne `type` est importe comme mots de passe) ; le JSON gere automatiquement les 3 listes (mots de passe, applications, cles SSH). Les cles SSH sont incluses en JSON et .enc uniquement, pas en CSV. Parseur CSV conforme **RFC 4180** (supporte les retours a la ligne entre guillemets). Detection automatique du separateur (`,` ou `;`) et des colonnes via alias multilingues (incluant email et pseudo). Limite : 10 000 entrees par import. Pour CSV et JSON, les donnees exportees ne sont **pas chiffrees** (avertissement affiche). Protection anti-injection de formules pour les tableurs. L'import d'un coffre chiffre demande le mot de passe maitre du coffre source (avec option afficher/masquer). L'import fonctionne par **fusion** : les entrees importees sont ajoutees au coffre existant sans ecraser les donnees en place. Pour un coffre chiffre, une entree deja presente a l'identique est ignoree et une version differente est ajoutee a cote.
 
 Sur Android, l'import/export utilise le Storage Access Framework (SAF) — selecteur de fichiers systeme.
 
@@ -237,13 +234,24 @@ Sur Android, l'import/export utilise le Storage Access Framework (SAF) — selec
 
 Disponible sur **desktop** et **Android**.
 
-- Synchronisation **bidirectionnelle** avec fusion par entree (`EntryMerger` generique, tous types)
-- Comparaison par empreinte SHA-256 (local vs distant)
-- Mode hors-ligne : modifications mises en attente automatiquement (fichier `.pending`, desktop)
-- Resolution de conflits interactive : vue cote-a-cote local/distant par entree avec champs adaptes au type (`ConflictResolutionDialog`)
-- Fusion automatique si aucun conflit (entrees uniquement locales + uniquement distantes)
-- Authentification par cle SSH uniquement (fichier ou cle du coffre-fort sur desktop)
-- `StrictHostKeyChecking` active (`yes` avec known_hosts, ou `accept-new` pour la premiere connexion)
+Les deux clients utilisent le même moteur (`SyncEngine`, dans `:core`), pour les trois types d'entrées :
+
+- Synchronisation automatique : au déverrouillage, quelques secondes après chaque enregistrement (aussitôt sur Android),
+  puis toutes les cinq minutes. Android synchronise aussi au retour dans l'application et au passage en arrière-plan.
+- Coffre local complet, utilisable hors ligne : les modifications partent au retour de la connexion. Le serveur ne voit
+  que le fichier chiffré.
+- Fusion à trois voies par entrée (dernier état synchronisé, local, distant) : ce qui n'a changé que d'un côté est
+  repris sans question.
+- Conflit (entrée changée des deux côtés, ou supprimée d'un côté et modifiée de l'autre) : l'application ne tranche
+  jamais seule. Elle montre les deux versions et demande laquelle garder, ou les deux.
+- Authentification par clé SSH uniquement : clé du coffre (les deux clients) ou fichier (desktop).
+- Identité du serveur toujours vérifiée : empreinte à confirmer à la première connexion, alerte si elle change.
+
+**Côté serveur** : port 22, un utilisateur dédié limité au SFTP, un répertoire distant tel que `/coffres`, et une clé
+SSH par appareil. Créer une clé ED25519 dans l'application, puis autoriser sa clé publique sur le serveur :
+
+- desktop : rubrique **Clés SSH > Ajouter une clé**, puis **Réglages > Synchronisation > Copier la clé publique** ;
+- Android : **Réglages > Clés SSH > Partager la clé publique**.
 
 ---
 
@@ -253,6 +261,7 @@ Disponible sur **desktop** et **Android**.
 |---|---|---|
 | Langue (FR/EN) | Oui | Oui (via AppCompatDelegate + locales_config) |
 | Theme (Systeme/Clair/Sombre) | Oui | Oui |
+| Affichage Liste ou Tableau | Oui | Non |
 | Verrouillage automatique (1-60 min) | Oui | Oui |
 | Effacement presse-papiers (5-120 s) | Oui | Oui |
 | Deverrouillage biometrique | Non | Oui (toggle ON/OFF) |
@@ -261,20 +270,29 @@ Disponible sur **desktop** et **Android**.
 
 Changement de mot de passe maitre : seule la DEK est re-chiffree (operation quasi instantanee). Les donnees biometriques sont automatiquement invalidees.
 
+La cle des donnees ne change pas : une ancienne copie du coffre s'ouvre toujours avec l'ancien mot de passe. Pour un appareil vole dont le coffre a pu etre ouvert, suivre [la marche a suivre](docs/FUNCTIONAL.md#appareil-volé) : cles SSH de tous les appareils retirees du serveur, coffre neuf, mots de passe des comptes changes.
+
 ---
 
 ## Raccourcis clavier (desktop)
 
 | Raccourci | Action |
 |---|---|
-| `Ctrl+N` | Nouvelle entree |
-| `Ctrl+F` | Placer le focus sur la recherche de la page active |
-| `Suppr` | Supprimer l'entree selectionnee |
+| `Ctrl+N` | Nouvelle entrée, du type de la rubrique ouverte (clés SSH comprises) |
+| `Ctrl+E` ou `Entrée` | Modifier l'entrée choisie |
+| `Ctrl+C` | Copier l'identifiant (l'e-mail s'il n'y en a pas, la clé publique d'une clé SSH) |
+| `Ctrl+Maj+C` | Copier le mot de passe, le code PIN ou la clé privée |
+| `Suppr` | Supprimer, après confirmation |
+| `Ctrl+F` | Rechercher |
 | `F5` | Actualiser l'affichage |
-| Fleches `Haut`/`Bas` | Naviguer dans la liste des entrees (carte focalisee) |
-| `Entree` | Se connecter (ecran de connexion) ou modifier la carte focalisee |
-| Double-clic | Modifier l'entree |
-| Clic droit | Menu contextuel (modifier, supprimer, copier, ouvrir URL, dupliquer) |
+| `Ctrl+L` | Verrouiller |
+| Flèches, `Ctrl`+clic, `Maj`+clic | Parcourir et choisir des entrées |
+| `Espace` | Cocher la ligne (Tableau) |
+| `Bas` ou `Entrée` dans la recherche | Passer aux résultats ; `Échap` efface la recherche |
+| Double-clic | Modifier l'entrée |
+| Clic droit | Menu de l'entrée ou du lot |
+
+Dans un champ de texte, `Ctrl+C` et `Suppr` gardent leur rôle habituel. Un champ de mot de passe refuse la copie.
 
 ---
 
@@ -313,11 +331,11 @@ DEK (Data Encryption Key) -- AES-256, 32 octets aleatoires
 | Masquage temporaire | Mot de passe re-masque automatiquement apres 30 secondes |
 | Validation JSON vault | Null-checks sur les champs obligatoires du fichier `.enc` (corruption detectee) |
 | Nettoyage ViewModel | `onCleared()` efface les donnees sensibles dans `EntryEditViewModel`, `EntryDetailViewModel`, `AppDetailViewModel`, `ChangeMasterPasswordViewModel`, `SettingsViewModel` |
-| Thread safety | `VaultService` : toutes les methodes publiques `synchronized` ; `SessionHolder` : `@Volatile` + `@Synchronized` ; `AutoLockManager.lastActivity` : `volatile` ; `VaultListViewModel.pendingPasswordConflicts` : `@Volatile` |
+| Thread safety | `VaultService` : toutes les methodes publiques `synchronized` ; `SessionHolder` : `@Volatile` + `@Synchronized` ; `AutoLockManager.lastActivity` : `volatile` |
 | Collections non-modifiables | `Vault.getEntries()`/`getCategories()`/`getSettings()` retournent des vues non-modifiables ; `*Mutable()` pour l'acces en mutation |
 | Post-deserialisation | `Vault.ensureInitialized()` garantit les collections non-null apres deserialisation Gson |
 | Biometrie sans String | `BiometricHelper` utilise `CharBuffer`/`ByteBuffer` pour chiffrer/dechiffrer le mot de passe sans intermediaire `String` |
-| SFTP path traversal | `SFTPRepository.validateLocalPath()` verifie le chemin canonique contre le repertoire vaults |
+| SFTP path traversal | `SFTPRepository` refuse tout nom de fichier distant qui sortirait du répertoire configuré |
 | Autofill domain matching | Correspondance par suffixe de domaine (`endsWith`) au lieu de `contains` |
 | Transfert mot de passe genere | `GeneratedPasswordHolder` singleton thread-safe (remplace `savedStateHandle`) |
 | Cache favicon borne | Limite a 50 entrees avec eviction des plus anciennes |
@@ -359,17 +377,19 @@ password-manager/
 |   |                                  # VaultJsonCodec + JsonCharWriter/JsonCharReader (codec JSON, secrets en char[])
 |   +-- vault/store/                   # VaultStore (abstraction stockage), FileVaultStore
 |   +-- security/                      # HibpChecker (detection de mots de passe compromis)
-|   +-- sync/                          # EntryMerger, SyncService (moteur), LocalRepository,
-|   |                                  # LocalSyncRepository, RemoteSyncRepository, ConflictStrategy
+|   +-- sync/                          # SyncEngine, SyncScheduler, ThreeWayMerger, SyncStateStore,
+|   |                                  # RemoteVaultRepository (interface), EntryImporter, ConflictStrategy
 |   +-- config/                        # AppConfig, AppVersion, StorageMode, ThemeMode
 |   +-- update/                        # UpdateChecker, UpdateInfo, VersionComparator
 |   +-- util/                          # SecureWiper, FileSecurityUtils, PasswordValidator, FaviconService
 |
+|-- depot-maven/                       # Loken314r-vault-crypto (JAR, sources, metadonnees Maven)
+|
 |-- desktop/                           # Interface Swing (Java 17)
-|   +-- ui/                            # LoginFrame, MainFrame (sidebar + JMenuBar), CoffrePasswordsPanel/CoffreAppsPanel/CoffreSshPanel/CoffreSettingsPanel, SecurityAuditController, ui/components, SecureClipboard, dialogs
+|   +-- ui/                            # LoginFrame, MainFrame (Sidebar + VaultPage/AuditPage/SettingsPage), VaultBrowser, EntryActions, formulaires, ui/components, SecureClipboard
 |   +-- config/                        # ConfigManager, ConfigEncryptor (persistance config desktop)
 |   +-- i18n/                          # LanguageManager (FR/EN)
-|   +-- sync/                          # SFTPRepository (client JSch), DesktopSyncFactory
+|   +-- sync/                          # DesktopSync (moteur + ordonnanceur), SFTPRepository (JSch), KnownHosts
 |   +-- update/                        # DesktopUpdateManager
 |
 +-- android/                           # Interface Jetpack Compose (Kotlin)
@@ -383,56 +403,57 @@ password-manager/
 
 ### Tests
 
-**~534 tests** unitaires et d'integration dans `:core` (376), `:desktop` (52) et `:android` (106) — dont des tests d'integration SFTP reels via un serveur embarque :
+**917 tests** unitaires et d'integration dans `:core` (536), `:desktop` (164) et `:android` (217) — dont des tests d'integration SFTP reels via un serveur embarque :
 
 | Module | Classe de test | Tests | Description |
 |---|---|:---:|---|
-| vault | `VaultServiceTest` | 33 | CRUD mots de passe, recherche, tri, favoris, filtre, doublons, categories, timestamps |
+| vault | `VaultServiceTest` | 34 | CRUD mots de passe, recherche, tri, favoris, filtre, doublons, categories, timestamps |
 | vault | `VaultImporterTest` | 33 | CSV (separateurs, alias, BOM, sanitisation, favoris, RFC 4180, round-trip multi-type), JSON, limites |
 | security | `SecurityAuditTest` | 31 | IV, KDF, memoire, permissions, format, import/export, generateur |
-| sync | `SyncServiceTest` | 33 | Synchronisation, hash a 3 voies, conflits, mode hors-ligne, mode local (tous types) |
-| **android** | `LoginViewModelTest` | 27 | Etat initial, biometrie, selection utilisateur, login, enrollment, creation utilisateur |
+| **android** | `LoginViewModelTest` | 34 | Etat initial, biometrie, selection utilisateur, login, enrollment, creation utilisateur |
 | vault | `VaultTest` | 24 | Constructeurs, add/remove (3 types), dedup par id, unmodifiable views, mutable accessors, wipe, ensureInitialized, settings |
-| sync | `LocalRepositoryTest` | 17 | Path traversal, CRUD, pending, backups |
-| vault | `VaultManagerIntegrationTest` | 16 | Cycle complet avec vraie crypto, validation username |
+| vault | `VaultManagerIntegrationTest` | 15 | Cycle complet avec vraie crypto, validation username |
 | util | `PasswordValidatorTest` | 15 | Politique mot de passe maitre, rejet des mots de passe courants |
 | crypto | `CryptoServiceTest` | 14 | Enveloppe DEK/KEK, chiffrement, AAD, changement mdp, tampering, legacy |
 | update | `VersionComparatorTest` | 13 | Comparaison semantique, pre-release, null, egalite |
-| **android** | `SettingsViewModelTest` | 13 | Configuration initiale, theme, langue, auto-lock, clipboard, toggle biometrique |
+| **android** | `SettingsViewModelTest` | 19 | Configuration initiale, theme, langue, auto-lock, clipboard, toggle biometrique |
 | **desktop** | `ConfigEncryptorTest` | 11 | Round-trip, caracteres speciaux, corruption, unicite IV |
 | **android** | `GeneratorViewModelTest` | 11 | Etat initial, generation, longueur, toggles, force, nettoyage |
-| sync | `EntryMergerTest` | 13 | Fusion generique, conflits exclus du merge (R1), entrees identiques (tous types) |
-| sync | `SFTPRepositoryTest` | 10 | Validation filename sur 4 methodes publiques |
-| crypto | `VaultSessionTest` | 10 | Destroy idempotent, AutoCloseable, copies defensives, updateEnvelope |
+| crypto | `VaultSessionTest` | 12 | Destroy idempotent, AutoCloseable, copies defensives, updateEnvelope |
 | vault | `VaultExporterTest` | 9 | CSV multi-types, JSON multi-types, injection, favoris, round-trip |
 | crypto | `PasswordStrengthAnalyzerTest` | 9 | Niveaux de force, score, cas limites |
-| **android** | `EntryEditViewModelTest` | 9 | Formulaire CRUD, sauvegarde, validation, toggle favori |
+| **android** | `EntryEditViewModelTest` | 17 | Formulaire CRUD, sauvegarde, validation, toggle favori |
 | **android** | `ChangeMasterPasswordViewModelTest` | 9 | Validation, mismatch, nettoyage onCleared, invalidation biometrique |
 | vault | `SshKeyEntryTest` | 8 | Constructeur, copies defensives, wipe, equals/hashCode, tombstone |
-| vault | `SshKeyServiceTest` | 10 | CRUD cles SSH, recherche (titre/type/empreinte), tri, favoris, operations en masse |
+| vault | `SshKeyServiceTest` | 13 | CRUD cles SSH, recherche (titre/type/empreinte), tri, favoris, operations en masse |
 | vault | `AppServiceTest` | 7 | CRUD applications, recherche, favoris, operations en masse |
 | vault | `EntryFilterTest` | 7 | Filtres combines (categorie, force, date, favoris, texte) |
 | crypto | `KeyDerivationTest` | 7 | Generation de cle, unicite du sel, iterations, SecureRandom partage |
 | vault | `AppEntryTest` | 6 | Constructeur, copies defensives pin, wipe, equals/hashCode |
 | **desktop** | `LanguageManagerTest` | 6 | Singleton, getString, setLanguage, langues disponibles |
 | **desktop** | `AutoLockManagerTest` | 5 | Idempotence start, cleanup, lifecycle, listener |
-| util | `FaviconServiceTest` | 7 | Extraction domaine, cache disque, favicon null, validation image (anti-HTML) |
-| security | `HibpCheckerTest` | 5 | Null, vide, entree valide, caracteres speciaux, unicode |
-| **android** | `SecurityAuditViewModelTest` | 5 | Audit vide, faibles, dupliques, anciens, total |
-| **android** | `EntryDetailViewModelTest` | 5 | Chargement, visibilite, suppression |
-| util | `DateUtilsTest` | 5 | ISO 8601, round-trip, parsing valide/invalide/null |
+| util | `FaviconServiceTest` | 8 | Extraction domaine, cache disque, favicon null, validation image (anti-HTML) |
+| security | `HibpCheckerTest` | 8 | Null, vide, entree valide, caracteres speciaux, unicode |
+| **android** | `SecurityAuditViewModelTest` | 9 | Audit vide, faibles, dupliques, anciens, total |
+| **android** | `EntryDetailViewModelTest` | 8 | Chargement, visibilite, suppression |
+| util | `DateUtilsTest` | 6 | ISO 8601, round-trip, parsing valide/invalide/null |
 | crypto | `PasswordGeneratorTest` | 5 | Longueur, types, exclusion ambigus |
-| **desktop** | `ConfigManagerTest` | 3 | Valeurs par defaut, persistance |
+| **desktop** | `ConfigManagerTest` | 9 | Valeurs par defaut, persistance |
 | vault | `VaultJsonCodecTest` | 8 | Codec JSON maison : round-trip, caracteres pieges, retro-compat Gson, echec propre (R3) |
 | **android** | `SshHostKeyStoreTest` | 10 | Epinglage host-key SFTP : empreinte SHA-256, Match/Unknown/Changed, persistance (C2) |
 | **android** | `AutofillDomainMatcherTest` | 6 | Matching autofill : exact/sous-domaine, rejet parent et look-alike (R10) |
-| **android** | `PinningHostKeyRepositoryTest` | 4 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
-| android+desktop | `ConflictApplyTest` | 4+4 | Application de fusion sans doublon d'id (R1) |
-| **desktop** | `SFTPRepositoryIntegrationTest` | 3 | SFTP reel (MINA) : round-trip, host-key strict |
-| **desktop** | `DesktopSyncFactoryTest` | 2 | Construction du SyncService depuis AppConfig |
-| **desktop** | `MasterPasswordSyncIntegrationTest` | 2 | Propagation du mot de passe maitre, 2 appareils (R4) |
-| **desktop** | `SyncConflictIntegrationTest` | 1 | Conflit expose le vrai distant pour la fusion (R-merge) |
-| | | **~526** | |
+| **android** | `PinningHostKeyRepositoryTest` | 5 | Verdicts JSch OK/NOT_INCLUDED/CHANGED (C2) |
+| **android** | `SyncManagerTest`, `SyncViewModelTest`, `SessionGuardTest`, `SecretClipboardTest` | 47 | Synchro liee a la session, verrouillage, arriere-plan, hors ligne, cle refusee, conflits, mot de passe maitre change ailleurs, absence d'interblocage, presse-papiers |
+| **desktop** | `DesktopSyncSftpTest` | 19 | Deux PC sur un vrai SFTP : conflit, suppression, mot de passe changé, coupure, clé refusée, fermeture, verrouillage |
+| **desktop** | `KnownHostsTest` | 3 | Clé d'hôte inconnue, confirmée, changée |
+| **desktop** | `SyncViewsTest` | 10 | États, textes des deux langues, présentation des conflits |
+| **desktop** | `SshKeysTest` | 4 | Clés créées par l'application, utilisées par JSch |
+| sync | `SyncEngineTest` | 98 | Moteur commun : fusion, conflits, suppressions, coupures a chaque etape, verrou distant, mot de passe change ailleurs, distant douteux |
+| sync | `SyncConvergenceTest` | 30 | Scenarios aleatoires a plusieurs appareils : convergence sans perte silencieuse |
+| sync | `SyncSchedulerTest` | 25 | Declenchement, regroupement des enregistrements, reprise hors ligne, blocage |
+| sync | `EntryImporterTest` | 21 | Import d'un `.enc` sans rien ecraser (3 types) |
+| | autres classes | 209 | |
+| | | **917** | |
 
 ---
 

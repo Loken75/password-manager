@@ -1,137 +1,236 @@
 package com.passwordmanager.ui;
 
 import com.passwordmanager.i18n.LanguageManager;
-import com.passwordmanager.sync.EntryMerger;
-import com.passwordmanager.vault.AppEntry;
-import com.passwordmanager.vault.PasswordEntry;
-import com.passwordmanager.vault.SshKeyEntry;
-import com.passwordmanager.vault.VaultItem;
+import com.passwordmanager.sync.ConflictStrategy;
+import com.passwordmanager.sync.SyncConflict;
+import com.passwordmanager.ui.components.Buttons;
+import com.passwordmanager.ui.components.RoundedPanel;
+import com.passwordmanager.ui.components.SecretInput;
+import com.passwordmanager.ui.components.Texts;
+import com.passwordmanager.ui.theme.DesignTokens;
 
 import javax.swing.*;
 import java.awt.*;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Dialog for resolving entry-level sync conflicts.
- * Shows local vs remote versions side-by-side with radio button selection.
- * Supports PasswordEntry, AppEntry, and SshKeyEntry conflicts.
+ * Demande quelle version garder pour chaque entrée changée des deux côtés. Rien n'est choisi
+ * d'avance : une entrée laissée sans choix, ou la fenêtre fermée, reste en attente et rien n'est
+ * perdu. Deux boutons remplissent tous les choix d'un coup ; chacun reste modifiable, et rien ne part
+ * avant « Appliquer ». Les secrets sont masqués tant qu'on ne demande pas à les voir.
  */
-public class ConflictResolutionDialog extends JDialog {
-    private final LanguageManager lang = LanguageManager.getInstance();
-    private final List<EntryMerger.Conflict<? extends VaultItem>> conflicts;
-    private final List<Boolean> keepLocal;
-    private boolean confirmed = false;
+class ConflictResolutionDialog extends JDialog {
+    private final Content content;
+    private boolean confirmed;
 
-    public ConflictResolutionDialog(Frame owner, List<? extends EntryMerger.Conflict<? extends VaultItem>> conflicts) {
-        super(owner, LanguageManager.getInstance().getString("sync.merge.conflicts"), true);
-        this.conflicts = new ArrayList<>(conflicts);
-        this.keepLocal = new ArrayList<>();
-        for (int i = 0; i < conflicts.size(); i++) {
-            keepLocal.add(true);
-        }
-        initComponents();
-    }
-
-    private void initComponents() {
-        setLayout(new BorderLayout(10, 10));
-        setSize(600, 500);
-        setLocationRelativeTo(getOwner());
-
-        JPanel content = new JPanel();
-        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-
-        for (int i = 0; i < conflicts.size(); i++) {
-            EntryMerger.Conflict<? extends VaultItem> conflict = conflicts.get(i);
-            content.add(createConflictPanel(conflict, i));
-            content.add(Box.createVerticalStrut(10));
-        }
-
-        JScrollPane scroll = new JScrollPane(content);
-        scroll.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
-        add(scroll, BorderLayout.CENTER);
-
-        JPanel btnPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT,
-            com.passwordmanager.ui.theme.DesignTokens.SPACE_SM, com.passwordmanager.ui.theme.DesignTokens.SPACE_MD));
-        btnPanel.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0,
-            com.passwordmanager.ui.theme.DesignTokens.outline()));
-        JButton cancelBtn = new JButton(lang.getString("common.cancel"));
-        cancelBtn.addActionListener(e -> dispose());
-        JButton resolveBtn = com.passwordmanager.ui.components.Buttons.primary(lang.getString("sync.merge.resolve"));
-        resolveBtn.addActionListener(e -> {
+    /** @param changedMeanwhile vrai si une version a changé pendant que l'utilisateur choisissait */
+    ConflictResolutionDialog(Frame owner, List<SyncConflict> conflicts, boolean changedMeanwhile) {
+        super(owner, LanguageManager.getInstance().getString("sync.conflict.title"), true);
+        content = new Content(conflicts, changedMeanwhile, () -> {
             confirmed = true;
             dispose();
-        });
-        btnPanel.add(cancelBtn);
-        btnPanel.add(resolveBtn);
-        add(btnPanel, BorderLayout.SOUTH);
+        }, this::dispose);
+        setContentPane(content);
+        getRootPane().registerKeyboardAction(e -> dispose(),
+            KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        setPreferredSize(new Dimension(880, 640));
+        pack();
+        setLocationRelativeTo(owner);
     }
 
-    private JPanel createConflictPanel(EntryMerger.Conflict<? extends VaultItem> conflict, int index) {
-        JPanel panel = new JPanel(new BorderLayout(5, 5));
-        panel.setBorder(BorderFactory.createTitledBorder(
-            conflict.getLocalEntry().getTitle() != null
-                ? conflict.getLocalEntry().getTitle()
-                : conflict.getRemoteEntry().getTitle()));
-
-        ButtonGroup group = new ButtonGroup();
-        JRadioButton localBtn = new JRadioButton(lang.getString("sync.merge.local_version") + ": "
-            + formatEntry(conflict.getLocalEntry()), true);
-        JRadioButton remoteBtn = new JRadioButton(lang.getString("sync.merge.remote_version") + ": "
-            + formatEntry(conflict.getRemoteEntry()));
-
-        localBtn.addActionListener(e -> keepLocal.set(index, true));
-        remoteBtn.addActionListener(e -> keepLocal.set(index, false));
-
-        group.add(localBtn);
-        group.add(remoteBtn);
-
-        JPanel radioPanel = new JPanel(new GridLayout(2, 1));
-        radioPanel.add(localBtn);
-        radioPanel.add(remoteBtn);
-        panel.add(radioPanel, BorderLayout.CENTER);
-
-        panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 100));
-        return panel;
+    /** Choix confirmés ; vide si l'utilisateur remet à plus tard. Les conflits sans choix n'y sont pas. */
+    Map<SyncConflict, ConflictStrategy> getChoices() {
+        return confirmed ? content.choices : Map.of();
     }
 
-    private String formatEntry(VaultItem item) {
-        if (item instanceof PasswordEntry) {
-            PasswordEntry e = (PasswordEntry) item;
-            return (e.getUsername() != null ? e.getUsername() : "") + " — " +
-                (e.getUrl() != null ? e.getUrl() : "") + " — " +
-                (e.getUpdatedAt() != null ? e.getUpdatedAt() : "");
-        } else if (item instanceof AppEntry) {
-            AppEntry e = (AppEntry) item;
-            return (e.getUsername() != null ? e.getUsername() : "") + " — " +
-                (e.getPin() != null ? "****" : "") + " — " +
-                (e.getUpdatedAt() != null ? e.getUpdatedAt() : "");
-        } else if (item instanceof SshKeyEntry) {
-            SshKeyEntry e = (SshKeyEntry) item;
-            return (e.getKeyType() != null ? e.getKeyType() : "") + " — " +
-                (e.getFingerprint() != null ? e.getFingerprint() : "") + " — " +
-                (e.getUpdatedAt() != null ? e.getUpdatedAt() : "");
+    @Override
+    public void dispose() {
+        content.wipe();
+        super.dispose();
+    }
+
+    /** Le contenu de la fenêtre, à part pour être essayé et dessiné sans écran. */
+    static final class Content extends JPanel {
+
+        private final LanguageManager lang = LanguageManager.getInstance();
+        final Map<SyncConflict, ConflictStrategy> choices = new LinkedHashMap<>();
+        private final Map<SyncConflict, Map<ConflictStrategy, JRadioButton>> buttons = new LinkedHashMap<>();
+        private final List<ConflictView> views = new ArrayList<>();
+        private final List<JPasswordField> secretFields = new ArrayList<>();
+        final JButton applyButton = Buttons.primary(lang.getString("sync.conflict.apply"));
+        final JButton allLocal = new JButton(lang.getString("sync.conflict.all_local"));
+        final JButton allRemote = new JButton(lang.getString("sync.conflict.all_remote"));
+        final JLabel deletions = new JLabel(" ");
+
+        Content(List<SyncConflict> conflicts, boolean changedMeanwhile, Runnable onApply, Runnable onLater) {
+            super(new BorderLayout());
+            JPanel list = new JPanel();
+            list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
+            list.setBorder(BorderFactory.createEmptyBorder(DesignTokens.SPACE_LG, DesignTokens.SPACE_LG,
+                DesignTokens.SPACE_LG, DesignTokens.SPACE_LG));
+            if (changedMeanwhile) {
+                JLabel notice = new JLabel(wrapped(lang.getString("sync.conflict.changed")));
+                notice.setForeground(DesignTokens.statusWeak());
+                list.add(leftAligned(notice));
+                list.add(Box.createVerticalStrut(DesignTokens.SPACE_SM));
+            }
+            list.add(leftAligned(new JLabel(wrapped(lang.getString("sync.conflict.intro")))));
+            JPanel all = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+            all.add(allLocal);
+            all.add(Box.createHorizontalStrut(DesignTokens.SPACE_SM));
+            all.add(allRemote);
+            allLocal.addActionListener(e -> chooseAll(ConflictStrategy.KEEP_LOCAL));
+            allRemote.addActionListener(e -> chooseAll(ConflictStrategy.KEEP_REMOTE));
+            list.add(Box.createVerticalStrut(DesignTokens.SPACE_MD));
+            list.add(leftAligned(all));
+            for (SyncConflict conflict : conflicts) {
+                ConflictView view = new ConflictView(conflict);
+                views.add(view);
+                list.add(Box.createVerticalStrut(DesignTokens.SPACE_LG));
+                list.add(leftAligned(conflictPanel(conflict, view)));
+            }
+            JPanel top = new JPanel(new BorderLayout());
+            top.add(list, BorderLayout.NORTH);
+            JScrollPane scroll = new JScrollPane(top);
+            scroll.setBorder(null);
+            scroll.getVerticalScrollBar().setUnitIncrement(16);
+            add(scroll, BorderLayout.CENTER);
+
+            JButton later = new JButton(lang.getString("sync.later"));
+            later.addActionListener(e -> onLater.run());
+            applyButton.setEnabled(false);
+            applyButton.addActionListener(e -> onApply.run());
+            JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, DesignTokens.SPACE_SM, 0));
+            actions.add(later);
+            actions.add(applyButton);
+            JPanel south = new JPanel(new BorderLayout(DesignTokens.SPACE_MD, 0));
+            south.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, DesignTokens.outline()),
+                BorderFactory.createEmptyBorder(DesignTokens.SPACE_MD, DesignTokens.SPACE_LG,
+                    DesignTokens.SPACE_MD, DesignTokens.SPACE_SM)));
+            south.add(deletions, BorderLayout.CENTER);
+            south.add(actions, BorderLayout.EAST);
+            add(south, BorderLayout.SOUTH);
         }
-        // Fallback for unknown types
-        return item.getUpdatedAt() != null ? item.getUpdatedAt() : "";
-    }
 
-    public boolean isConfirmed() {
-        return confirmed;
-    }
-
-    /**
-     * Returns the resolved entries, one per conflict, chosen by the user.
-     */
-    @SuppressWarnings("unchecked")
-    public <T extends VaultItem> List<T> getResolvedEntries() {
-        List<T> resolved = new ArrayList<>();
-        for (int i = 0; i < conflicts.size(); i++) {
-            EntryMerger.Conflict<? extends VaultItem> conflict = conflicts.get(i);
-            resolved.add((T) (keepLocal.get(i)
-                ? conflict.getLocalEntry()
-                : conflict.getRemoteEntry()));
+        private void chooseAll(ConflictStrategy choice) {
+            choices.putAll(SyncConflict.chooseAll(List.copyOf(buttons.keySet()), choice));
+            buttons.values().forEach(options -> options.get(choice).setSelected(true));
+            choicesChanged();
         }
-        return resolved;
+
+        private void choicesChanged() {
+            applyButton.setEnabled(!choices.isEmpty());
+            applyButton.setText(lang.getString("sync.conflict.apply") + " (" + choices.size() + "/" + buttons.size() + ")");
+            int count = SyncConflict.countDeletions(choices);
+            deletions.setText(count == 0 ? lang.getString("sync.conflict.deletes.none")
+                : count == 1 ? lang.getString("sync.conflict.deletes.one")
+                : lang.getString("sync.conflict.deletes.many").replace("{0}", String.valueOf(count)));
+            deletions.setForeground(count == 0 ? DesignTokens.onSurfaceFaint() : DesignTokens.statusWeak());
+        }
+
+        private JComponent conflictPanel(SyncConflict conflict, ConflictView view) {
+            RoundedPanel panel = new RoundedPanel();
+            panel.setFillColor(DesignTokens.surface());
+            panel.setLayout(new BorderLayout(0, DesignTokens.SPACE_SM));
+            panel.setBorder(BorderFactory.createEmptyBorder(DesignTokens.SPACE_MD, DesignTokens.SPACE_LG,
+                DesignTokens.SPACE_MD, DesignTokens.SPACE_LG));
+
+            JLabel title = Texts.plain(view.title() + "  ·  " + lang.getString(view.typeKey()));
+            title.setFont(title.getFont().deriveFont(Font.BOLD, 14f));
+            panel.add(title, BorderLayout.NORTH);
+
+            JPanel grid = new JPanel(new GridBagLayout());
+            grid.setOpaque(false);
+            GridBagConstraints c = new GridBagConstraints();
+            c.insets = new Insets(3, 0, 3, DesignTokens.SPACE_MD);
+            c.anchor = GridBagConstraints.NORTHWEST;
+            c.fill = GridBagConstraints.HORIZONTAL;
+            addRow(grid, c, new JLabel(""),
+                header("sync.conflict.local", view.isLocalDeleted(), view.localDate()),
+                header("sync.conflict.remote", view.isRemoteDeleted(), view.remoteDate()));
+            for (ConflictView.Row row : view.rows()) {
+                JLabel label = new JLabel(lang.getString(row.labelKey));
+                label.setForeground(DesignTokens.onSurfaceFaint());
+                if (row.isSecret()) {
+                    addRow(grid, c, label, secretCell(row.localSecret), secretCell(row.remoteSecret));
+                } else {
+                    addRow(grid, c, label, textCell(row.local), textCell(row.remote));
+                }
+            }
+            panel.add(grid, BorderLayout.CENTER);
+
+            JPanel options = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+            options.setOpaque(false);
+            ButtonGroup group = new ButtonGroup();
+            for (ConflictStrategy choice : view.choices()) {
+                JRadioButton button = new JRadioButton(lang.getString(view.choiceKey(choice)));
+                button.addActionListener(e -> {
+                    choices.put(conflict, choice);
+                    choicesChanged();
+                });
+                buttons.computeIfAbsent(conflict, c2 -> new EnumMap<>(ConflictStrategy.class)).put(choice, button);
+                group.add(button);
+                options.add(button);
+                options.add(Box.createHorizontalStrut(DesignTokens.SPACE_MD));
+            }
+            panel.add(options, BorderLayout.SOUTH);
+            return panel;
+        }
+
+        private static void addRow(JPanel grid, GridBagConstraints c, JComponent label, JComponent local, JComponent remote) {
+            c.gridy++;
+            c.gridx = 0;
+            c.weightx = 0;
+            grid.add(label, c);
+            c.weightx = 1;
+            c.gridx = 1;
+            grid.add(local, c);
+            c.gridx = 2;
+            grid.add(remote, c);
+        }
+
+        private JLabel header(String key, boolean deleted, String date) {
+            String action = lang.getString(deleted ? "sync.conflict.deleted" : "sync.conflict.modified");
+            JLabel label = Texts.plain(lang.getString(key) + " : " + action + " " + SyncDates.local(date));
+            label.setFont(label.getFont().deriveFont(Font.BOLD, 12f));
+            if (deleted) label.setForeground(DesignTokens.statusWeak());
+            return label;
+        }
+
+        private static JComponent textCell(String value) {
+            JTextArea area = Texts.wrapping(value.isEmpty() ? "–" : value);
+            area.setColumns(22);
+            return area;
+        }
+
+        private JComponent secretCell(char[] value) {
+            if (value.length == 0) return textCell("");
+            JPasswordField field = new SecretInput();
+            SecretText.set(field, value);
+            field.setEditable(false);
+            secretFields.add(field);
+            return field;
+        }
+
+        private static String wrapped(String text) {
+            return "<html><body style='width:560px'>" + text + "</body></html>";
+        }
+
+        private static JComponent leftAligned(JComponent component) {
+            component.setAlignmentX(Component.LEFT_ALIGNMENT);
+            return component;
+        }
+
+        /** Efface les secrets affichés. */
+        void wipe() {
+            for (JPasswordField field : secretFields) SecretText.clear(field);
+            for (ConflictView view : views) view.wipe();
+        }
     }
 }

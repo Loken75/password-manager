@@ -9,6 +9,8 @@ import com.passwordmanager.android.test.FakeBiometricHelper
 import com.passwordmanager.android.test.FakeConfigRepository
 import com.passwordmanager.android.test.FakeWorkspaceManager
 import com.passwordmanager.android.test.MainDispatcherExtension
+import com.passwordmanager.android.test.SyncFixture
+import com.passwordmanager.android.test.eventually
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -33,6 +35,7 @@ class LoginViewModelTest {
     @TempDir
     lateinit var tempDir: Path
 
+    private val syncFixture = SyncFixture()
     private lateinit var configRepo: FakeConfigRepository
     private lateinit var biometricHelper: FakeBiometricHelper
     private lateinit var workspaceManager: FakeWorkspaceManager
@@ -50,7 +53,25 @@ class LoginViewModelTest {
         // Create a test user
         repo.createVault("testuser", TEST_PASSWORD.toCharArray(), listOf("Email", "Work"))
 
-        viewModel = LoginViewModel(repo, SessionHolder, biometricHelper, configRepo, workspaceManager, Dispatchers.Unconfined)
+        viewModel = LoginViewModel(repo, SessionHolder, biometricHelper, configRepo, workspaceManager, syncFixture.manager, Dispatchers.Unconfined)
+    }
+
+    /** La touche du clavier appelle la connexion même quand le bouton est grisé. */
+    @Test
+    fun `valider pendant l'attente imposee ne fait rien`() {
+        repeat(3) {
+            viewModel.updatePassword("faux")
+            viewModel.login {}
+            eventually { !viewModel.uiState.value.isLoading }
+        }
+        viewModel.updatePassword("faux")
+        viewModel.login {}
+        assertTrue(viewModel.uiState.value.isRateLimited)
+        viewModel.updatePassword(TEST_PASSWORD)
+        viewModel.login {}
+        assertTrue(viewModel.uiState.value.isRateLimited)
+        assertNull(viewModel.uiState.value.error, "rien n'est relancé")
+        assertFalse(SessionHolder.isUnlocked())
     }
 
     @AfterEach
@@ -70,21 +91,21 @@ class LoginViewModelTest {
     @Test
     fun `init detects biometric unavailable`() {
         biometricHelper.available = false
-        viewModel = LoginViewModel(repo, SessionHolder, biometricHelper, configRepo, workspaceManager, Dispatchers.Unconfined)
+        viewModel = LoginViewModel(repo, SessionHolder, biometricHelper, configRepo, workspaceManager, syncFixture.manager, Dispatchers.Unconfined)
         assertFalse(viewModel.uiState.value.biometricAvailable)
     }
 
     @Test
     fun `init detects biometric available`() {
         biometricHelper.available = true
-        viewModel = LoginViewModel(repo, SessionHolder, biometricHelper, configRepo, workspaceManager, Dispatchers.Unconfined)
+        viewModel = LoginViewModel(repo, SessionHolder, biometricHelper, configRepo, workspaceManager, syncFixture.manager, Dispatchers.Unconfined)
         assertTrue(viewModel.uiState.value.biometricAvailable)
     }
 
     @Test
     fun `init loads biometric enabled status for selected user`() {
         configRepo.setBiometricEnabled("testuser", true)
-        viewModel = LoginViewModel(repo, SessionHolder, biometricHelper, configRepo, workspaceManager, Dispatchers.Unconfined)
+        viewModel = LoginViewModel(repo, SessionHolder, biometricHelper, configRepo, workspaceManager, syncFixture.manager, Dispatchers.Unconfined)
         assertTrue(viewModel.uiState.value.biometricEnabledForUser)
     }
 
@@ -276,7 +297,7 @@ class LoginViewModelTest {
         val r = AndroidVaultRepository(FileVaultStore(internal))
         SessionHolder.init(r)
         r.createVault("alice", TEST_PASSWORD.toCharArray(), listOf("Email"))
-        val vm = LoginViewModel(r, SessionHolder, biometricHelper, configRepo, ws, Dispatchers.Unconfined)
+        val vm = LoginViewModel(r, SessionHolder, biometricHelper, configRepo, ws, syncFixture.manager, Dispatchers.Unconfined)
 
         vm.switchWorkspace(WorkspaceManager.SPEC_EXTERNAL)
 
@@ -294,7 +315,7 @@ class LoginViewModelTest {
         val r = AndroidVaultRepository(FileVaultStore(internal))
         SessionHolder.init(r)
         r.createVault("alice", TEST_PASSWORD.toCharArray(), listOf("Email"))
-        val vm = LoginViewModel(r, SessionHolder, biometricHelper, configRepo, ws, Dispatchers.Unconfined)
+        val vm = LoginViewModel(r, SessionHolder, biometricHelper, configRepo, ws, syncFixture.manager, Dispatchers.Unconfined)
 
         vm.switchWorkspace(WorkspaceManager.SPEC_EXTERNAL)
         vm.confirmWorkspaceSwitch(migrate = true)
@@ -314,7 +335,7 @@ class LoginViewModelTest {
         val r = AndroidVaultRepository(FileVaultStore(internal))
         SessionHolder.init(r)
         r.createVault("alice", TEST_PASSWORD.toCharArray(), listOf("Email"))
-        val vm = LoginViewModel(r, SessionHolder, biometricHelper, configRepo, ws, Dispatchers.Unconfined)
+        val vm = LoginViewModel(r, SessionHolder, biometricHelper, configRepo, ws, syncFixture.manager, Dispatchers.Unconfined)
 
         vm.switchWorkspace(WorkspaceManager.SPEC_EXTERNAL)
         vm.confirmWorkspaceSwitch(migrate = false)
@@ -350,7 +371,64 @@ class LoginViewModelTest {
         assertFalse(viewModel.uiState.value.biometricEnabledForUser)
     }
 
+    @Test
+    fun `mot de passe change sur un autre appareil, accepte a la connexion et empreinte retiree`() {
+        SessionHolder.init(syncFixture.repository, syncFixture.manager)
+        syncFixture.unlockAndSync()
+        syncFixture.other.sync()
+        syncFixture.other.changePassword("Nouveau-P@ss1")
+        syncFixture.other.sync()
+        syncFixture.returnLater()
+        syncFixture.timer.runNow()
+        SessionHolder.lock()
+        configRepo.setBiometricEnabled(SyncFixture.USER, true)
+        viewModel = LoginViewModel(syncFixture.repository, SessionHolder, biometricHelper, configRepo, workspaceManager, syncFixture.manager, Dispatchers.Unconfined)
+
+        viewModel.selectUser(SyncFixture.USER)
+        viewModel.updatePassword("faux")
+        viewModel.login {}
+        com.passwordmanager.android.test.eventually { viewModel.uiState.value.error != null }
+        assertFalse(SessionHolder.isUnlocked())
+        assertTrue(configRepo.isBiometricEnabled(SyncFixture.USER))
+
+        viewModel.updatePassword("Nouveau-P@ss1")
+        viewModel.login {}
+        com.passwordmanager.android.test.eventually { SessionHolder.isUnlocked() || viewModel.uiState.value.error != null }
+        assertNull(viewModel.uiState.value.error)
+        assertFalse(configRepo.isBiometricEnabled(SyncFixture.USER))
+    }
+
+    /** Sinon l'appli montrerait l'écran du coffre alors qu'il est verrouillé. */
+    @Test
+    fun `verrouille avant la fin de la connexion, on reste sur l'ecran de connexion`() {
+        biometricHelper.available = true
+        viewModel = LoginViewModel(repo, SessionHolder, biometricHelper, configRepo, workspaceManager, syncFixture.manager, Dispatchers.Unconfined)
+        for (locked in listOf(true, false)) {
+            var entered = false
+            viewModel.updatePassword(TEST_PASSWORD)
+            viewModel.login { entered = true }
+            com.passwordmanager.android.test.eventually { viewModel.uiState.value.showBiometricEnrollDialog }
+            if (locked) SessionHolder.lock()
+            viewModel.dismissBiometricEnrollment()
+            assertEquals(!locked, entered)
+        }
+    }
+
     companion object {
         private const val TEST_PASSWORD = "TestP@ssw0rd!123"
+    }
+
+    @Test
+    fun `le coffre cree est choisi avec son reglage d'empreinte, pas celui d'un autre`() {
+        configRepo.setBiometricEnabled(workspaceManager.biometricAccount("testuser"), true)
+        viewModel.loadUsers()
+        assertTrue(viewModel.uiState.value.biometricEnabledForUser)
+        viewModel.updateNewUsername("zoe")
+        viewModel.updateNewPassword("NewP@ssw0rd!123")
+        viewModel.updateNewPasswordConfirm("NewP@ssw0rd!123")
+        viewModel.createUser(listOf("Email"))
+        eventually { viewModel.uiState.value.createSuccess }
+        assertEquals("zoe", viewModel.uiState.value.selectedUser)
+        assertFalse(viewModel.uiState.value.biometricEnabledForUser)
     }
 }

@@ -34,6 +34,39 @@ class SshKeyServiceTest {
         assertEquals(0, service.getActiveList().size());
     }
 
+    /** Une marque de suppression ne garde que de quoi propager la suppression. */
+    @Test
+    void deletedKeyKeepsNothingReadable() {
+        SshKeyEntry entry = new SshKeyEntry("mykey", "clé".toCharArray(), "pub", "RSA", "fp");
+        entry.setNotes("phrase de passe : factice");
+        service.addEntry(entry);
+        service.deleteEntry(entry.getId());
+        String json = new String(VaultJsonCodec.encode(vault));
+        assertFalse(json.contains("mykey"));
+        assertFalse(json.contains("factice"));
+    }
+
+    /** Marques écrites par une version antérieure : nettoyées à la lecture, date et identifiant gardés. */
+    @Test
+    void olderDeletionMarksAreCleanedWhenRead() {
+        SshKeyEntry deleted = new SshKeyEntry("supprimée", null, null, "RSA", null);
+        deleted.setNotes("phrase de passe : factice");
+        deleted.markDeleted();
+        SshKeyEntry alive = new SshKeyEntry("vivante", "clé".toCharArray(), "pub", "RSA", "fp");
+        alive.setNotes("à garder");
+        service.addEntry(deleted);
+        service.addEntry(alive);
+
+        Vault read = VaultJsonCodec.decode(VaultJsonCodec.encode(vault));
+        SshKeyEntry mark = read.getSshKeyEntries().get(0);
+        assertNull(mark.getTitle());
+        assertNull(mark.getNotes());
+        assertTrue(mark.isDeleted());
+        assertEquals(deleted.getId(), mark.getId());
+        assertEquals(deleted.getDeletedAt(), mark.getDeletedAt());
+        assertEquals("à garder", read.getSshKeyEntries().get(1).getNotes());
+    }
+
     @Test
     void searchByTitle() {
         service.addEntry(new SshKeyEntry("production-key", null, "pub1", "ED25519", "fp1"));
@@ -109,5 +142,17 @@ class SshKeyServiceTest {
         service.addEntry(e2);
         List<SshKeyEntry> sorted = service.sorted(service.getActiveList(), SortField.TITLE);
         assertEquals("beta", sorted.get(0).getTitle());
+    }
+
+    @Test
+    void copyOfAMissingOrDeletedKeyIsNull() {
+        Vault vault = new Vault("alice");
+        SshKeyService keys = new SshKeyService(vault);
+        SshKeyEntry key = new SshKeyEntry("PC", "clé".toCharArray(), "pub", "ED25519", "f");
+        keys.addEntry(key);
+        assertArrayEquals("clé".getBytes(java.nio.charset.StandardCharsets.UTF_8), keys.copyPrivateKey(key.getId()));
+        assertNull(keys.copyPrivateKey("absente"));
+        keys.deleteEntry(key.getId());
+        assertNull(keys.copyPrivateKey(key.getId()));
     }
 }

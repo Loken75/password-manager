@@ -42,22 +42,38 @@ public class VaultSession implements Destroyable, AutoCloseable {
      *
      * @throws IllegalStateException if the session has already been destroyed
      */
-    public SecretKey getDataKey() {
+    public synchronized SecretKey getDataKey() {
         if (destroyed) {
             throw new IllegalStateException("VaultSession has been destroyed");
         }
         return new SecretKeySpec(rawDek, "AES");
     }
 
-    public byte[] getSalt() { return salt != null ? salt.clone() : null; }
-    public byte[] getKekIv() { return kekIv != null ? kekIv.clone() : null; }
-    public byte[] getEncryptedDek() { return encryptedDek != null ? encryptedDek.clone() : null; }
-    public int getKdfIterations() { return kdfIterations; }
+    public synchronized byte[] getSalt() { return salt != null ? salt.clone() : null; }
+    public synchronized byte[] getKekIv() { return kekIv != null ? kekIv.clone() : null; }
+    public synchronized byte[] getEncryptedDek() { return encryptedDek != null ? encryptedDek.clone() : null; }
+    public synchronized int getKdfIterations() { return kdfIterations; }
+
+    /**
+     * Instantané cohérent de l'enveloppe. À préférer aux accesseurs séparés pour écrire un
+     * fichier : un changement de mot de passe concurrent ne peut pas s'intercaler.
+     *
+     * @throws IllegalStateException if the session has already been destroyed
+     */
+    public synchronized VaultEnvelope getEnvelope() {
+        if (destroyed) {
+            throw new IllegalStateException("VaultSession has been destroyed");
+        }
+        return new VaultEnvelope(salt, kekIv, encryptedDek, kdfIterations);
+    }
 
     /**
      * Updates the envelope metadata after a password change.
      */
-    void updateEnvelope(byte[] newSalt, byte[] newKekIv, byte[] newEncryptedDek, int newIterations) {
+    synchronized void updateEnvelope(byte[] newSalt, byte[] newKekIv, byte[] newEncryptedDek, int newIterations) {
+        if (destroyed) {
+            throw new IllegalStateException("VaultSession has been destroyed");
+        }
         SecureWiper.wipe(this.salt);
         SecureWiper.wipe(this.kekIv);
         SecureWiper.wipe(this.encryptedDek);
@@ -68,13 +84,15 @@ public class VaultSession implements Destroyable, AutoCloseable {
     }
 
     @Override
-    public void destroy() {
+    public synchronized void destroy() {
+        // Synchronisé avec getDataKey() : sinon un autre thread pourrait recevoir une clé à
+        // moitié effacée et chiffrer un coffre avec elle.
         if (!destroyed) {
+            destroyed = true;
             SecureWiper.wipe(rawDek);
             SecureWiper.wipe(salt);
             SecureWiper.wipe(kekIv);
             SecureWiper.wipe(encryptedDek);
-            destroyed = true;
         }
     }
 

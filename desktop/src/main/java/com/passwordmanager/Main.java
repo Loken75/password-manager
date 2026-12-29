@@ -6,6 +6,7 @@ import com.formdev.flatlaf.FlatLightLaf;
 import com.passwordmanager.config.AppConfig;
 import com.passwordmanager.config.ConfigManager;
 import com.passwordmanager.ui.LoginFrame;
+import com.passwordmanager.ui.theme.AppFonts;
 
 import javax.swing.*;
 import java.awt.Toolkit;
@@ -26,6 +27,8 @@ public class Main {
         detectAppDirectory();
         ConfigManager configManager = new ConfigManager();
         AppConfig config = configManager.loadConfig();
+
+        AppFonts.install();
 
         // Apply the design-system FlatLaf theme (generated from docs/design-system/tokens.json).
         // Registered once; persists across runtime theme switches.
@@ -95,6 +98,8 @@ public class Main {
                 "S3cure&Vault!2026x".toCharArray(), "https://proton.me", null, "Travail", null));
             vault.addAppEntry(new com.passwordmanager.vault.AppEntry("Netflix", "alice_home", "4821".toCharArray(), "Compte familial"));
             config.setLocalVaultDirectory(dir.getAbsolutePath());
+            // Le coffre de démonstration ne doit jamais partir sur le serveur de l'utilisateur.
+            config.setStorageMode(com.passwordmanager.config.StorageMode.LOCAL);
             // Align config theme with the -Dpm.theme override so live theme/language changes stay consistent.
             String themeOverride = System.getProperty("pm.theme");
             if ("dark".equalsIgnoreCase(themeOverride)) config.setTheme(com.passwordmanager.config.ThemeMode.DARK);

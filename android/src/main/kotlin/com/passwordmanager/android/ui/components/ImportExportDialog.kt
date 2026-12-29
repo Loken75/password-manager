@@ -1,8 +1,11 @@
 package com.passwordmanager.android.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -10,8 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import com.passwordmanager.android.R
 
 enum class ImportFormat { CSV, JSON, ENCRYPTED }
@@ -26,12 +27,20 @@ fun ImportDialog(
 ) {
     var selectedFormat by remember { mutableStateOf(ImportFormat.CSV) }
     var encryptedPassword by remember { mutableStateOf("") }
+    fun confirm() {
+        onDismiss()
+        when (selectedFormat) {
+            ImportFormat.CSV -> onImportCsv()
+            ImportFormat.JSON -> onImportJson()
+            ImportFormat.ENCRYPTED -> onImportEncrypted(encryptedPassword.toCharArray())
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.import_title)) },
         text = {
-            Column(modifier = Modifier.selectableGroup()) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
                 ImportFormat.entries.forEach { format ->
                     val label = when (format) {
                         ImportFormat.CSV -> stringResource(R.string.import_format_csv)
@@ -46,7 +55,7 @@ fun ImportDialog(
                                 onClick = { selectedFormat = format },
                                 role = Role.RadioButton
                             )
-                            .padding(vertical = 8.dp),
+                            .heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(
@@ -59,47 +68,20 @@ fun ImportDialog(
                 }
 
                 if (selectedFormat == ImportFormat.ENCRYPTED) {
-                    var showPassword by remember { mutableStateOf(false) }
                     Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
+                    PasswordField(
                         value = encryptedPassword,
                         onValueChange = { encryptedPassword = it },
-                        label = { Text(stringResource(R.string.import_vault_password)) },
+                        label = stringResource(R.string.import_vault_password),
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation()
+                        onDone = { if (encryptedPassword.isNotBlank()) confirm() }
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 4.dp)
-                    ) {
-                        Checkbox(
-                            checked = showPassword,
-                            onCheckedChange = { showPassword = it }
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = stringResource(R.string.entry_show_password),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
                 }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = {
-                    onDismiss()
-                    when (selectedFormat) {
-                        ImportFormat.CSV -> onImportCsv()
-                        ImportFormat.JSON -> onImportJson()
-                        ImportFormat.ENCRYPTED -> {
-                            if (encryptedPassword.isNotBlank()) {
-                                onImportEncrypted(encryptedPassword.toCharArray())
-                            }
-                        }
-                    }
-                },
+                onClick = { confirm() },
                 enabled = selectedFormat != ImportFormat.ENCRYPTED || encryptedPassword.isNotBlank()
             ) {
                 Text(stringResource(R.string.import_title))
@@ -126,7 +108,7 @@ fun ExportDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.export_title)) },
         text = {
-            Column(modifier = Modifier.selectableGroup()) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
                 ExportFormat.entries.forEach { format ->
                     val label = when (format) {
                         ExportFormat.CSV -> stringResource(R.string.export_format_csv)
@@ -141,7 +123,7 @@ fun ExportDialog(
                                 onClick = { selectedFormat = format },
                                 role = Role.RadioButton
                             )
-                            .padding(vertical = 8.dp),
+                            .heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(
@@ -157,7 +139,7 @@ fun ExportDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.export_unencrypted_warning),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error
                     )
                 }

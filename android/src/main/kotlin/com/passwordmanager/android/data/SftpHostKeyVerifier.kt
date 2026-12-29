@@ -16,20 +16,32 @@ data class HostKeyPrompt(
     val changed: Boolean
 )
 
+/** Clé présentée par le serveur et refusée tant que l'utilisateur ne l'a pas approuvée. */
+sealed class UntrustedHostKeyException(message: String, val prompt: HostKeyPrompt, val blob: ByteArray) :
+    Exception(message) {
+
+    /** Épingle la clé présentée. À n'appeler qu'après l'accord explicite de l'utilisateur. */
+    fun approve(store: SshHostKeyStore) = store.pin(prompt.host, prompt.port, blob)
+}
+
 /** Thrown when the host presents a key with no existing pin (first use). */
-class UnknownHostKeyException(
-    val host: String, val port: Int, val fingerprint: String, val keyType: String, val blob: ByteArray
-) : Exception("Unknown host key for $host:$port")
+class UnknownHostKeyException(host: String, port: Int, blob: ByteArray) : UntrustedHostKeyException(
+    "Unknown host key for $host:$port", promptOf(host, port, blob, changed = false), blob
+)
 
 /** Thrown when the pinned key differs from the presented key (possible MITM). */
-class HostKeyChangedException(
-    val host: String, val port: Int, val fingerprint: String, val keyType: String, val blob: ByteArray
-) : Exception("Host key changed for $host:$port")
+class HostKeyChangedException(host: String, port: Int, blob: ByteArray) : UntrustedHostKeyException(
+    "Host key changed for $host:$port", promptOf(host, port, blob, changed = true), blob
+)
+
+private fun promptOf(host: String, port: Int, blob: ByteArray, changed: Boolean) = HostKeyPrompt(
+    host, port, SshHostKeyStore.fingerprint(blob), SshHostKeyStore.parseKeyType(blob), changed
+)
 
 /**
  * Connects a JSch session with strict host-key pinning backed by [SshHostKeyStore].
  *
- * - Pinned & matching  -> connects and returns the session.
+ * - Pinned & matching  -> connects the session.
  * - No pin (first use) -> throws [UnknownHostKeyException]; the caller asks the user to confirm.
  * - Pinned but changed -> throws [HostKeyChangedException]; the caller warns the user.
  *
@@ -39,34 +51,56 @@ class HostKeyChangedException(
 object SftpHostKeyVerifier {
 
     fun connect(
-        jsch: JSch,
+        session: Session,
         host: String,
         port: Int,
-        user: String,
         store: SshHostKeyStore,
         timeoutMs: Int
-    ): Session {
+    ) {
         val repo = PinningHostKeyRepository(store, host, port)
-        jsch.hostKeyRepository = repo
-        val session = jsch.getSession(user, host, port)
+        session.hostKeyRepository = repo
         // Strict: an unknown or changed key makes connect() fail; we surface the
         // recorded key to the caller for an explicit user decision.
         session.setConfig("StrictHostKeyChecking", "yes")
+        // Une connexion ne doit compter que pour un échec côté serveur (fail2ban) : JSch
+        // présenterait sinon une clé RSA refusée une fois par algorithme, puis d'autres méthodes.
+        session.setConfig("PreferredAuthentications", "publickey")
+        session.setConfig("MaxAuthTries", "1")
+        // Un seul algorithme RSA, le plus fort (OpenSSH 7.2 ou plus récent).
+        session.setConfig(
+            "PubkeyAcceptedAlgorithms",
+            JSch.getConfig("PubkeyAcceptedAlgorithms").split(",")
+                .filter { it != "rsa-sha2-256" && it != "ssh-rsa" }.joinToString(",")
+        )
+        // Comme OpenSSH : demander d'abord la clé déjà approuvée. Sinon, un algorithme nouvellement
+        // pris en charge ferait présenter une autre clé du même serveur, et crier au loup.
+        session.setConfig(
+            "server_host_key",
+            preferPinned(JSch.getConfig("server_host_key"), store.pinnedKeyType(host, port))
+        )
+        // Sans cela, une liaison morte laisserait une lecture attendre indéfiniment.
+        session.setServerAliveInterval(15_000)
+        session.serverAliveCountMax = 2
         try {
             session.connect(timeoutMs)
-            return session
         } catch (e: Exception) {
             val blob = repo.lastKey
             if (blob != null) {
                 when (repo.lastVerdict) {
-                    HostKeyRepository.NOT_INCLUDED -> throw UnknownHostKeyException(
-                        host, port, SshHostKeyStore.fingerprint(blob), SshHostKeyStore.parseKeyType(blob), blob)
-                    HostKeyRepository.CHANGED -> throw HostKeyChangedException(
-                        host, port, SshHostKeyStore.fingerprint(blob), SshHostKeyStore.parseKeyType(blob), blob)
+                    HostKeyRepository.NOT_INCLUDED -> throw UnknownHostKeyException(host, port, blob)
+                    HostKeyRepository.CHANGED -> throw HostKeyChangedException(host, port, blob)
                 }
             }
             throw e
         }
+    }
+
+    /** Place en tête les algorithmes correspondant au type de clé épinglé. */
+    internal fun preferPinned(algorithms: String, pinnedKeyType: String?): String {
+        val (first, others) = algorithms.split(",").partition {
+            it == pinnedKeyType || (pinnedKeyType == "ssh-rsa" && it.startsWith("rsa-sha2-"))
+        }
+        return (first + others).joinToString(",")
     }
 }
 

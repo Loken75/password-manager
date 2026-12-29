@@ -22,6 +22,11 @@ public class AppEntry extends VaultItem {
     }
 
     @Override
+    public String getSubtitle() {
+        return username == null ? "" : username;
+    }
+
+    @Override
     public void wipe() {
         SecureWiper.wipe(pin);
         pin = null;

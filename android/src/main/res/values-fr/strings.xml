@@ -2,25 +2,18 @@
 <resources>
     <!-- Application -->
     <string name="app_title">Gestionnaire de Mots de Passe</string>
-    <!-- Brand name, never translated (shown on the login screen) -->
-    <string name="app_brand">Password Manager</string>
-    <string name="app_version">V%1$s</string>
 
     <!-- Login -->
-    <string name="login_username">Nom d\'utilisateur</string>
     <string name="login_password">Mot de passe maître</string>
-    <string name="login_button">Connexion</string>
     <string name="login_create_user">Créer un coffre</string>
     <string name="login_new_username">Nom d\'utilisateur</string>
-    <string name="login_user_created">Utilisateur créé avec succès</string>
-    <string name="login_no_user">Veuillez sélectionner un utilisateur</string>
+    <string name="login_user_created">Coffre créé</string>
 
     <!-- Espace de travail (dossier de travail) -->
     <string name="workspace_label">Dossier de travail</string>
     <string name="workspace_internal">Interne (privé)</string>
     <string name="workspace_external">Externe (accessible USB)</string>
     <string name="workspace_migrate_title">Déplacer les coffres ?</string>
-    <string name="workspace_migrate_message">Déplacer %1$d coffre(s) vers le nouveau dossier ? Choisissez « Garder ici » pour les laisser dans le dossier actuel.</string>
     <string name="workspace_migrate_move">Déplacer</string>
     <string name="workspace_migrate_keep">Garder ici</string>
     <string name="workspace_choose_folder">Choisir un dossier…</string>
@@ -33,18 +26,13 @@
     <string name="error_invalid_username">Le nom d\'utilisateur ne peut contenir que des lettres, chiffres et underscores</string>
     <string name="error_user_exists">Cet utilisateur existe déjà</string>
     <string name="error_too_many_attempts">Trop de tentatives échouées. Veuillez patienter.</string>
-    <string name="error_file_not_found">Fichier introuvable</string>
-    <string name="error_file_not_readable">Fichier non lisible</string>
 
     <!-- Vault -->
     <string name="vault_new_entry">Nouvelle entrée</string>
     <string name="vault_edit_entry">Modifier l\'entrée</string>
     <string name="vault_delete_entry">Supprimer l\'entrée</string>
     <string name="vault_delete_confirm">Êtes-vous sûr de vouloir supprimer cette entrée ?</string>
-    <string name="vault_delete_selected_confirm">Êtes-vous sûr de vouloir supprimer %1$d entrée(s) sélectionnée(s) ?</string>
-    <string name="vault_search">Rechercher…</string>
-    <string name="vault_entries">entrées</string>
-    <string name="vault_details">Détails</string>
+    <string name="vault_search">Chercher dans le coffre</string>
 
     <!-- Entry fields -->
     <string name="entry_title">Titre</string>
@@ -55,9 +43,6 @@
     <string name="entry_notes">Notes</string>
     <string name="entry_category">Catégorie</string>
     <string name="entry_tags">Tags (séparés par des virgules)</string>
-    <string name="entry_created">Créé le</string>
-    <string name="entry_updated">Modifié le</string>
-    <string name="entry_show_password">Afficher</string>
     <string name="entry_generate">Générer</string>
     <string name="entry_copy">Copier</string>
     <string name="entry_copy_username">Copier id</string>
@@ -78,7 +63,6 @@
     <string name="generator_digits">Chiffres (0-9)</string>
     <string name="generator_special">Caractères spéciaux (!@#$%…)</string>
     <string name="generator_exclude_ambiguous">Exclure caractères ambigus (0/O, 1/l)</string>
-    <string name="generator_generate">Générer</string>
     <string name="generator_use">Utiliser</string>
     <string name="generator_copy">Copier</string>
 
@@ -96,21 +80,18 @@
     <string name="category_default_social">Réseaux sociaux</string>
     <string name="category_default_work">Travail</string>
     <string name="category_default_other">Autre</string>
-    <string name="category_all">Toutes les catégories</string>
     <string name="category_add">Ajouter une catégorie</string>
     <string name="category_new">Nouvelle catégorie</string>
 
     <!-- Settings -->
-    <string name="settings_title">Paramètres</string>
-    <string name="settings_general">Général</string>
     <string name="settings_security">Sécurité</string>
     <string name="settings_language">Langue</string>
     <string name="settings_theme">Thème</string>
     <string name="settings_theme_system">Système</string>
     <string name="settings_theme_light">Clair</string>
     <string name="settings_theme_dark">Sombre</string>
-    <string name="settings_auto_lock">Verrouillage automatique (minutes)</string>
-    <string name="settings_clipboard_clear">Effacement presse-papiers (secondes)</string>
+    <string name="settings_auto_lock">Verrouillage automatique</string>
+    <string name="settings_clipboard_clear">Effacer le presse-papiers après</string>
     <string name="settings_change_master">Changer le mot de passe maître</string>
 
     <!-- Menu / Actions -->
@@ -118,25 +99,11 @@
     <string name="menu_duplicate_prefix">Copie de</string>
     <string name="menu_import">Importer…</string>
     <string name="menu_export">Exporter…</string>
-    <string name="menu_settings">Paramètres</string>
     <string name="menu_lock">Verrouiller</string>
     <string name="menu_sync_now">Synchroniser maintenant</string>
-    <string name="menu_security_audit">Analyse de sécurité</string>
-    <string name="menu_sort_name">Trier par nom</string>
-    <string name="menu_sort_username">Trier par identifiant</string>
-    <string name="menu_sort_email">Trier par email</string>
-    <string name="menu_sort_url">Trier par site</string>
-    <string name="menu_sort_date">Trier par date</string>
-    <string name="menu_sort_created">Trier par date de création</string>
-    <string name="menu_sort_modified">Trier par date de modification</string>
-    <string name="menu_sort_category">Trier par catégorie</string>
-    <string name="menu_sort_strength">Trier par force</string>
-    <string name="menu_sort_ascending">Croissant</string>
-    <string name="menu_sort_descending">Décroissant</string>
 
     <!-- Import/Export -->
     <string name="import_title">Importer</string>
-    <string name="import_success">Import réussi : %1$d entrées importées</string>
     <string name="import_error">Erreur lors de l\'import</string>
     <string name="import_format_csv">CSV</string>
     <string name="import_format_json">JSON</string>
@@ -154,7 +121,6 @@
     <string name="common_cancel">Annuler</string>
     <string name="common_save">Enregistrer</string>
     <string name="common_error">Erreur</string>
-    <string name="common_success">Succès</string>
     <string name="common_ok">OK</string>
     <string name="common_delete">Supprimer</string>
 
@@ -167,29 +133,18 @@
     <string name="security_password_changed">Mot de passe maître modifié avec succès</string>
     <string name="security_password_requirements">Min. 12 caractères, 1 majuscule, 1 minuscule, 1 chiffre, 1 spécial</string>
 
-    <!-- About -->
-    <string name="about_title">À propos</string>
-    <string name="about_description">Gestionnaire de mots de passe sécurisé\nChiffrement AES-256-GCM\nV%1$s</string>
-
     <!-- Navigation -->
     <string name="nav_vault">Coffre</string>
     <string name="nav_generator">Générateur</string>
     <string name="nav_audit">Audit</string>
-    <string name="nav_settings">Paramètres</string>
-    <string name="nav_logout">Quitter</string>
+    <string name="nav_settings">Réglages</string>
 
     <!-- Empty states -->
     <string name="vault_empty">Votre coffre est vide</string>
-    <string name="vault_empty_subtitle">Appuyez sur + pour ajouter votre premier mot de passe</string>
+    <string name="vault_empty_subtitle">Appuyez sur + pour ajouter votre première entrée</string>
     <string name="vault_search_empty">Aucun résultat</string>
-    <string name="vault_search_empty_subtitle">Aucune entrée ne correspond à votre recherche</string>
     <string name="vault_sort">Trier</string>
     <string name="vault_menu">Menu</string>
-    <string name="vault_select_page">Changer de page</string>
-
-    <!-- Detail sections -->
-    <string name="detail_section_info">Informations</string>
-    <string name="detail_section_security">Sécurité</string>
 
     <!-- Feedback -->
     <string name="password_copied">Mot de passe copié</string>
@@ -198,23 +153,12 @@
     <string name="audit_title">Analyse de sécurité</string>
     <string name="audit_weak_passwords">Mots de passe faibles</string>
     <string name="audit_duplicate_passwords">Mots de passe réutilisés</string>
-    <string name="audit_old_passwords">Mots de passe anciens (> %1$d jours)</string>
+    <string name="audit_old_passwords">Mots de passe anciens</string>
     <string name="audit_no_issues">Aucun problème détecté</string>
-    <string name="audit_issues_found">%1$d problème(s) détecté(s)</string>
-
-    <!-- Dashboard (bento stats) -->
-    <string name="dashboard_security">Sécurité</string>
-    <string name="dashboard_favorites">Favoris</string>
-    <string name="dashboard_weak_caption">Faible(s)</string>
-    <string name="dashboard_tip_entries">Nombre total d\'entrées enregistrées dans ce coffre.</string>
-    <string name="dashboard_tip_favorites">Nombre d\'entrées marquées comme favorites.</string>
-    <string name="dashboard_tip_security">Note de sécurité globale, calculée à partir de la force moyenne de vos mots de passe (sur 20).</string>
-    <string name="dashboard_tip_force">Nombre de mots de passe jugés faibles, à renforcer en priorité.</string>
 
     <!-- Multi-select -->
     <string name="vault_select_all">Tout sélectionner</string>
     <string name="vault_change_category">Modifier la catégorie</string>
-    <string name="vault_selected_count">%1$d sélectionné(s)</string>
 
     <!-- Sync / SFTP -->
     <string name="settings_sync">Synchronisation</string>
@@ -226,6 +170,7 @@
     <string name="settings_test_connection">Tester la connexion</string>
     <string name="settings_connection_ok">Connexion réussie</string>
     <string name="settings_connection_fail">Échec de connexion</string>
+    <string name="settings_connection_unsupported">Le serveur ne sait pas remplacer un fichier d\'un coup : la synchro n\'y serait pas sûre.</string>
     <string name="sftp_hostkey_title">Confirmer l\'identité du serveur</string>
     <string name="sftp_hostkey_message">Première connexion à %1$s.\n\nType de clé : %2$s\nEmpreinte :\n%3$s\n\nVérifiez que cette empreinte correspond à votre serveur avant de l\'approuver.</string>
     <string name="sftp_hostkey_trust">Approuver</string>
@@ -234,13 +179,6 @@
     <string name="sftp_hostkey_trust_changed">Approuver la nouvelle clé</string>
     <string name="settings_local_only">Local uniquement</string>
     <string name="settings_remote_server">Serveur distant</string>
-    <string name="sync_now">Synchroniser maintenant</string>
-    <string name="sync_success">Synchronisation réussie</string>
-    <string name="sync_error">Erreur de synchronisation</string>
-    <string name="sync_conflict_title">Conflit de synchronisation</string>
-    <string name="sync_conflict_message">Le coffre distant a été modifié depuis votre dernière synchronisation.</string>
-    <string name="sync_keep_local">Garder mes modifications locales</string>
-    <string name="sync_keep_remote">Utiliser la version du serveur</string>
 
     <!-- Category management -->
     <string name="settings_manage_categories">Gérer les catégories</string>
@@ -253,43 +191,31 @@
     <string name="update_available">Une nouvelle version est disponible : %1$s</string>
     <string name="update_download">Télécharger</string>
     <string name="update_dismiss">Plus tard</string>
-    <string name="update_check">Vérifier les mises à jour</string>
-    <string name="update_checking">Vérification…</string>
-    <string name="update_up_to_date">Vous êtes à jour !</string>
-    <string name="update_error">Impossible de vérifier les mises à jour</string>
     <string name="update_available_icon">Mise à jour disponible</string>
 
     <!-- Favoris -->
     <string name="entry_favorite">Favoris</string>
-    <string name="entry_toggle_favorite">Basculer favori</string>
 
     <!-- Détection de fuites HIBP -->
-    <string name="audit_breached_passwords">Mots de passe compromis (HIBP)</string>
-    <string name="audit_breach_count">%1$d mot(s) de passe trouvé(s) dans des fuites de données</string>
+    <string name="audit_breached_passwords">Fuites connues</string>
     <string name="audit_breach_checking">Vérification des fuites connues…</string>
     <string name="audit_breach_error">Impossible de vérifier les fuites (erreur réseau)</string>
     <string name="audit_check_now">Vérifier</string>
-    <string name="audit_breach_hint">Appuyez sur « Vérifier » pour analyser vos mots de passe contre les fuites connues.</string>
+    <string name="audit_breach_hint">Appuyez sur « Vérifier » pour chercher vos mots de passe dans les fuites connues. Seuls les cinq premiers caractères d’une empreinte sont envoyés.</string>
 
     <!-- Audit — sections & stats -->
-    <string name="audit_overview">Vue d\'ensemble</string>
-    <string name="audit_at_risk">À risque</string>
     <string name="audit_strengths">Points forts</string>
     <string name="audit_composition">Composition</string>
-    <string name="audit_completeness">Complétude</string>
     <string name="audit_activity">Activité</string>
     <string name="audit_strong_passwords">Mots de passe forts</string>
-    <string name="audit_stat_score">Score</string>
-    <string name="audit_stat_to_fix">À corriger</string>
-    <string name="audit_stat_strong">Forts</string>
-    <string name="audit_stat_unique">Uniques</string>
+    <string name="audit_stat_unique">Mots de passe uniques</string>
     <string name="audit_stat_categories">Catégories</string>
     <string name="audit_stat_favorites">Favoris</string>
-    <string name="audit_stat_no_url">Sans URL</string>
+    <string name="audit_stat_no_url">Sans site</string>
     <string name="audit_stat_no_email">Sans email</string>
-    <string name="audit_stat_added">Ajoutés (30 j)</string>
-    <string name="audit_stat_modified">Modifiés (30 j)</string>
-    <string name="audit_stat_oldest">Plus ancien</string>
+    <string name="audit_stat_added">Ajoutés depuis 30 jours</string>
+    <string name="audit_stat_modified">Modifiés depuis 30 jours</string>
+    <string name="audit_stat_oldest">Modification la plus ancienne</string>
     <string name="audit_age_days">%1$d j</string>
     <string name="audit_age_months">%1$d mois</string>
     <string name="audit_age_years">%1$d ans</string>
@@ -308,18 +234,12 @@
     <string name="biometric_key_invalidated">Données biométriques invalidées. Veuillez vous connecter avec votre mot de passe.</string>
     <string name="biometric_credential_expired">Le mot de passe maître a été changé. Veuillez vous connecter avec votre nouveau mot de passe.</string>
     <string name="biometric_lockout">Trop de tentatives biométriques échouées. Veuillez utiliser votre mot de passe.</string>
-    <string name="biometric_enabled">Déverrouillage biométrique activé</string>
-    <string name="biometric_disabled">Déverrouillage biométrique désactivé</string>
     <string name="settings_biometric">Déverrouillage biométrique</string>
     <string name="settings_favicons">Favicons des sites</string>
 
     <!-- Autofill -->
-    <string name="settings_autofill">Activer le service de remplissage automatique</string>
+    <string name="settings_autofill">Service de remplissage automatique</string>
     <string name="autofill_unlock_prompt">Déverrouiller le coffre pour le remplissage automatique</string>
-
-    <!-- Actions en masse -->
-    <string name="vault_bulk_actions">Actions</string>
-    <string name="vault_toggle_favorites">Basculer favoris</string>
 
     <!-- Gestion des clés SSH -->
     <string name="ssh_key_management_title">Clés SSH</string>
@@ -333,6 +253,8 @@
     <string name="ssh_key_name">Nom de la clé</string>
     <string name="ssh_key_type">Type de clé</string>
     <string name="ssh_key_public_key">Clé publique</string>
+    <string name="ssh_key_share_public">Partager la clé publique</string>
+    <string name="ssh_key_public_hint">Cette ligne n\'est pas un secret. Donnez-la au serveur pour autoriser ce téléphone.</string>
     <string name="ssh_key_view_public">Clé publique</string>
     <string name="ssh_key_delete_confirm">Supprimer cette clé SSH ?</string>
     <string name="ssh_key_name_required">Le nom de la clé est requis</string>
@@ -343,20 +265,247 @@
     <string name="ssh_key_manage">Gérer les clés SSH</string>
     <string name="ssh_key_none_available">Aucune clé — ajoutez-en une d\'abord</string>
 
-    <!-- Fusion de synchronisation -->
-    <string name="sync_merge_conflicts">Conflits de fusion détectés</string>
-    <string name="sync_merge_local_version">Version locale</string>
-    <string name="sync_merge_remote_version">Version distante</string>
-    <string name="sync_merge_resolve">Résoudre les conflits</string>
-    <string name="sync_merge_auto_merged">Modifications fusionnées avec succès</string>
     <string name="filter_created_since">Créé depuis</string>
     <string name="filter_modified_since">Modifié depuis</string>
     <string name="filter_created_on">Créé le</string>
     <string name="filter_modified_on">Modifié le</string>
-    <string name="vault_filter">Filtrer</string>
-    <string name="filter_title">Filtres</string>
     <string name="filter_reset">Réinitialiser</string>
     <string name="filter_dates">Dates</string>
     <string name="filter_favorites_only">Favoris</string>
-    <string name="filter_show_results">Voir %1$d résultats</string>
+
+    <!-- Synchro du coffre -->
+    <string name="settings_sftp_user_hint">Un compte dédié sur le serveur est conseillé.</string>
+    <string name="settings_sftp_remote_path_hint">Dossier sur le serveur, par exemple /coffres</string>
+    <string name="sync_details">Voir le détail de la synchro</string>
+    <string name="sync_close">Fermer</string>
+    <string name="sync_later">Décider plus tard</string>
+    <string name="sync_last_success">dernière synchro à %1$s</string>
+    <string name="sync_never">Aucune synchro réussie depuis le déverrouillage du coffre.</string>
+    <string name="sync_state_disabled">Synchro à configurer</string>
+    <string name="sync_state_up_to_date">Coffre à jour</string>
+    <string name="sync_state_pending">Synchro en attente</string>
+    <string name="sync_state_running">Synchro en cours…</string>
+    <string name="sync_state_offline">Hors ligne</string>
+    <string name="sync_state_conflicts">Choix à faire</string>
+    <string name="sync_state_error">Erreur de synchro</string>
+    <string name="sync_state_key_mismatch">Coffre différent sur le serveur</string>
+    <string name="sync_state_remote_suspect">Coffre du serveur à vérifier</string>
+    <string name="sync_state_password">Mot de passe maître changé sur un autre appareil</string>
+    <string name="sync_cause_disabled">Il manque l\'hôte, l\'utilisateur ou la clé SSH. Complétez-les dans les réglages.</string>
+    <string name="sync_cause_key_mismatch">Le coffre du serveur ne vient pas de celui-ci : sa clé de chiffrement est différente. Rien n\'a été modifié. Pour partir du coffre du serveur, copiez-le sur cet appareil comme nouveau coffre, puis importez vos entrées.</string>
+    <string name="sync_cause_network">Le serveur est injoignable. Vos modifications sont gardées ici et seront envoyées plus tard. Si vous passez par un VPN (Tailscale, par exemple), vérifiez qu\'il est actif.</string>
+    <string name="sync_cause_authentication">Le serveur a refusé la clé SSH. La synchro automatique est suspendue, car des refus répétés peuvent faire bannir votre adresse. Vérifiez l\'utilisateur et la présence de la clé publique sur le serveur, puis essayez une fois.</string>
+    <string name="sync_cause_key_missing">La clé SSH choisie n\'est plus dans le coffre, ou aucune n\'est choisie. Rien n\'a été envoyé au serveur. Choisissez une clé dans les réglages.</string>
+    <string name="sync_cause_host_key">L\'identité du serveur n\'est pas confirmée. La synchro automatique est suspendue jusqu\'à votre vérification.</string>
+    <string name="sync_cause_access_denied">Le serveur n\'autorise pas ce compte à utiliser le dossier.</string>
+    <string name="sync_cause_path_missing">Le répertoire distant n\'existe pas. Vérifiez-le dans les réglages.</string>
+    <string name="sync_cause_refused">Le serveur a refusé une opération. Rien n\'est perdu.</string>
+    <string name="sync_cause_busy">Un autre appareil est en train de synchroniser. Un nouvel essai suivra.</string>
+    <string name="sync_cause_vault_missing">Le coffre a disparu du serveur. Il est toujours complet sur cet appareil.</string>
+    <string name="sync_cause_vault_damaged">Le coffre du serveur est vide ou abîmé. Il n\'a pas été utilisé, et votre coffre d\'ici est intact.</string>
+    <string name="sync_cause_vault_too_large">Le coffre du serveur est anormalement gros. Il n\'a pas été utilisé.</string>
+    <string name="sync_cause_local_storage">Impossible de lire ou d\'écrire le coffre sur cet appareil. Vérifiez l\'espace libre et le dossier du coffre.</string>
+    <string name="sync_cause_internal">Erreur inattendue. Votre coffre d\'ici est intact.</string>
+    <string name="sync_action_host_key">Vérifier l\'identité du serveur</string>
+    <string name="sync_action_conflicts">Choisir les versions à garder</string>
+    <string name="sync_action_password">Saisir le nouveau mot de passe</string>
+    <string name="sync_action_recreate">Remettre le coffre sur le serveur</string>
+    <string name="sync_action_failed">L\'opération n\'a pas pu aboutir. Rien n\'est perdu ; réessayez.</string>
+    <string name="sync_recreate_message">Si vous l\'avez retiré exprès, ou si le serveur a été réinstallé, le coffre de cet appareil sera envoyé. Si le dossier configuré n\'est pas le bon, annulez et corrigez-le dans les réglages.</string>
+    <string name="sync_recreate_confirm">Envoyer</string>
+    <string name="sync_password_title">Mot de passe maître changé</string>
+    <string name="sync_password_message">Le mot de passe maître a été changé sur un autre appareil. Saisissez le nouveau pour l\'utiliser ici aussi.</string>
+    <string name="sync_password_field">Nouveau mot de passe maître</string>
+    <string name="sync_password_wrong">Ce n\'est pas le nouveau mot de passe.</string>
+    <string name="sync_password_confirm">L\'utiliser ici</string>
+    <string name="sync_password_keep_message">Ou gardez le mot de passe de cet appareil : il remplacera le nouveau sur le serveur et sera demandé sur les autres appareils.</string>
+    <string name="sync_password_keep">Garder le mot de passe d\'ici</string>
+    <string name="sync_password_adopted">Le nouveau mot de passe maître ouvre maintenant le coffre sur cet appareil.</string>
+    <string name="sync_password_biometric">Le déverrouillage par empreinte utilisait l\'ancien mot de passe et a été désactivé. Vous pouvez le réactiver dans les réglages.</string>
+    <string name="sync_conflicts_title">Versions à choisir</string>
+    <string name="sync_conflicts_message">Ces entrées ont changé ici et sur un autre appareil. Faites vos choix, puis appliquez-les ensemble. Une entrée sans choix, ou quitter cet écran, reporte la décision : les deux versions sont conservées.</string>
+    <string name="sync_conflicts_changed">Des entrées ont changé entre-temps. Relisez les versions ci-dessous et choisissez de nouveau ; vos autres choix sont enregistrés.</string>
+    <string name="sync_conflicts_apply">Appliquer les choix</string>
+    <string name="sync_version_local">Sur cet appareil</string>
+    <string name="sync_version_remote">Sur le serveur</string>
+    <string name="sync_deleted_local">Supprimée sur cet appareil</string>
+    <string name="sync_deleted_remote">Supprimée sur le serveur</string>
+    <string name="sync_conflicts_all_local">Tout garder de cet appareil</string>
+    <string name="sync_conflicts_all_remote">Tout prendre du serveur</string>
+    <string name="sync_conflicts_deletions_none">Aucune entrée ne sera supprimée.</string>
+    <plurals name="sync_conflicts_deletions">
+        <item quantity="one">%1$d entrée sera supprimée.</item>
+        <item quantity="many">%1$d d’entrées seront supprimées.</item>
+        <item quantity="other">%1$d entrées seront supprimées.</item>
+    </plurals>
+    <string name="sync_choose_local">Garder la version de cet appareil</string>
+    <string name="sync_choose_remote">Garder la version du serveur</string>
+    <string name="sync_choose_both">Garder les deux</string>
+    <string name="sync_choose_delete">La supprimer partout</string>
+    <string name="sync_type_password">Mot de passe</string>
+    <string name="sync_type_app">Application</string>
+    <string name="sync_type_ssh_key">Clé SSH</string>
+    <string name="sync_field_key_type">Type de clé</string>
+    <string name="sync_field_fingerprint">Empreinte</string>
+    <string name="sync_secrets_show">Afficher les secrets</string>
+    <string name="sync_secrets_hide">Masquer les secrets</string>
+    <string name="sync_private_key_hidden">Non affichée</string>
+    <string name="sync_value_yes">Oui</string>
+    <string name="sync_value_no">Non</string>
+    <string name="sync_value_empty">(vide)</string>
+    <string name="edit_received_title">Entrée changée par la synchro</string>
+    <string name="edit_received_modified">Une nouvelle version de cette entrée est arrivée d\'un autre appareil pendant votre saisie.</string>
+    <string name="edit_received_deleted">Cette entrée a été supprimée sur un autre appareil pendant votre saisie.</string>
+    <string name="edit_received_mine">Enregistrer la mienne</string>
+    <string name="edit_received_both">Garder les deux</string>
+    <string name="edit_received_theirs">Prendre la version reçue</string>
+    <string name="edit_received_recreate">Enregistrer comme nouvelle entrée</string>
+    <string name="edit_received_discard">Abandonner ma saisie</string>
+    <plurals name="sync_conflict_count">
+        <item quantity="one">%d choix à faire</item>
+        <item quantity="many">%d choix à faire</item>
+        <item quantity="other">%d choix à faire</item>
+    </plurals>
+
+    <!-- Quitter un formulaire modifié -->
+    <string name="edit_discard_title">Abandonner la saisie ?</string>
+    <string name="edit_discard_message">Vos changements ne sont pas enregistrés.</string>
+    <string name="edit_discard_confirm">Abandonner</string>
+    <string name="edit_discard_keep">Continuer</string>
+
+    <!-- Descriptions lues par TalkBack ; %1$s : nom du champ -->
+    <string name="common_back">Retour</string>
+    <string name="field_show">Afficher : %1$s</string>
+    <string name="field_hide">Masquer : %1$s</string>
+    <string name="favorite_add">Ajouter aux favoris</string>
+    <string name="favorite_remove">Retirer des favoris</string>
+
+    <!-- Fiche et saisie d'une entrée -->
+    <string name="entry_title_required">Il faut un titre pour retrouver cette entrée</string>
+    <string name="entry_category_tags">Catégorie et étiquettes</string>
+    <string name="entry_created_at">Créée le %1$s</string>
+    <string name="entry_updated_at">Modifiée le %1$s</string>
+    <string name="entry_open_site">Ouvrir le site</string>
+    <string name="entry_copied">Copié</string>
+    <string name="entry_copy_pin">Copier le code</string>
+    <string name="field_copy">Copier : %1$s</string>
+
+    <!-- Générateur -->
+    <string name="generator_new">Nouveau</string>
+    <string name="generator_shorter">Un caractère de moins</string>
+    <string name="generator_longer">Un caractère de plus</string>
+
+    <!-- Audit -->
+    <string name="audit_fix_first">À corriger d’abord</string>
+    <string name="audit_nothing_to_review">Rien à revoir</string>
+    <plurals name="audit_to_review">
+        <item quantity="one">%1$d mot de passe à revoir</item>
+        <item quantity="many">%1$d de mots de passe à revoir</item>
+        <item quantity="other">%1$d mots de passe à revoir</item>
+    </plurals>
+    <string name="audit_score">Score : %1$d/20</string>
+    <string name="audit_weak_hint">Faibles ou moyens : les plus faciles à deviner.</string>
+    <string name="audit_duplicate_hint">Le même mot de passe ouvre plusieurs comptes : une seule fuite suffit pour tous.</string>
+    <string name="audit_none">Aucun pour le moment</string>
+    <string name="audit_not_checked">non vérifié</string>
+    <string name="audit_expanded">Déplié</string>
+    <string name="audit_collapsed">Replié</string>
+
+    <!-- Déverrouillage -->
+    <string name="login_open">Ouvrir</string>
+    <string name="login_your_vault">Votre coffre</string>
+    <string name="login_first_vault">Créez votre premier coffre</string>
+    <string name="login_change_vault">Changer de coffre ou de dossier</string>
+    <string name="login_vaults">Coffres</string>
+    <string name="login_create_confirm">Créer</string>
+
+    <!-- Coffre -->
+    <string name="vault_kind_all">Tout</string>
+    <string name="vault_filter_sort">Trier et filtrer</string>
+    <plurals name="vault_filter_sort_active">
+        <item quantity="one">Trier et filtrer, %1$d filtre actif</item>
+        <item quantity="many">Trier et filtrer, %1$d de filtres actifs</item>
+        <item quantity="other">Trier et filtrer, %1$d filtres actifs</item>
+    </plurals>
+    <string name="vault_search_clear">Effacer la recherche</string>
+    <string name="vault_search_empty_for">Rien dans le coffre ne correspond à « %1$s ».</string>
+    <string name="vault_filter_empty">Aucune entrée ne correspond à ces filtres.</string>
+    <string name="vault_clear_all">Voir tout le coffre</string>
+    <plurals name="vault_count">
+        <item quantity="one">%1$d entrée</item>
+        <item quantity="many">%1$d d’entrées</item>
+        <item quantity="other">%1$d entrées</item>
+    </plurals>
+    <plurals name="vault_show_count">
+        <item quantity="one">Voir %1$d entrée</item>
+        <item quantity="many">Voir %1$d d’entrées</item>
+        <item quantity="other">Voir %1$d entrées</item>
+    </plurals>
+    <string name="vault_others">Tout le reste (%1$d)</string>
+    <string name="vault_open">Ouvrir</string>
+    <string name="vault_select">Sélectionner</string>
+    <string name="vault_is_favorite">Favori</string>
+    <string name="vault_pin_saved">Code enregistré</string>
+    <string name="vault_selection_close">Quitter la sélection</string>
+    <plurals name="vault_selected">
+        <item quantity="one">%1$d sélectionnée</item>
+        <item quantity="many">%1$d de sélectionnées</item>
+        <item quantity="other">%1$d sélectionnées</item>
+    </plurals>
+    <plurals name="vault_delete_selected">
+        <item quantity="one">Supprimer %1$d entrée sélectionnée ?</item>
+        <item quantity="many">Supprimer %1$d d’entrées sélectionnées ?</item>
+        <item quantity="other">Supprimer %1$d entrées sélectionnées ?</item>
+    </plurals>
+    <string name="sort_direction">Sens</string>
+    <string name="sort_normal">Habituel</string>
+    <string name="sort_reversed">Inversé</string>
+    <string name="sort_site">Site</string>
+    <string name="sort_created">Création</string>
+    <string name="sort_modified">Modification</string>
+    <string name="filter_date_clear">Enlever</string>
+
+    <!-- Synchro : pastille et bandeau -->
+    <string name="sync_pill_up_to_date">À jour</string>
+    <string name="sync_pill_running">En cours…</string>
+    <string name="sync_pill_pending">En attente</string>
+    <string name="sync_pill_disabled">À configurer</string>
+    <string name="sync_pill_attention">À vérifier</string>
+    <plurals name="sync_pill_conflicts">
+        <item quantity="one">%1$d choix</item>
+        <item quantity="many">%1$d choix</item>
+        <item quantity="other">%1$d choix</item>
+    </plurals>
+    <string name="sync_notice_conflicts">Des entrées ont changé ici et sur un autre appareil. Appuyez pour choisir la version à garder.</string>
+    <string name="sync_notice_attention">La synchro vous attend. Appuyez pour voir pourquoi.</string>
+    <string name="sync_notice_offline">Vos modifications restent ici et partiront plus tard.</string>
+    <string name="sync_version_newest">%1$s, la plus récente</string>
+
+    <!-- Réglages -->
+    <string name="settings_server">Serveur et clé SSH</string>
+    <string name="settings_appearance">Apparence</string>
+    <string name="settings_favicons_hint">Demandées directement à chaque site à l’enregistrement d’une entrée.</string>
+    <string name="settings_import_hint">CSV, JSON ou fichier chiffré</string>
+    <string name="settings_export_hint">Sauvegarde chiffrée, CSV ou JSON</string>
+    <string name="duration_minutes">%1$d min</string>
+    <string name="duration_seconds">%1$d s</string>
+    <plurals name="import_done">
+        <item quantity="one">%1$d entrée importée</item>
+        <item quantity="many">%1$d d’entrées importées</item>
+        <item quantity="other">%1$d entrées importées</item>
+    </plurals>
+
+    <!-- Audit : ancienneté -->
+    <plurals name="audit_old_hint">
+        <item quantity="one">Inchangés depuis plus de %1$d jour.</item>
+        <item quantity="many">Inchangés depuis plus de %1$d de jours.</item>
+        <item quantity="other">Inchangés depuis plus de %1$d jours.</item>
+    </plurals>
+
+    <!-- Changement de dossier -->
+    <plurals name="workspace_migrate_message">
+        <item quantity="one">Déplacer %1$d coffre vers le nouveau dossier ? Choisissez « Garder ici » pour le laisser dans le dossier actuel.</item>
+        <item quantity="many">Déplacer %1$d de coffres vers le nouveau dossier ? Choisissez « Garder ici » pour les laisser dans le dossier actuel.</item>
+        <item quantity="other">Déplacer %1$d coffres vers le nouveau dossier ? Choisissez « Garder ici » pour les laisser dans le dossier actuel.</item>
+    </plurals>
 </resources>

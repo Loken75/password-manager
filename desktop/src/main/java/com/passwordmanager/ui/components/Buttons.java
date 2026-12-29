@@ -1,88 +1,78 @@
 package com.passwordmanager.ui.components;
 
-import com.passwordmanager.ui.theme.DesignTokens;
+import com.formdev.flatlaf.FlatClientProperties;
 
-import javax.swing.BorderFactory;
+import javax.swing.AbstractButton;
 import javax.swing.Icon;
 import javax.swing.JButton;
-import javax.swing.JToggleButton;
 import javax.swing.Timer;
-import java.awt.Cursor;
-import java.awt.Insets;
+import java.awt.Dimension;
 
 /**
- * Factory for the design-system button variants. Corner radius and focus ring come from the
- * FlatLaf theme; this only sets the color intent. Source: docs/design-system/components.md.
+ * Les boutons de l'appli. Arrondi, marges, survol et anneau de focus viennent du thème FlatLaf : ne pas
+ * leur donner de bordure, sinon ils les perdent.
  */
 public final class Buttons {
+    private static final int DONE_MILLIS = 1400;
+
     private Buttons() {}
 
-    /** Filled accent button for the primary action. */
+    /** Action principale d'un écran : pleine, une seule par écran. */
     public static JButton primary(String text) {
-        JButton b = new JButton(text);
-        b.setBackground(DesignTokens.accent());
-        b.setForeground(DesignTokens.onAccent());
-        b.setFocusPainted(false);
-        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        b.setBorder(BorderFactory.createEmptyBorder(8, 18, 8, 18));
-        return b;
+        JButton button = new JButton(text);
+        button.putClientProperty(FlatClientProperties.STYLE_CLASS, "primary");
+        return button;
     }
 
-    /** Tonal (secondary) button on an accent-container surface. */
-    public static JButton tonal(String text) {
-        JButton b = new JButton(text);
-        b.setBackground(DesignTokens.accentContainer());
-        b.setForeground(DesignTokens.onAccentContainer());
-        b.setFocusPainted(false);
-        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        b.setBorder(BorderFactory.createEmptyBorder(8, 18, 8, 18));
-        return b;
+    /** Action secondaire sans cadre, au texte coloré. */
+    public static JButton link(String text, Icon icon) {
+        JButton button = flat(new JButton(text, icon));
+        button.putClientProperty(FlatClientProperties.STYLE_CLASS, "link");
+        return button;
     }
 
-    /** Borderless icon button (e.g. the sort control that opens a menu). */
+    /** Icône seule ; {@code tooltip} est aussi son nom pour les lecteurs d'écran. */
     public static JButton icon(Icon icon, String tooltip) {
-        JButton b = new JButton(icon);
-        b.setToolTipText(tooltip);
-        b.setForeground(DesignTokens.onSurfaceFaint());
-        b.setContentAreaFilled(false);
-        b.setBorderPainted(false);
-        b.setFocusPainted(false);
-        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        b.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
-        return b;
+        JButton button = flat(new JButton(icon));
+        name(button, tooltip);
+        return button;
     }
 
-    /** Borderless icon toggle button (e.g. the filter control that reveals the filter panel). */
-    public static JToggleButton iconToggle(Icon icon, String tooltip) {
-        JToggleButton b = new JToggleButton(icon);
-        b.setToolTipText(tooltip);
-        b.setForeground(DesignTokens.onSurfaceFaint());
-        b.setContentAreaFilled(false);
-        b.setBorderPainted(false);
-        b.setFocusPainted(false);
-        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        b.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
-        // Tint when active so the toggle state is legible without a filled background.
-        b.addChangeListener(e ->
-            b.setForeground(b.isSelected() ? DesignTokens.accent() : DesignTokens.onSurfaceFaint()));
-        return b;
+    public static javax.swing.JToggleButton iconToggle(Icon icon, String tooltip) {
+        javax.swing.JToggleButton button = flat(new javax.swing.JToggleButton(icon));
+        name(button, tooltip);
+        return button;
     }
 
-    /**
-     * Small "Copy" button that runs {@code onCopy} then briefly shows a "Copied ✓" confirmation
-     * before reverting — the immediate-feedback pattern expected of password managers.
-     */
     public static JButton copyButton(String label, String doneLabel, Runnable onCopy) {
-        JButton b = new JButton(label);
-        b.setMargin(new Insets(2, 8, 2, 8));
-        b.setFocusPainted(false);
-        b.addActionListener(e -> {
+        return copyButton(label, doneLabel, label, onCopy);
+    }
+
+    static void name(AbstractButton button, String tooltip) {
+        button.setToolTipText(tooltip);
+        button.getAccessibleContext().setAccessibleName(tooltip);
+    }
+
+    static <T extends AbstractButton> T flat(T button) {
+        button.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_TOOLBAR_BUTTON);
+        return button;
+    }
+
+    /** « Copier », qui dit « Copié » un instant. Sa largeur ne bouge pas. */
+    public static JButton copyButton(String label, String doneLabel, String accessibleName, Runnable onCopy) {
+        JButton button = link(doneLabel, new LineIcon(LineIcon.Glyph.COPY));
+        int done = button.getPreferredSize().width;
+        button.setText(label);
+        Dimension size = button.getPreferredSize();
+        button.setPreferredSize(new Dimension(Math.max(done, size.width), size.height));
+        button.getAccessibleContext().setAccessibleName(accessibleName);
+        Timer back = new Timer(DONE_MILLIS, e -> button.setText(label));
+        back.setRepeats(false);
+        button.addActionListener(e -> {
             onCopy.run();
-            b.setText(doneLabel);
-            Timer t = new Timer(1400, a -> b.setText(label));
-            t.setRepeats(false);
-            t.start();
+            button.setText(doneLabel);
+            back.restart();
         });
-        return b;
+        return button;
     }
 }

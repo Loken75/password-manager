@@ -56,11 +56,15 @@ Consequences that affect almost every change:
 ### Vault model & service layer
 
 All entry types extend the abstract `vault/VaultItem` (id, title, notes, favorite, timestamps, **soft-delete tombstone** fields). Three concrete types: `PasswordEntry`, `AppEntry` (PIN), `SshKeyEntry`. CRUD goes through `BaseVaultService<T extends VaultItem>` subclasses: `PasswordService`, `AppService`, `SshKeyService` (the older `VaultService` is the password-specific service). Key conventions:
-- **Deletes are soft** — `deleteEntry` marks a tombstone (kept for sync propagation), purged after merge via `purgeTombstones`. Don't hard-remove entries.
+- **Deletes are soft** — `deleteEntry` marks a tombstone (kept so that sync propagates the deletion). Don't hard-remove entries: for sync, a missing entry is not a deletion.
 - `Vault.getEntries()/getCategories()/getSettings()` return **unmodifiable views**; mutate only through the `*Mutable()` accessors. `Vault.ensureInitialized()` guarantees non-null collections after Gson deserialization.
 - Sensitive getters (`PasswordEntry.getPassword()`, `AppEntry.getPin()`, `SshKeyEntry.getPrivateKey()`) return **defensive clones of `char[]`/`byte[]`**; secrets are never `String`. Wipe with `util/SecureWiper`. Every `VaultItem` implements `wipe()`.
 
-Import/export is delegated out of `VaultManager` to `VaultImporter`/`VaultExporter` (CSV is RFC 4180 compliant with a `type` column; SSH keys only in JSON/.enc, not CSV). Filtering is in `EntryFilter`. Generic bidirectional sync merge is `sync/EntryMerger` (shared by both clients). The sync orchestration **engine** (`sync/SyncService`, `LocalRepository`, the `*SyncRepository` interfaces, `ConflictStrategy`) also lives in `:core`: desktop builds it via `DesktopSyncFactory`, while Android keeps an equivalent inline implementation in `VaultListViewModel` (documented duplication). Vault JSON (de)serialization uses a bespoke `vault/VaultJsonCodec` (not Gson for the vault body) so password/PIN/SSH-key secrets stay `char[]` end-to-end on save/load.
+Import/export is delegated out of `VaultManager` to `VaultImporter`/`VaultExporter` (CSV is RFC 4180 compliant with a `type` column; SSH keys only in JSON/.enc, not CSV). Filtering is in `EntryFilter`. Importing a `.enc` file goes through `sync/EntryImporter` in both clients: it never overwrites (identical entry skipped, different version added beside it, today's date, tombstones not imported).
+
+Sync has a **single engine**, in `:core` and used by both clients: `sync/SyncEngine` (one run, conflicts, master-password change), `SyncScheduler` (when to run), `ThreeWayMerger` (pure base/local/remote merge per entry), `RemoteVaultWriter` (server lock + atomic replace) and `SyncStateStore` (device-private state, sealed with the DEK, never in the working folder). Also there: `EntryEdit` (form working copy checked against the vault on save, both clients), `EntryType`/`EntryField` (comparable fields) and `ConnectionTest`. It never resolves a conflict on its own: the user picks through `ConflictStrategy`. Each client supplies a `RemoteVaultRepository` (SFTP), a `VaultThread` and its session wiring: `DesktopSync` on desktop, `SyncManager` on Android. See `docs/TECHNICAL.md` section 8.
+
+Vault JSON (de)serialization uses a bespoke `vault/VaultJsonCodec` (not Gson for the vault body) so password/PIN/SSH-key secrets stay `char[]` end-to-end on save/load.
 
 ### Config & storage abstraction
 
@@ -74,8 +78,8 @@ Three `:core` services reach the network — relevant for offline behavior, priv
 
 ### Client structure
 
-- **Desktop** (`desktop/src/main/java/com/passwordmanager/`): Swing UI under `ui/` (`LoginFrame`, `MainFrame`, the per-tab `CoffrePasswordsPanel`/`CoffreAppsPanel`/`CoffreSshPanel`/`CoffreSettingsPanel`, dialogs, `SecureClipboard`, plus `ui/theme/` token-derived FlatLaf theming and reusable `ui/components/` from the calm UI redesign), `i18n/LanguageManager` for localization, sync under `sync/` (`SFTPRepository` JSch client + `DesktopSyncFactory`; the orchestration engine itself lives in `:core`). Entry point `Main.java`.
-- **Android** (`android/src/main/kotlin/com/passwordmanager/android/`): MVVM + Compose. `data/` wraps `:core` (`AndroidVaultRepository`, `SessionHolder`, `BiometricHelper`, repositories, plus `SshHostKeyStore`/`SftpHostKeyVerifier` for SFTP host-key pinning); `di/AppModule.kt` is the single Hilt module; `ui/<feature>/` holds screens + ViewModels; `autofill/` is the Autofill API service. ViewModels wipe secrets in `onCleared()`.
+- **Desktop** (`desktop/src/main/java/com/passwordmanager/`): Swing UI under `ui/` (`LoginFrame`, `MainFrame`, the per-tab `CoffrePasswordsPanel`/`CoffreAppsPanel`/`CoffreSshPanel`/`CoffreSettingsPanel`, dialogs, `SecureClipboard`, plus `ui/theme/` token-derived FlatLaf theming and reusable `ui/components/` from the calm UI redesign), `i18n/LanguageManager` for localization, sync under `sync/` (`DesktopSync` wires the `:core` engine to the session, `SFTPRepository` is the JSch client, `KnownHosts`). Entry point `Main.java`.
+- **Android** (`android/src/main/kotlin/com/passwordmanager/android/`): MVVM + Compose. `data/` wraps `:core` (`AndroidVaultRepository`, `SessionHolder`, `BiometricHelper`, repositories, plus `SshHostKeyStore`/`SftpHostKeyVerifier` for SFTP host-key pinning, `AndroidSftpRepository` as the JSch client); `sync/` wires the `:core` engine to the session (`SyncManager`, `SessionGuard`, `SftpSyncSource`); `di/AppModule.kt` is the single Hilt module; `ui/<feature>/` holds screens + ViewModels; `autofill/` is the Autofill API service. ViewModels wipe secrets in `onCleared()`.
 
 Both clients keep secrets in `char[]`, clear the clipboard on a timer/lock, and authenticate SFTP by SSH key only. Thread-safety is explicit: all access to a `Vault`'s shared collections — the `*Service` CRUD, `Vault`'s own mutators, and save-time serialization in `VaultManager.saveVault` — synchronizes on the **single `Vault` monitor** (`synchronized (vault)`); session state is `@Volatile`/`volatile`. Preserve this when editing those paths — don't reintroduce a second monitor. On desktop, blocking crypto/I/O (PBKDF2, file reads) runs off the Swing EDT via `ui/BackgroundTask`; keep live-vault access on the EDT so it stays serialized with the sync-merge path.
 
@@ -84,3 +88,20 @@ Both clients keep secrets in `char[]`, clear the clipboard on a timer/lock, and 
 - Match the existing security posture: secrets as `char[]`/`byte[]` (never `String`), defensive copies on sensitive getters, explicit wiping, soft-delete tombstones, unmodifiable collection views. These are load-bearing, not stylistic.
 - A change to vault behavior usually needs to land in `:core` and be surfaced in **both** clients (the README feature-parity table tracks desktop vs Android gaps).
 - Known open issues and planned work are tracked in `docs/TODO.md` (untracked, French).
+- Choix arrêtés par l'utilisateur : `docs/DECISIONS.md`, à lire avant de proposer un changement.
+
+## Shared crypto library (depuis le 2026-09-11)
+
+Les primitives AES-256-GCM, PBKDF2 et DEK/KEK vivent dans la bibliothèque Loken314r-vault-crypto
+(`com.loken:loken314r-vault-crypto`, paquets `com.loken.vaultcrypto`). `KeyDerivation` et `CryptoService` de `:core`
+n'en sont que des façades : elles gardent l'API et les exceptions vérifiées du module. Le format de coffre est
+inchangé, figé par le `KnownAnswerTest` de la bibliothèque.
+
+- Sources : `D:\Projets\Développement\commun\bibliotheques\vault-crypto` sous Windows,
+  `/var/mnt/data/Projets/Développement/commun/bibliotheques/vault-crypto` sous Linux.
+- Résolution : `depot-maven/`, dépôt Maven de fichiers versionné ici et déclaré dans `settings.gradle.kts`, réservé à
+  cet artefact. Le build et la CI n'utilisent pas `~/.m2`.
+- Changer une primitive : modifier la bibliothèque, monter sa `version`, y lancer `./gradlew publishToMavenLocal`,
+  copier les quatre fichiers (JAR, JAR de sources, `.pom`, `.module`) de `~/.m2` vers `depot-maven/` au même chemin,
+  puis monter la version dans `core/build.gradle.kts`. Ne jamais remplacer le contenu d'une version existante.
+- Ce dépôt est public : le JAR et ses sources le sont donc aussi.

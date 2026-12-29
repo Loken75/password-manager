@@ -6,8 +6,14 @@ import com.passwordmanager.android.data.ConfigRepository
 import com.passwordmanager.android.data.FaviconCache
 import com.passwordmanager.android.data.FaviconRepository
 import com.passwordmanager.android.data.SessionHolder
+import com.passwordmanager.crypto.PasswordGenerator
+import com.passwordmanager.sync.EntryEdit
+import com.passwordmanager.sync.EntryType
 import com.passwordmanager.util.FaviconService
+import com.passwordmanager.util.SecureWiper
+import com.passwordmanager.vault.AppEntry
 import com.passwordmanager.vault.PasswordEntry
+import com.passwordmanager.vault.VaultItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,10 +22,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** Formulaire des deux types. Une application n'utilise que titre, identifiant, code et notes. */
 data class EntryEditUiState(
+    val type: EntryType = EntryType.PASSWORD,
     val title: String = "",
     val username: String = "",
     val email: String = "",
+    /** Mot de passe, ou code d'une application. */
     val password: String = "",
     val url: String = "",
     val notes: String = "",
@@ -28,8 +37,14 @@ data class EntryEditUiState(
     val categories: List<String> = emptyList(),
     val favorite: Boolean = false,
     val isNew: Boolean = true,
-    val error: String? = null
-)
+    val error: String? = null,
+    /** La synchro a changé cette entrée depuis l'ouverture : demander avant d'enregistrer. */
+    val received: EntryEdit.Change? = null
+) {
+    /** Même saisie, sans compter le type choisi ni ce que l'écran affiche autour. */
+    fun sameInput(other: EntryEditUiState): Boolean =
+        copy(type = other.type, error = other.error, received = other.received, categories = other.categories) == other
+}
 
 @HiltViewModel
 class EntryEditViewModel @Inject constructor(
@@ -42,40 +57,86 @@ class EntryEditViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(EntryEditUiState())
     val uiState: StateFlow<EntryEditUiState> = _uiState.asStateFlow()
 
-    private var existingEntryId: String? = null
     private var isLoaded = false
 
-    fun loadEntry(entryId: String?) {
+    /** Le formulaire tel qu'ouvert, pour savoir s'il y a une saisie à perdre. */
+    private var opened = EntryEditUiState()
+
+    /** Entrée ouverte ; `null` pour une nouvelle. La saisie n'y est versée qu'à l'enregistrement. */
+    private var edit: EntryEdit<out VaultItem>? = null
+
+    /** [newType] : type proposé si [entryId] est `null`. */
+    fun loadEntry(entryId: String?, newType: EntryType = EntryType.PASSWORD) {
         if (isLoaded) return
         isLoaded = true
 
-        val vault = sessionHolder.vault ?: return
-        val categories = vault.categories.sorted()
-
-        if (entryId != null) {
-            val entry = sessionHolder.vaultService?.search("")?.find { it.id == entryId }
-            if (entry != null) {
-                existingEntryId = entryId
-                _uiState.value = EntryEditUiState(
-                    title = entry.title ?: "",
-                    username = entry.username ?: "",
-                    email = entry.email ?: "",
-                    password = entry.password?.let { String(it) } ?: "",
-                    url = entry.url ?: "",
-                    notes = entry.notes ?: "",
-                    category = entry.category ?: "",
-                    tags = entry.tags?.joinToString(", ") ?: "",
-                    categories = categories,
-                    favorite = entry.isFavorite,
-                    isNew = false
-                )
-                return
-            }
-        }
-        _uiState.value = EntryEditUiState(
+        val service = sessionHolder.vaultService ?: return
+        val categories = service.vault.categories.sorted()
+        edit = entryId?.let { EntryEdit.open(service.passwordService, it) ?: EntryEdit.open(service.appService, it) }
+        _uiState.value = edit?.let { formOf(it.draft, categories) } ?: EntryEditUiState(
+            type = newType,
             categories = categories,
             category = categories.find { it.equals("Other", ignoreCase = true) || it.equals("Autre", ignoreCase = true) } ?: categories.lastOrNull() ?: ""
         )
+        opened = _uiState.value
+    }
+
+    private fun formOf(entry: VaultItem, categories: List<String>): EntryEditUiState {
+        val type = EntryType.of(entry)
+        val secret = type.copySecret(entry)
+        val form = EntryEditUiState(
+            type = type,
+            title = entry.title ?: "",
+            password = secret?.let { String(it) } ?: "",
+            notes = entry.notes ?: "",
+            categories = categories,
+            favorite = entry.isFavorite,
+            isNew = false
+        )
+        SecureWiper.wipe(secret)
+        return when (entry) {
+            is PasswordEntry -> form.copy(
+                username = entry.username ?: "",
+                email = entry.email ?: "",
+                url = entry.url ?: "",
+                category = entry.category ?: "",
+                tags = entry.tags?.joinToString(", ") ?: ""
+            )
+            is AppEntry -> form.copy(username = entry.username ?: "")
+            else -> form
+        }
+    }
+
+    private fun fill(entry: VaultItem, state: EntryEditUiState) {
+        val secret = state.password.toCharArray()
+        entry.title = state.title
+        entry.notes = state.notes
+        entry.isFavorite = state.favorite
+        when (entry) {
+            is PasswordEntry -> {
+                entry.username = state.username
+                entry.email = state.email
+                entry.password = secret
+                entry.url = state.url
+                entry.category = state.category
+                entry.tags = state.tags.split(",").map { it.trim() }.filter { it.isNotBlank() }
+            }
+            is AppEntry -> {
+                entry.username = state.username
+                entry.pin = secret
+            }
+        }
+        SecureWiper.wipe(secret)
+    }
+
+    /** Pour une nouvelle entrée seulement. Ce qui est déjà tapé reste, même si l'autre type le cache. */
+    fun setType(type: EntryType) = _uiState.update { if (it.isNew) it.copy(type = type) else it }
+
+    /** Code de 4 à 6 chiffres. */
+    fun generatePin() {
+        val pin = PasswordGenerator.generatePin()
+        _uiState.update { it.copy(password = String(pin)) }
+        SecureWiper.wipe(pin)
     }
 
     fun updateTitle(value: String) = _uiState.update { it.copy(title = value, error = null) }
@@ -95,9 +156,43 @@ class EntryEditViewModel @Inject constructor(
     override fun onCleared() {
         super.onCleared()
         _uiState.update { it.copy(password = "") }
+        opened = EntryEditUiState()
+        edit?.close()
     }
 
-    fun save(): Boolean {
+    /** Vrai si quitter perdrait une saisie. */
+    fun isEdited(state: EntryEditUiState): Boolean = !state.sameInput(opened)
+
+    // --- Réponses à [EntryEditUiState.received] ---
+
+    fun dismissReceived() = _uiState.update { it.copy(received = null) }
+
+    /** Remplace la version reçue. Si elle a encore changé depuis la question, redemande. */
+    fun keepMine(): Boolean {
+        edit?.acknowledge()
+        dismissReceived()
+        return save()
+    }
+
+    /** Enregistre la saisie comme nouvelle entrée, à côté de la version reçue ou supprimée. */
+    fun keepBoth(): Boolean {
+        dismissReceived()
+        return save(asNew = true)
+    }
+
+    /** Abandonne la saisie pour la version reçue. `false` si l'entrée n'existe plus. */
+    fun useReceived(): Boolean {
+        val current = edit ?: return false
+        dismissReceived()
+        if (!current.reload()) return false
+        _uiState.value = formOf(current.draft, _uiState.value.categories)
+        opened = _uiState.value
+        return true
+    }
+
+    fun save(): Boolean = save(asNew = false)
+
+    private fun save(asNew: Boolean): Boolean {
         val state = _uiState.value
         if (state.title.isBlank()) {
             _uiState.update { it.copy(error = "title_required") }
@@ -105,39 +200,25 @@ class EntryEditViewModel @Inject constructor(
         }
 
         val service = sessionHolder.vaultService ?: return false
-        val tags = state.tags.split(",").map { it.trim() }.filter { it.isNotBlank() }
-
-        if (existingEntryId != null) {
-            // Update existing entry
-            val existing = service.search("").find { it.id == existingEntryId } ?: return false
-            existing.title = state.title
-            existing.username = state.username
-            existing.email = state.email
-            existing.password = state.password.toCharArray()
-            existing.url = state.url
-            existing.notes = state.notes
-            existing.category = state.category
-            existing.tags = tags
-            existing.isFavorite = state.favorite
-            service.updateEntry(existing)
+        val current = edit
+        if (current == null) {
+            if (state.type == EntryType.APP) service.appService.addEntry(AppEntry().also { fill(it, state) })
+            else service.passwordService.addEntry(PasswordEntry().also { fill(it, state) })
         } else {
-            // New entry
-            val entry = PasswordEntry(
-                state.title,
-                state.username,
-                state.email,
-                state.password.toCharArray(),
-                state.url,
-                state.notes,
-                state.category,
-                tags
-            )
-            entry.isFavorite = state.favorite
-            service.addEntry(entry)
+            fill(current.draft, state)
+            if (asNew) {
+                current.saveAsNew()
+            } else {
+                val change = current.saveIfUnchanged()
+                if (change != EntryEdit.Change.NONE) {
+                    _uiState.update { it.copy(received = change) }
+                    return false
+                }
+            }
         }
 
         sessionHolder.save()
-        warmFavicon(state.url)
+        if (state.type == EntryType.PASSWORD) warmFavicon(state.url)
         return true
     }
 

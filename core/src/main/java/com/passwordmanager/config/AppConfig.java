@@ -23,6 +23,7 @@ public class AppConfig {
     private int autoLockMinutes = 15;
     private int clipboardClearSeconds = 30;
     private ThemeMode theme = ThemeMode.LIGHT;
+    private EntryDisplay entryDisplay = EntryDisplay.LIST;
     // Whether the app may fetch website favicons over the network. Default on;
     // when off, no favicon is fetched or shown (privacy: zero outbound requests).
     private boolean faviconsEnabled = true;
@@ -121,6 +122,11 @@ public class AppConfig {
     public int getClipboardClearSeconds() { return clipboardClearSeconds; }
     public void setClipboardClearSeconds(int clipboardClearSeconds) {
         this.clipboardClearSeconds = Math.max(5, Math.min(clipboardClearSeconds, 120));
+    }
+
+    public EntryDisplay getEntryDisplay() { return entryDisplay; }
+    public void setEntryDisplay(EntryDisplay entryDisplay) {
+        this.entryDisplay = entryDisplay != null ? entryDisplay : EntryDisplay.LIST;
     }
 
     public ThemeMode getTheme() { return theme; }

@@ -4,7 +4,6 @@ import com.passwordmanager.util.DateUtils;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Iterator;
 import java.util.List;
 
 /**
@@ -46,7 +45,7 @@ public abstract class BaseVaultService<T extends VaultItem> {
             for (int i = 0; i < list.size(); i++) {
                 if (list.get(i).getId().equals(updated.getId())) {
                     T old = list.get(i);
-                    updated.setUpdatedAt(DateUtils.getCurrentTimestamp());
+                    updated.setUpdatedAt(DateUtils.nextTimestamp(old.getUpdatedAt()));
                     list.set(i, updated);
                     if (old != updated) {
                         old.wipe();
@@ -62,7 +61,7 @@ public abstract class BaseVaultService<T extends VaultItem> {
     /**
      * Soft-deletes an entry by marking it as a tombstone.
      * The entry remains in the list for sync propagation but is hidden from UI.
-     * Tombstones are purged after sync merge via {@link #purgeTombstones(int)}.
+     * Tombstones are never removed: a device that was away for long must still learn of the deletion.
      */
     public boolean deleteEntry(String entryId) {
         if (entryId == null) return false;
@@ -76,35 +75,6 @@ public abstract class BaseVaultService<T extends VaultItem> {
                 }
             }
             return false;
-        }
-    }
-
-    /**
-     * Permanently removes tombstones older than the specified number of days.
-     * Should be called after a successful sync merge.
-     */
-    public int purgeTombstones(int maxAgeDays) {
-        synchronized (vault) {
-            long threshold = System.currentTimeMillis() - ((long) maxAgeDays * 24 * 60 * 60 * 1000);
-            int count = 0;
-            Iterator<T> it = getMutableList().iterator();
-            while (it.hasNext()) {
-                T entry = it.next();
-                if (entry.isDeleted() && entry.getDeletedAt() != null) {
-                    try {
-                        java.util.Date d = DateUtils.parseTimestamp(entry.getDeletedAt());
-                        if (d.getTime() < threshold) {
-                            it.remove();
-                            count++;
-                        }
-                    } catch (Exception ignored) {
-                        // Unparseable date: remove stale tombstone
-                        it.remove();
-                        count++;
-                    }
-                }
-            }
-            return count;
         }
     }
 
@@ -153,7 +123,7 @@ public abstract class BaseVaultService<T extends VaultItem> {
             for (T entry : getMutableList()) {
                 if (entry.getId().equals(entryId)) {
                     entry.setFavorite(!entry.isFavorite());
-                    entry.setUpdatedAt(DateUtils.getCurrentTimestamp());
+                    entry.setUpdatedAt(DateUtils.nextTimestamp(entry.getUpdatedAt()));
                     vault.setUpdatedAt(DateUtils.getCurrentTimestamp());
                     return true;
                 }
@@ -169,7 +139,7 @@ public abstract class BaseVaultService<T extends VaultItem> {
             for (T entry : getMutableList()) {
                 if (idSet.contains(entry.getId())) {
                     entry.setFavorite(favorite);
-                    entry.setUpdatedAt(DateUtils.getCurrentTimestamp());
+                    entry.setUpdatedAt(DateUtils.nextTimestamp(entry.getUpdatedAt()));
                     count++;
                 }
             }

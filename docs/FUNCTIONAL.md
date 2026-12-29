@@ -107,7 +107,7 @@ Prerequis : Android SDK (API 35), JDK 17+
 
 Au premier lancement, aucun coffre n'existe. Vous devez en creer un :
 
-1. Cliquez sur **Creer un coffre** (a droite du bouton Connexion)
+1. Cliquez sur **Creer un coffre**
 2. Saisissez un nom d'utilisateur
    - Caracteres autorises : lettres, chiffres et underscores (`_`)
 3. Choisissez un **mot de passe maitre** respectant les exigences :
@@ -120,7 +120,7 @@ Au premier lancement, aucun coffre n'existe. Vous devez en creer un :
 4. Confirmez le mot de passe
 5. Validez la creation
 
-Une case a cocher **Afficher le mot de passe** permet de verifier la saisie lors de la creation.
+L'œil dans le champ permet de verifier la saisie. Sur desktop, ce qui manque est écrit sous le champ concerné.
 
 > **Attention** : en cas d'oubli du mot de passe maitre, aucune recuperation n'est possible. Le chiffrement utilise (AES-256-GCM) rend les donnees definitivement inaccessibles sans ce mot de passe.
 
@@ -133,11 +133,11 @@ L'ecran de connexion propose les actions suivantes :
 | Action | Description |
 |--------|-------------|
 | Selectionner un utilisateur | Liste deroulante des utilisateurs existants |
-| Saisir le mot de passe maitre | Champ masque, valider avec le bouton **Connexion** ou la touche **Entree** |
+| Saisir le mot de passe maitre | Champ masque, valider avec le bouton **Ouvrir le coffre** (desktop) ou **Connexion** (Android), ou la touche **Entree** |
 | Deverrouiller par empreinte (Android) | Bouton empreinte affiche si la biometrie est activee pour l'utilisateur. Se declenche automatiquement a la selection de l'utilisateur |
-| Afficher / masquer le mot de passe | Case a cocher pour verifier la saisie |
+| Afficher / masquer le mot de passe | Œil dans le champ, pour verifier la saisie |
 | Choisir le dossier de travail | Selecteur du repertoire des coffres (voir [4.1](#41-dossier-de-travail-workspace)) |
-| Creer un coffre | Bouton a droite du bouton **Connexion** |
+| Creer un coffre | Lien en bas de l'écran (desktop), bouton a droite de **Connexion** (Android) |
 | Changer la langue | Selecteur Francais / English en bas de l'ecran (effet immediat) |
 | Mise a jour disponible | Detectee automatiquement a l'ouverture de l'ecran ; un dialog s'affiche et une icone reste accessible en haut a droite (voir [19](#19-verification-des-mises-a-jour)) |
 
@@ -149,7 +149,7 @@ Apres **3 tentatives echouees consecutives** pour un meme utilisateur, le formul
 
 L'application permet de choisir le **dossier ou sont lus et ecrits les coffres** (modele « workspace » a la Obsidian). Ce choix est **global et pre-connexion** : le selecteur de dossier figure sur l'ecran de connexion.
 
-- **Desktop** : une liste deroulante des dossiers recents et un bouton `...` (selecteur de dossier). Au changement, l'application valide l'acces en ecriture, re-scanne les utilisateurs presents et propose de **deplacer** les coffres existants (`vault_*.enc`, `.bak`, `.sync_meta`, `.pending`) vers le nouvel emplacement. Le dossier courant peut aussi etre change via **Parametres > onglet General > Dossier de travail > Changer…** : l'operation deconnecte et renvoie a l'ecran de connexion (jamais de changement a chaud). Les huit derniers dossiers utilises sont memorises.
+- **Desktop** : une liste deroulante des dossiers recents et un bouton dossier (selecteur). Au changement, l'application valide l'acces en ecriture, re-scanne les utilisateurs presents et propose de **deplacer** les coffres existants (`vault_*.enc`, `.bak`, `.sync_meta`, `.pending`) vers le nouvel emplacement. Le dossier courant peut aussi etre change via **Réglages > Général > Dossier de travail > Changer…** : l'operation deconnecte et renvoie a l'ecran de connexion (jamais de changement a chaud). Les huit derniers dossiers utilises sont memorises.
 - **Android** : le dossier est choisi via le **Storage Access Framework (SAF)**. Le coffre devient alors visible dans les explorateurs de fichiers et **survit a la desinstallation** de l'application. Par defaut, le stockage interne de l'application est utilise. Si la permission sur le dossier choisi est revoquee, l'application retombe sur l'ecran de choix de dossier.
 
 La confidentialite du coffre reste assuree par le chiffrement AES-256-GCM, y compris lorsque le coffre est place hors du bac a sable de l'application.
@@ -160,55 +160,55 @@ La confidentialite du coffre reste assuree par le chiffrement AES-256-GCM, y com
 
 ### Desktop
 
-Apres connexion, l'interface desktop se compose de :
+La fenêtre a une barre de menus, une recherche en haut, une colonne à gauche et la page ouverte au milieu.
 
-### 5.1. Barre de menus (fenetre)
+### 5.1. Barre de menus et recherche
 
-| Menu | Sous-menus |
+| Menu | Contenu |
 |------|-----------|
-| **Fichier** | Importer..., Exporter..., --- , Deconnexion, Quitter |
-| **Edition** | Changer le mot de passe maitre |
-| **Outils** | Synchroniser maintenant (mode distant), Generateur de mots de passe |
-| **Aide** | A propos |
+| **Fichier** | Importer, Exporter, Verrouiller, Quitter |
+| **Édition** | Nouvelle entrée, Modifier, Dupliquer, Favori, Supprimer, copies, Rechercher, Actualiser |
+| **Outils** | Synchroniser maintenant (mode distant), Générateur, Changer le mot de passe maître |
+| **Aide** | À propos |
 
-### 5.2. Barre laterale de navigation
+Les raccourcis sont écrits dans les menus et dans les bulles des boutons (voir [18](#18-raccourcis-clavier)). La
+recherche vaut pour toute la rubrique ouverte. À droite, un cadenas verrouille le coffre ; à côté, un court message
+confirme une copie faite au clavier.
 
-Une barre laterale gauche intitulee **NAVIGATION** liste les pages : **Mots de passe**, **Applications**, **Audit**, **Parametres** (la page active est surlignee). Les **cles SSH** et la **gestion des categories** sont des onglets de la page **Parametres**.
+### 5.2. Colonne de gauche
 
-### 5.3. Page courante (liste + details)
+- **Tout**, **Favoris**, **Mots de passe**, **Applications**, **Clés SSH**, avec le nombre d'entrées de chaque rubrique.
+- Les **catégories**, avec leur nombre de mots de passe.
+- **Audit** et **Réglages**.
+- L'état de la synchronisation, tout en bas : un clic ouvre ce qu'il y a à faire (voir 14.3).
 
-Chaque page d'entrees (**Mots de passe**, **Applications**) presente en haut une barre de controle :
+### 5.3. Affichages Liste et Tableau
 
-- une **barre de recherche** en temps reel ;
-- une icone **tri** ouvrant un menu (sens croissant/decroissant + critere : titre, identifiant, email, site, categorie, force, date de creation, date de modification) ;
-- une icone **filtres** revelant un panneau de **chips multi-selection** (favoris, categories, force, dates) — aucun chip selectionne = tout est affiche ;
-- un bouton **"+ Nouvelle entree"**.
+Le choix se fait dans **Réglages > Général > Affichage** et s'applique tout de suite. Recherche, tri, filtres et
+sélection sont gardés.
 
-Sur la page **Mots de passe** s'ajoutent un **tableau de bord** (cartes **Entrees / Favoris / Securite** sur 20, calculees sur l'ensemble du coffre) et une rangee **"Recemment utilises"** (entrees recemment copiees ou modifiees).
+- **Liste** (par défaut) : les entrées au milieu, le détail à droite. Les favoris viennent en premier.
+- **Tableau** : une ligne par entrée, un aperçu en bas. Un clic sur un titre de colonne trie, un second inverse. La case
+  coche l'entrée pour une action en lot, l'étoile la met en favori, l'icône de la colonne Secret copie. L'ordre est
+  exactement celui de la colonne triée.
 
-La zone principale est une **liste de cartes** (favicon ou avatar, titre, sous-titre, badge de force pour les mots de passe, etoile favori) accompagnee d'un **panneau de details** a droite. La liste se parcourt a la souris ou **au clavier** (fleches Haut/Bas, Entree pour modifier ; anneau de focus visible). La **selection multiple** (Ctrl+clic, Maj+clic) fait apparaitre un menu **"Actions..."** en masse. Le panneau de details propose des boutons **Copier** (avec confirmation "Copie ✓") adaptes au type d'entree.
-
-La page **Applications** suit la meme disposition (sans categorie ni force). Les **cles SSH** disposent de la meme liste + details, mais dans l'onglet **Parametres > Cles SSH**.
-
-### 5.4. Barre de statut
-
-Affiche en bas de la fenetre :
-- Le statut de synchronisation (Mode local, Synchronise, Erreur, etc.)
-- Le nom de l'utilisateur connecte
-- Le nombre total d'entrees (mis a jour dynamiquement apres chaque ajout, modification, suppression ou import)
+Les deux ont le bouton **Ajouter**, le tri et les filtres (favoris, force, catégories, dates). Une liste vide dit si
+c'est la rubrique qui est vide ou la recherche qui ne trouve rien.
 
 ### Android
 
-Apres connexion, l'interface Android se compose de :
+Apres connexion, l'interface Android se compose de quatre onglets en bas de l'ecran : **Coffre**, **Generateur**, **Audit** et **Reglages**. L'onglet Coffre comprend :
 
-- **TopAppBar** avec un **selecteur de page deroulant** (**Mots de passe** / **Applications**), icone de recherche, tri, filtres et menu overflow (importer..., exporter..., synchroniser (desactive en mode local)) — le menu overflow est disponible sur les **deux** pages
-- **HorizontalPager** : on bascule entre **Mots de passe** et **Applications** par swipe horizontal ou via le selecteur de page de la TopAppBar
-- **Filtres** (feuille du bas, appliques en direct) : **multi-selection** par type — favoris, categories (page Mots de passe), force (page Mots de passe) — plus des filtres de dates. Aucun chip selectionne = tout est affiche ; il n'y a plus d'option "Toutes les categories"
-- **Liste scrollable** (LazyColumn) des entrees adaptee a l'onglet actif, avec favicon (ou avatar lettre), titre, et champs specifiques au type d'entree
-- **Selection multiple** : appui long sur une entree pour activer le mode selection, checkbox sur chaque entree, menu "Actions..." (changement de categorie pour les mots de passe, ajout/retrait des favoris, suppression en masse avec confirmation)
-- **FAB** (bouton flottant) pour creer une nouvelle entree du type correspondant a l'onglet actif
-- **Barre de navigation du bas** : Coffre, Generateur, Audit, Parametres, et **Quitter** (deconnexion : verrouille la session et renvoie a l'ecran de connexion)
-- **Navigation** par ecrans : detail, edition, generateur, parametres, changement de mot de passe maitre, audit
+- **Barre de titre** : pastille de **synchronisation** si un serveur est configure (voir [14.6](#146-particularites-dandroid)) et **cadenas** pour verrouiller aussitot
+- **Recherche** toujours visible, sur tout le coffre. Un second appui sur l'onglet Coffre y place le curseur
+- **Puces** : Tout / Mots de passe / Applications, et Favoris
+- **Bouton Trier et filtrer** : tri, categories, force et dates, dans une feuille qui s'applique en direct
+- **Bandeau** quand un conflit ou une decision de synchronisation attend une reponse, ou hors ligne
+- **Liste unique** des mots de passe et des applications : favicon, initiale ou telephone, titre, identifiant (ou e-mail s'il n'y a pas d'identifiant), mention « Faible », etoile, et **bouton de copie** du mot de passe ou du code. Sans recherche, filtre ni tri particulier, les favoris sont regroupes en tete
+- **Selection multiple** : appui long (ou action TalkBack « Selectionner »), puis favoris, categorie pour les mots de passe, suppression avec confirmation. Seules les entrees affichees restent selectionnees
+- **Bouton +** pour creer une entree
+
+Les cles SSH se gerent dans les reglages. L'import et l'export aussi.
 
 La navigation suit le pattern Android standard : appui sur le bouton retour pour revenir a l'ecran precedent.
 
@@ -216,7 +216,7 @@ La navigation suit le pattern Android standard : appui sur le bouton retour pour
 
 ## 6. Types d'entrees
 
-Le coffre-fort gere trois types d'entrees. Les mots de passe et applications sont des pages de navigation ; les cles SSH sont gerees dans un onglet de la page Parametres (desktop : barre laterale de navigation + onglet Parametres > Cles SSH, Android : selecteur de page deroulant + HorizontalPager pour mots de passe et applications, ecran dedie pour les cles SSH).
+Le coffre-fort gere trois types d'entrees. Sur desktop, chacun a sa rubrique dans la colonne de gauche, et la rubrique Tout les réunit. Sur Android, une liste commune réunit mots de passe et applications ; les clés SSH ont leur écran dans les réglages.
 
 ### 6.1. Entrees mot de passe (Mots de passe)
 
@@ -233,7 +233,7 @@ Type principal pour stocker les identifiants de connexion aux sites et services 
 | Categorie | Non | Categorie de classement (liste deroulante) |
 | Tags | Non | Etiquettes separees par des virgules |
 
-Le formulaire affiche en temps reel un **indicateur de force** du mot de passe (barre coloree + texte). Une case a cocher **Afficher** permet de reveler le mot de passe saisi. Un bouton **Generer** permet d'ouvrir le generateur integre et d'inserer directement le mot de passe genere dans le champ.
+Le formulaire affiche en temps reel un **indicateur de force** du mot de passe (barre coloree + texte). Un œil permet de reveler le mot de passe saisi. Un bouton **Generer** permet d'ouvrir le generateur integre et d'inserer directement le mot de passe genere dans le champ.
 
 Les entrees mot de passe sont les seules a supporter les **categories** et les **tags**.
 
@@ -265,13 +265,11 @@ Type dedie au stockage des cles SSH pour l'authentification serveur.
 | Empreinte | Non | Fingerprint de la cle |
 | Notes | Non | Informations complementaires |
 
-**Acces** : Parametres > Cles SSH (desktop) | Parametres > Gerer les cles SSH (Android)
+**Acces** : rubrique Clés SSH (desktop) | Réglages > Clés SSH (Android)
 
-Sur desktop, les cles SSH sont gerees dans un onglet de la page Parametres (`CoffreSshPanel`) avec liste de cartes, panneau de details et formulaire d'edition : on peut **creer, modifier, supprimer et marquer en favori**. Sur Android, elles sont gerees dans un ecran dedie accessible depuis les parametres (`SshKeyManagementScreen`) : on peut **creer (generation/import), consulter et supprimer** — l'edition et les favoris ne sont pas disponibles pour les cles SSH sur Android.
+Sur desktop, un seul bouton **Ajouter une clé** propose trois façons de faire : **créer** une clé neuve (Ed25519 ou RSA 4096), **importer un fichier** ou **coller** une clé existante. Le type, l'empreinte et la clé publique sont lus dans la clé, jamais saisis. Modifier une clé change son nom et ses notes ; pour une autre clé privée, ajouter une autre clé. Sur Android, elles sont gerees dans un ecran dedie accessible depuis les parametres (`SshKeyManagementScreen`) : on peut **creer (generation/import), consulter et supprimer** — l'edition et les favoris ne sont pas disponibles pour les cles SSH sur Android.
 
 Les cles SSH ne supportent ni les categories, ni les tags. Elles supportent les **favoris** (etoile, tri prioritaire, operations en masse). Elles sont incluses dans les exports JSON et les sauvegardes chiffrees (.enc), mais pas dans les exports CSV. L'import JSON et l'import .enc incluent les cles SSH.
-
-Sur desktop, les cles SSH se trouvent dans l'onglet Parametres > Cles SSH (`CoffreSshPanel`) : generation de cles (ED25519, RSA via JSch), import de fichiers PEM, et **"+ Nouvelle cle"** (creation manuelle, equivalent du "+ Nouvelle entree"). Sur Android, elles sont gerees dans un ecran dedie accessible depuis les parametres.
 
 ---
 
@@ -281,78 +279,68 @@ Les operations de creation, modification et suppression s'appliquent a tous les 
 
 ### 7.1. Creer une entree
 
-**Acces** : Bouton **"+ Nouvelle entree"** (en haut de la page) | `Ctrl+N` | FAB (Android)
+**Acces** : bouton **Ajouter** (desktop) | `Ctrl+N` | FAB (Android)
 
-Le raccourci `Ctrl+N` cree une entree du type correspondant a l'onglet actuellement actif :
-- Sur l'onglet **Mots de passe** : cree une entree mot de passe
-- Sur l'onglet **Applications** : cree une entree application
+Sur desktop, **Ajouter** propose les trois types, ou les trois façons d'obtenir une clé dans la rubrique Clés SSH. `Ctrl+N` crée directement une entrée du type de la rubrique ouverte, un mot de passe par défaut. Dans une catégorie, elle est déjà choisie.
+
+Sur Android, le type se choisit en haut du formulaire tant que l'entree n'est pas enregistree. Il est propose d'apres la puce active.
 
 Le formulaire affiche les champs specifiques au type d'entree (voir [section 6](#6-types-dentrees)).
 
 ### 7.2. Modifier une entree
 
-- **Double-clic** sur la carte dans la liste
-- Ou bouton **Modifier** du panneau de details / `Entree` sur la carte focalisee
+- **Double-clic** sur l'entrée
+- Ou bouton **Modifier**, `Ctrl+E` ou `Entrée`
 - Ou **clic droit** > Modifier (menu contextuel)
 
-Le formulaire de modification est identique a celui de creation, pre-rempli avec les valeurs existantes. Le type d'entree ne peut pas etre change apres creation.
+Le formulaire de modification est identique a celui de creation, pre-rempli avec les valeurs existantes (sauf pour une clé SSH : nom et notes). Une erreur est écrite sous le champ concerné. Le type d'entree ne peut pas etre change apres creation.
+
+Sur Android, la modification s'ouvre par le crayon de la fiche. Quitter une saisie modifiee, par la fleche ou le bouton retour, demande confirmation.
 
 ### 7.3. Supprimer une entree
 
-**Acces** : Touche `Suppr` | Bouton **Supprimer** du panneau de details | Clic droit > Supprimer
+**Acces** : Touche `Suppr` | Icône corbeille du détail | Clic droit > Supprimer
 
-Une boite de confirmation est affichee avant la suppression. L'action est irreversible. Si plusieurs entrees sont selectionnees, la confirmation indique le nombre d'entrees concernees. La suppression fonctionne sur tous les types d'entrees.
+Une boite de confirmation, qui nomme l'entrée, est affichee avant la suppression. L'action est irreversible. Si plusieurs entrees sont selectionnees, la confirmation indique le nombre d'entrees concernees. La suppression fonctionne sur tous les types d'entrees.
 
 ### 7.4. Selection multiple et operations en masse (Desktop)
 
-La liste des entrees supporte la selection multiple (Ctrl+clic, Maj+clic). Des qu'au moins deux entrees sont selectionnees, le panneau de details laisse place a un menu **"Actions..."** en masse proposant les operations suivantes :
+Choisir plusieurs entrées avec `Ctrl`+clic ou `Maj`+clic, ou en les cochant dans le Tableau (la case du titre coche tout). Les actions apparaissent à la place du détail (Liste) ou dans la barre d'outils (Tableau), et dans le menu du clic droit :
 
-| Action | Description | Types concernes |
-|--------|-------------|-----------------|
-| **Supprimer la selection** | Supprime les entrees selectionnees apres confirmation | Tous |
-| **Changer la categorie** | Reassigne toutes les entrees selectionnees a la categorie choisie | Mots de passe uniquement |
-| **Ajouter aux favoris** | Marque toutes les entrees selectionnees comme favorites | Tous |
-| **Retirer des favoris** | Retire le statut favori des entrees selectionnees | Tous |
+| Action | Types concernes |
+|--------|-----------------|
+| **Mettre en favori** ou **Retirer des favoris** (si elles le sont toutes) | Tous |
+| **Changer la catégorie…** | Mots de passe ; les autres entrées choisies ne changent pas |
+| **Supprimer**, après confirmation | Tous |
 
 ### 7.5. Menu contextuel (Desktop - clic droit)
 
-Un clic droit sur une carte de la liste affiche un menu contextuel avec les actions disponibles. Les options affichees s'adaptent au type d'entree :
-
-| Action | Disponibilite | Description |
-|--------|:------------:|-------------|
-| Modifier | 1 entree | Ouvre le formulaire d'edition |
-| Supprimer | 1+ entrees | Supprime avec confirmation |
-| Copier le mot de passe | 1 entree (mot de passe) | Copie dans le presse-papiers |
-| Copier l'identifiant | 1 entree (mot de passe, application) | Copie dans le presse-papiers |
-| Copier l'email | 1 entree (mot de passe) | Copie dans le presse-papiers |
-| Copier l'URL | 1 entree (mot de passe) | Copie dans le presse-papiers |
-| Ouvrir l'URL | 1 entree (mot de passe) | Ouvre l'URL dans le navigateur par defaut |
-| Copier le PIN | 1 entree (application) | Copie dans le presse-papiers |
-| Dupliquer | 1 entree | Cree une copie de l'entree avec le prefixe "Copie de" |
+| Action | Pour |
+|--------|------|
+| Modifier, Dupliquer | 1 entrée |
+| Copier l'identifiant (ou l'e-mail, ou la clé publique) | 1 entrée |
+| Copier le mot de passe, le code PIN ou la clé privée | 1 entrée |
+| Ouvrir le site | 1 mot de passe avec une adresse |
+| Favori, Supprimer | 1 entrée ou plusieurs |
+| Changer la catégorie | Mots de passe |
 
 ### 7.6. Dupliquer une entree
 
-**Acces** : Clic droit > Dupliquer (desktop) | Bouton Dupliquer dans la barre d'actions (Android)
+**Acces** : icône du détail, menu Édition ou clic droit (desktop) | Fiche > menu > Dupliquer (Android)
 
-Cree une nouvelle entree identique a l'entree selectionnee avec le titre prefixe par "Copie de". Tous les champs specifiques au type sont copies. Disponible pour les entrees **mot de passe** et **application** (desktop et Android). Les cles SSH ne sont pas dupliquables.
+Cree une nouvelle entree identique a l'entree selectionnee avec le titre prefixe par "Copie de". Tous les champs specifiques au type sont copies. Les trois types sur desktop ; mots de passe et applications sur Android.
 
 ### 7.7. Consulter les details
 
-Cliquer sur une entree dans le tableau affiche ses details dans le panneau droit. Les champs affiches dependent du type d'entree :
+Choisir une entrée affiche son détail, à droite (Liste) ou en bas (Tableau). Les champs vides ne sont pas montrés.
 
-**Entree mot de passe** :
-- Titre (en gras, centre)
-- Grille de details : identifiant, email, mot de passe, URL (cliquable — ouvre le navigateur), categorie, notes, dates de creation et modification
-- **Mot de passe masque** par defaut (case a cocher **Afficher le mot de passe** pour le reveler)
-- Le mot de passe se re-masque automatiquement apres **30 secondes**
-- Bouton **Copier l'identifiant** pour copier le nom d'utilisateur dans le presse-papiers
-- Bouton **Copier le mot de passe** pour copier le mot de passe dans le presse-papiers
+- **Mot de passe** : identifiant, e-mail, mot de passe et sa force, adresse (le globe ouvre le site), catégorie (modifiable sur place), étiquettes, notes, dates.
+- **Application** : identifiant, code PIN, notes, dates.
+- **Clé SSH** : type, empreinte, clé publique, clé privée, notes, dates.
 
-**Entree application** :
-- Titre (en gras, centre)
-- Grille de details : identifiant, code PIN (masque), notes, dates de creation et modification
-- **Code PIN masque** par defaut avec bouton d'affichage (re-masquage automatique apres 30 secondes)
-- Bouton **Copier le PIN** pour copier le code PIN dans le presse-papiers
+Chaque valeur a un bouton **Copier**, et l'étoile du titre met l'entrée en favori. Les secrets sont masqués : l'œil les montre, et ils se remasquent après **30 secondes** ou dès qu'on change d'entrée.
+
+**Android** : la fiche commence par le mot de passe ou le code, masque. Les boutons de copie du secret et de l'identifiant (ou de l'e-mail) sont fixes en bas de l'ecran. Chaque autre champ rempli a son propre bouton de copie. Un site web s'ouvre depuis son champ ou depuis le menu.
 
 ---
 
@@ -360,16 +348,19 @@ Cliquer sur une entree dans le tableau affiche ses details dans le panneau droit
 
 ### 8.1. Recherche en temps reel
 
-La barre de recherche en haut de la page filtre les entrees au fur et a mesure de la saisie. Elle est insensible a la casse (raccourci `Ctrl+F` pour y placer le focus). Le perimetre de recherche depend du type d'entree (page active) :
+La barre de recherche en haut de la page filtre les entrees au fur et a mesure de la saisie. Elle est insensible a la casse (raccourci `Ctrl+F` pour y placer le focus). Sur desktop, elle porte sur la rubrique ouverte : tout le coffre depuis **Tout**. Le perimetre de recherche depend du type d'entree :
 
 | Type d'entree | Champs recherches |
 |---------------|-------------------|
 | **Mots de passe** | Titre, identifiant, email, URL, notes, categorie, tags |
 | **Applications** | Titre, identifiant, notes |
+| **Clés SSH** (desktop) | Titre, type, empreinte, notes |
+
+Sur Android, la recherche porte sur les deux types a la fois, sans tenir compte des accents.
 
 ### 8.2. Tri
 
-**Acces** : icone **tri** en haut de la page (desktop) | icone de tri de la TopAppBar (Android). Le menu propose un **basculeur de sens** (croissant / decroissant) puis le critere.
+**Acces** : icone **tri** ou titres des colonnes du Tableau (desktop) | bouton **Trier et filtrer** (Android). Le menu propose un **basculeur de sens** (croissant / decroissant) puis le critere.
 
 Les criteres disponibles dependent du type d'entree :
 
@@ -396,7 +387,7 @@ Les mots de passe **faibles** sont isolables via le chip de filtre **Force > Fai
 
 ### 8.4. Filtrage par categorie
 
-Le filtre par categorie (**chips de filtres**, sur desktop comme sur Android) s'applique uniquement aux entrees mot de passe ; il n'est pas affiche sur la page Applications. La categorie (comme la force) est **multi-selectionnable** : plusieurs categories peuvent etre cochees simultanement ; aucune cochee = toutes les categories affichees.
+Le filtre par categorie (rubriques de la colonne de gauche et cases du panneau de filtres sur desktop, puces sur Android) s'applique uniquement aux entrees mot de passe ; il n'est pas affiche quand seules les applications sont listees. La categorie (comme la force) est **multi-selectionnable** : plusieurs categories peuvent etre cochees simultanement ; aucune cochee = toutes les categories affichees.
 
 ### 8.5. Actualiser
 
@@ -426,16 +417,16 @@ Les noms des categories par defaut sont localises selon la langue de l'interface
 
 | Action | Desktop | Android |
 |--------|---------|---------|
-| Voir toutes les entrees | Cliquer sur **Toutes les categories** dans le panneau gauche | Selectionner "Toutes les categories" dans le dropdown |
-| Filtrer par categorie | Cliquer sur une categorie dans le panneau gauche | Selectionner dans le dropdown |
-| Ajouter une categorie | Bouton **Ajouter une categorie** en bas du panneau gauche | Parametres > Gerer les categories > champ d'ajout |
-| Supprimer une categorie | Bouton **Supprimer la categorie** (panneau gauche) | Parametres > Gerer les categories > icone supprimer |
+| Voir toutes les entrees | Rubrique **Tout** | Trier et filtrer > aucune catégorie cochée |
+| Filtrer par categorie | Cliquer sur une catégorie dans la colonne de gauche | Trier et filtrer > une ou plusieurs catégories |
+| Ajouter une categorie | Réglages > Catégories | Réglages > Gérer les catégories > champ d'ajout |
+| Supprimer une categorie | Réglages > Catégories > corbeille ; ses entrées restent, sans catégorie | Réglages > Gérer les catégories > icône supprimer |
 
 Les categories personnalisees sont sauvegardees dans le coffre et persistent entre les sessions.
 
 ### Gestion des categories (Android)
 
-**Acces** : Parametres > Gerer les categories
+**Acces** : Reglages > Gerer les categories
 
 Cet ecran permet de :
 - **Ajouter** une nouvelle categorie (max 50 caracteres, pas de doublons)
@@ -449,26 +440,26 @@ Les categories creees dans le formulaire d'edition d'entree (en saisissant un no
 
 ## 10. Favoris
 
-Les favoris fonctionnent pour les deux types d'entrees (mots de passe et applications).
+Les favoris fonctionnent pour les trois types d'entrees.
 
 ### Marquer une entree comme favorite
 
-- **Desktop** : clic droit sur la carte > **Basculer favori** (ou en masse via le menu **Actions...**)
-- **Android** : appuyer sur l'icone etoile dans la carte d'entree ou dans l'ecran de detail
+- **Desktop** : étoile du détail ou du Tableau, menu Édition ou clic droit
+- **Android** : étoile de la fiche ou de la saisie, sélection multiple, ou action TalkBack sur la ligne
 
 ### Tri par favoris
 
-Les entrees favorites apparaissent automatiquement **en premier** dans la liste, quel que soit le critere de tri selectionne (et, sur Android, quel que soit le sens croissant/decroissant).
+Les entrees favorites apparaissent automatiquement **en premier** dans la liste, quel que soit le critere de tri et son sens. Le Tableau du desktop, lui, suit strictement la colonne triée.
 
 ### Filtrage par favoris
 
-- **Desktop** : case a cocher "Favoris uniquement" dans la barre de filtres avances
-- **Android** : chip "Favoris" dans la barre de filtres
+- **Desktop** : rubrique **Favoris**, ou case du panneau de filtres
+- **Android** : puce **Favoris** au-dessus de la liste
 
 ### Operations en masse
 
-- **Desktop** : selectionner plusieurs entrees puis menu "Actions..." > "Basculer favoris"
-- **Android** : selection multiple (appui long) puis bouton de bascule favoris
+- **Desktop** : choisir plusieurs entrées, puis **Mettre en favori**
+- **Android** : selection multiple (appui long) puis « Ajouter aux favoris » ou « Retirer des favoris »
 
 ### Persistance
 
@@ -503,6 +494,8 @@ Le generateur garantit qu'au moins un caractere de chaque type active est presen
 
 Un indicateur de force du mot de passe est affiche en temps reel.
 
+Sur Android, le generateur est un onglet, et s'ouvre aussi depuis une saisie. La longueur se regle au curseur, avec les boutons plus et moins, ou par des valeurs courantes (12, 16, 20, 32, 64).
+
 ---
 
 ## 12. Analyse de securite
@@ -511,13 +504,19 @@ Un indicateur de force du mot de passe est affiche en temps reel.
 
 L'analyse de securite s'applique exclusivement aux **entrees mot de passe**. Les entrees application ne sont pas evaluees par l'audit.
 
-L'analyse examine les entrees mot de passe du coffre et genere une page visuelle. **Desktop et Android partagent desormais la meme organisation** en sections thematiques :
-- **Vue d'ensemble** : cartes **Score** (/20, identique a la carte « Securite » du tableau de bord), **A corriger** (total des problemes) et **Forts**.
+L'analyse examine les entrees mot de passe du coffre et genere une page.
+
+Sur **desktop**, elle dit d'abord combien de mots de passe sont à revoir, chacun compté une fois. Les groupes dépliables suivent : faibles ou moyens, réutilisés, anciens, fuites connues, forts. **Voir** ouvre l'entrée dans le coffre. Les chiffres (note moyenne, mots de passe uniques, catégories, activité) viennent en dernier.
+
+Sur **Android**, elle est decoupee en sections thematiques :
+- **Vue d'ensemble** : cartes **Score** (/20), **A corriger** (total des problemes) et **Forts**.
 - **A risque** : callouts repliables **Faibles**, **Reutilises**, **Anciens (> N jours)**, **Compromis (HIBP)** — chacun depliant la liste des entrees concernees.
 - **Points forts** : liste des **mots de passe forts** + **% de mots de passe uniques**.
 - **Composition** : **Categories** (nombre distinct utilise), **Favoris**.
 - **Completude** : entrees **sans URL**, **sans email**.
 - **Activite** : **Ajoutes (30 j)**, **Modifies (30 j)**, **Plus ancien** (age du plus vieux mot de passe).
+
+Sur Android, la page commence par le nombre de mots de passe **a revoir** (chacun compte une fois, meme s'il cumule plusieurs defauts) et le score. Vient ensuite « A corriger d'abord » : fuites connues s'il y en a, faibles, reutilises, anciens.
 
 ### 12.1. Mots de passe faibles
 
@@ -538,11 +537,11 @@ Liste les entrees dont le mot de passe n'a pas ete modifie depuis plus de **180 
 
 Verifie si vos mots de passe apparaissent dans des fuites de donnees connues via l'API **Have I Been Pwned** (HIBP).
 
-- **Declenchement manuel** : bouton "Verifier maintenant" dans la section HIBP de la page d'audit (necessite une connexion internet). Sur les deux clients, cette section est un **callout repliable** comme les autres ; appuyer sur "Verifier" lance l'analyse et deplie la section pour afficher la progression et les resultats
+- **Declenchement manuel** : bouton "Verifier maintenant" dans la section HIBP de la page d'audit (necessite une connexion internet). Sur Android, cette section est un **callout repliable** comme les autres ; appuyer sur "Verifier" lance l'analyse et deplie la section pour afficher la progression et les resultats
 - **Confidentialite preservee** : seuls les 5 premiers caracteres du hash SHA-1 sont envoyes a l'API (modele k-Anonymity)
 - **Resultat** : nombre de fois que le mot de passe a ete retrouve dans des fuites (0 = sur, >0 = compromis)
 - **Gestion memoire** : le hash est manipule en `char[]` et efface apres utilisation
-- **Erreurs** : en cas de timeout ou d'erreur reseau, le statut affiche "erreur" sans bloquer l'audit
+- **Erreurs** : en cas de timeout ou d'erreur reseau, le statut affiche "erreur" sans bloquer l'audit ; hors ligne, l'application ne dit pas qu'il n'y a aucune fuite
 
 ### Indicateur de force
 
@@ -561,7 +560,7 @@ Le resultat affiche le nombre total de problemes detectes, ou confirme qu'aucun 
 
 L'import et l'export se font via une **popup unifiee** (desktop et Android) qui propose le choix du format : CSV, JSON ou sauvegarde chiffree (.enc). Les trois types d'entrees sont pris en charge (mots de passe et applications en CSV/JSON/.enc ; cles SSH en JSON et .enc uniquement).
 
-**Acces** : Fichier > Importer... / Exporter... (desktop) | Menu overflow > Importer... / Exporter... (Android, depuis les pages Mots de passe **et** Applications)
+**Acces** : Fichier > Importer... / Exporter... (desktop) | Reglages > Coffre > Importer... / Exporter... (Android)
 
 ### 13.1. Import CSV
 
@@ -650,13 +649,15 @@ Importe un fichier JSON au format d'export de l'application. Le format JSON supp
 
 Importe les entrees depuis un fichier coffre chiffre (`.enc`) provenant d'un autre utilisateur ou d'une sauvegarde. Un champ de mot de passe (masque par defaut, avec case a cocher **Afficher**) permet de saisir le mot de passe maitre du vault source. Les entrees dechiffrees (mots de passe, applications et cles SSH) sont **ajoutees par fusion** au coffre courant (les entrees existantes ne sont pas ecrasees).
 
+Sur les deux clients, une entree deja presente a l'identique est ignoree ; si son contenu differe, la version importee est ajoutee a cote. Une entree supprimee du coffre courant est restauree. Les entrees ajoutees prennent la date du jour, pour etre envoyees aux autres appareils. Les suppressions enregistrees dans le fichier source ne sont pas importees.
+
 ### 13.4. Export CSV
 
 Exporte les entrees mots de passe et applications avec une colonne `type` indiquant le type d'entree (`PASSWORD`, `APP`). Les colonnes exportees sont : `type`, `title`, `username`, `email`, `password`, `url`, `notes`, `category`, `tags`, `favorite`, `pin`. Les champs non applicables a un type donne sont laisses vides. Les cles SSH ne sont pas incluses dans l'export CSV (utiliser JSON ou .enc).
 
 > **Avertissement** : les donnees exportees ne sont **pas chiffrees**. Un message d'avertissement est affiche avant l'export.
 
-> **Protection anti-injection** : les champs commencant par `=`, `+`, `-`, `@`, tabulation ou retour chariot sont automatiquement prefixes par `'` pour empecher l'execution de formules dans les tableurs (Excel, Calc).
+> **Protection anti-injection** : les champs commencant par `=`, `+`, `-`, `@`, tabulation ou retour chariot sont automatiquement prefixes par `'` pour empecher l'execution de formules dans les tableurs (Excel, Calc). Réimporter un de nos exports CSV retire ce préfixe : les valeurs reviennent telles quelles. Un CSV venu d'ailleurs est lu sans rien retirer.
 
 Le fichier exporte recoit automatiquement des permissions restrictives (proprietaire uniquement).
 
@@ -676,7 +677,7 @@ Sur Android, l'import et l'export utilisent le **Storage Access Framework (SAF)*
 
 ## 14. Synchronisation distante
 
-La synchronisation SFTP est disponible sur **desktop et Android**. Elle permet de maintenir le coffre synchronise entre plusieurs appareils via un serveur SFTP. La synchronisation porte sur les trois types d'entrees. La fusion par entree (`EntryMerger`) est appliquee aux 3 types (mots de passe, applications, cles SSH) sur les deux plateformes.
+La synchronisation SFTP est disponible sur **desktop et Android**. Elle permet de maintenir le coffre synchronise entre plusieurs appareils via un serveur SFTP. La synchronisation porte sur les trois types d'entrees. Les deux plateformes utilisent le meme moteur et suivent les memes regles : les sections 14.3 a 14.5 valent pour les deux, sauf mention contraire, et 14.6 precise ce qui est propre a Android.
 
 ### 14.1. Modes de stockage
 
@@ -687,7 +688,7 @@ La synchronisation SFTP est disponible sur **desktop et Android**. Elle permet d
 
 ### 14.2. Configuration SFTP
 
-**Acces** : Fichier > Parametres > onglet Synchronisation (desktop) | Parametres > section Synchronisation (Android)
+**Acces** : Réglages > Synchronisation (desktop ; les champs du serveur n'apparaissent que si « Serveur SFTP » est choisi) | Réglages > Serveur et clé SSH (Android)
 
 | Parametre | Description | Defaut |
 |-----------|-------------|--------|
@@ -697,61 +698,107 @@ La synchronisation SFTP est disponible sur **desktop et Android**. Elle permet d
 | Utilisateur SSH | Nom d'utilisateur sur le serveur | -- |
 | Cle privee SSH | Chemin vers la cle privee (authentification par cle uniquement) | -- |
 | Source de la cle SSH | Fichier externe ou cle du coffre-fort (desktop) | Fichier |
-| Repertoire distant | Dossier de stockage sur le serveur | `/vault/data` |
+| Repertoire distant | Dossier de stockage sur le serveur (desktop : `/coffres` est proposé à la première configuration) | `/vault/data` |
 
-Le bouton **Tester la connexion** permet de verifier la configuration.
+Le bouton **Tester la connexion** permet de verifier la configuration. Sur desktop, il ne fait qu'un essai par clic et
+dit précisément ce qui ne va pas : serveur injoignable, clé refusée, répertoire absent, accès refusé, serveur non
+compatible.
+
+**Réglages côté serveur** : port 22, un utilisateur dédié limité au SFTP, un répertoire distant tel que `/coffres`, et
+une clé SSH par appareil. Sur desktop : créer une clé dans la rubrique **Clés SSH**, choisir **Clé du coffre**
+comme source, puis **Copier la clé publique** pour l'ajouter sur le serveur.
 
 > **Note** : seule l'authentification par cle SSH est supportee. L'authentification par mot de passe n'est pas disponible.
 
 > Sur desktop, la cle SSH peut etre un fichier externe ou une cle stockee dans le coffre-fort (selection via boutons radio dans les parametres SFTP). En mode fichier, la validation requiert que le fichier existe et soit lisible.
 
-> **Verification de l'identite du serveur** : la cle d'hote du serveur SFTP est verifiee pour prevenir les attaques de l'homme du milieu (MITM). Sur desktop, la verification s'appuie sur `~/.ssh/known_hosts` (`StrictHostKeyChecking`). Sur Android, la cle d'hote est **epinglee** : a la premiere connexion, l'utilisateur doit confirmer la cle presentee ; si une cle deja epinglee change ensuite, un avertissement explicite est affiche et la connexion est bloquee.
+> **Verification de l'identite du serveur** : la cle d'hote du serveur SFTP est verifiee pour prevenir les attaques de l'homme du milieu (MITM). Sur desktop, la verification s'appuie sur `~/.ssh/known_hosts` : pour un serveur inconnu, l'application montre son empreinte SHA-256 et ne l'enregistre qu'après confirmation ; si la clé d'un serveur connu change, elle alerte et refuse, sans proposer de passer outre. Sur Android, la cle d'hote est **epinglee** : a la premiere connexion, l'utilisateur doit confirmer la cle presentee ; si une cle deja epinglee change ensuite, un avertissement explicite est affiche et la connexion est bloquee.
 
-### 14.3. Synchronisation manuelle
+### 14.3. Déroulement
 
-**Acces** : Outils > Synchroniser maintenant
+La synchronisation est automatique au déverrouillage, quelques secondes après chaque enregistrement, puis toutes les
+cinq minutes.
 
-La synchronisation compare le coffre local, le coffre distant et le dernier etat synchronise via leurs empreintes SHA-256 (comparaison a **trois voies**, sans dependre d'horodatages) :
-- Empreintes locale et distante identiques : aucune action
-- Seul le local a change depuis la derniere synchro : envoi vers le serveur
-- Seul le distant a change : recuperation depuis le serveur
-- Les deux ont change : fusion par entree (voir 14.5), avec resolution de conflit si necessaire
+**Desktop** : **Outils > Synchroniser maintenant** la lance à la main. L'état s'affiche dans la barre de
+statut ; l'infobulle en donne la raison et l'heure du dernier succès. Aucune fenêtre ne s'ouvre d'elle-même : les
+questions attendent un clic sur l'état ou une synchronisation manuelle.
+
+| État | Signification | Au clic |
+|------|---------------|---------|
+| Mode local | Aucun serveur | Ouvre les réglages |
+| À jour, En attente, Synchronisation… | Tout va bien | Synchronise |
+| Hors ligne | Le serveur ne répond pas ; nouvel essai automatique | Réessaie |
+| Conflits | Des entrées ont été changées des deux côtés | Demande quelle version garder |
+| Mot de passe changé ailleurs | Voir 15, propagation multi-appareils | Demande le nouveau |
+| Erreur | Clé SSH refusée, serveur inconnu, accès refusé… | Explique et propose un nouvel essai, ou montre l'empreinte |
+| Clé de coffre différente | Le coffre du serveur a été créé à part | Explique ; rien n'est écrasé |
+| Coffre distant suspect | Absent, vide ou illisible alors qu'il ne devrait pas | Explique ; s'il est absent, propose de le recréer |
+
+Après un refus de la clé SSH ou de l'identité du serveur, plus aucun essai automatique n'a lieu, même après un
+redémarrage : le serveur bannit une adresse après quelques refus. Si la clé choisie a été supprimée du coffre,
+l'application le dit et n'envoie rien au serveur.
+
+**Fermeture** : la fenêtre disparaît tout de suite. S'il reste une modification à envoyer, l'application y consacre au
+plus dix secondes en arrière-plan. **Verrouillage** : immédiat ; le reste partira au prochain déverrouillage.
+
+**Modification pendant une synchronisation** : si l'entrée ouverte dans un formulaire est changée ou supprimée par un
+autre appareil, l'application le signale à l'enregistrement et demande quoi garder.
 
 ### 14.4. Mode hors-ligne
 
-Si le serveur est injoignable, les modifications sont mises en attente localement (fichier `.pending`). Elles sont automatiquement synchronisees lors de la prochaine connexion reussie.
+Les modifications restent dans le coffre local et partent dès que le serveur répond.
 
 ### 14.5. Gestion des conflits (fusion bidirectionnelle)
 
-Lorsque le coffre a ete modifie a la fois localement et sur le serveur, le systeme effectue une **fusion par entree** (`EntryMerger`) :
+Ce qui n'a changé que d'un côté est repris sans rien demander. Une entrée changée des deux côtés, ou
+modifiée d'un côté et supprimée de l'autre, est un conflit. Les deux versions sont montrées côte à côte, champs
+différents seulement, secrets masqués. Pour chacune : garder la version de cet appareil, celle du serveur, ou les deux (en cas
+de suppression : garder ou supprimer). Rien n'est choisi d'avance ; fermer la fenêtre remet à plus tard et rien n'est
+perdu.
 
-1. Les entrees presentes uniquement en local sont conservees
-2. Les entrees presentes uniquement sur le serveur sont ajoutees
-3. Les entrees presentes des deux cotes avec le meme `updatedAt` sont conservees telles quelles
-4. Les entrees presentes des deux cotes avec des `updatedAt` differents generent un **conflit**
+### 14.6. Particularites d'Android
 
-**Si aucun conflit** : la fusion est automatique, le resultat est sauvegarde localement et uploade sur le serveur.
+**Mise en place**
 
-**Si des conflits existent** : un dialogue de resolution s'affiche avec une vue cote-a-cote (local / distant) pour chaque entree en conflit. Les champs affiches dans la comparaison sont adaptes au type d'entree (champs mot de passe, application ou cle SSH). L'utilisateur choisit la version a conserver pour chaque entree.
+1. Reglages > Cles SSH : generer une cle ED25519, puis **Partager la cle publique** et l'autoriser sur le serveur. La cle privee reste dans le coffre.
+2. Reglages > Serveur et cle SSH > **Serveur distant** : hote, port `22`, un utilisateur dedie, la cle, et le repertoire distant (par exemple `/coffres`). Ces reglages sont enregistres et utilises en quittant cet ecran, pas pendant la saisie. Un verrouillage avant cela (ecran eteint compris) abandonne la saisie.
+3. **Tester la connexion** (avec les valeurs affichees) : comparer l'empreinte affichee a celle du serveur avant d'approuver. Un appui ne fait qu'un seul essai.
 
-**Fallback** : si la fusion echoue, l'ancien mode est propose :
+Le telephone et l'ordinateur doivent partir du **meme** coffre (copie du fichier `.enc`), sinon l'etat « Coffre different sur le serveur » s'affiche et rien n'est modifie.
 
-| Option | Comportement |
-|--------|-------------|
-| **Garder mes modifications locales** | Le coffre local ecrase la version distante |
-| **Utiliser la version du serveur** | Le coffre distant remplace la version locale |
-| **Sauvegarder les deux versions** | Une copie de sauvegarde locale horodatee est creee, puis la version distante est appliquee |
+**Quand** : au deverrouillage, des chaque enregistrement, toutes les 5 minutes, au retour dans l'application, et a la demande. En passant en arriere-plan, une modification pas encore envoyee repart tout de suite, sans retarder le verrouillage. Si le systeme arrete l'application avant la fin de l'envoi (une a deux secondes), la modification reste dans le coffre du telephone et part au deverrouillage suivant. Rien ne tourne quand le coffre est verrouille.
+
+**Etat affiche dans la barre de titre du coffre** et dans les reglages (toucher pour l'explication, la derniere synchro et les actions). Un bandeau s'ajoute au-dessus de la liste quand une reponse est attendue :
+
+| Etat | Que faire |
+|------|-----------|
+| Coffre a jour, en attente, en cours, hors ligne | Rien : les modifications sont gardees et partiront seules |
+| Choix a faire | Choisir la version a garder pour chaque entree |
+| Mot de passe maitre change sur un autre appareil | Saisir le nouveau, ou garder celui de cet appareil |
+| Erreur de synchro | Lire la cause. Si la cle SSH ou l'identite du serveur est en cause, plus aucun essai automatique n'est fait |
+| Coffre du serveur a verifier | Le coffre distant est absent, vide ou abime : il n'est ni utilise ni remplace sans confirmation |
+
+Une synchronisation automatique n'ouvre pas de fenetre, sauf pour demander le mot de passe maitre change sur un autre appareil, une fois par ouverture du coffre.
+
+**Conflits** : une entree changee des deux cotes, ou supprimee d'un cote et modifiee de l'autre, attend un choix : version de cet appareil, version du serveur, ou les deux. Cela vaut pour les trois types. Les choix se font a la suite, puis s'appliquent ensemble. Quitter l'ecran reporte le choix ; les deux versions sont conservees. Chaque version porte sa date, et la plus recente est signalee. Deux boutons remplissent tous les choix d'un coup, avec la version de cet appareil ou celle du serveur ; le nombre de suppressions est annonce avant d'appliquer. Les secrets sont masques par defaut et une cle privee n'est jamais affichee.
+
+**Entree ouverte en modification** : si une nouvelle version arrive pendant la saisie, l'application le signale a l'enregistrement et demande laquelle garder.
+
+**Mot de passe maitre change ailleurs** : l'ancien ouvre encore le coffre sur ce telephone tant que le nouveau n'a pas ete saisi. Une fois adopte, le deverrouillage par empreinte est desactive et peut etre reactive dans les parametres.
 
 ---
 
 ## 15. Parametres
 
-**Acces** : Fichier > Parametres
+**Acces** : **Réglages**, en bas de la colonne de gauche (desktop) | Parametres (Android)
 
-### 15.1. Onglet General
+Sur desktop, un changement est enregistré et appliqué aussitôt ; seule la connexion au serveur se valide par **Appliquer**.
+
+### 15.1. General
 
 | Parametre | Description | Valeurs |
 |-----------|-------------|---------|
+| Affichage (desktop) | Présentation du coffre (voir [5.3](#53-affichages-liste-et-tableau)) | Liste / Tableau |
 | Langue | Langue de l'interface | Francais / English |
 | Theme | Apparence visuelle | Systeme / Clair / Sombre |
 | Dossier de travail | Emplacement de stockage des coffres (voir [4.1](#41-dossier-de-travail-workspace)) | Bouton « Changer… » (deconnecte) |
@@ -763,13 +810,15 @@ Le changement de theme prend effet immediatement. Le changement de langue recons
 
 Lorsque l'option **Afficher les favicons** est desactivee, aucune icone de site n'est recuperee ni affichee : l'application n'effectue alors **aucune requete reseau** pour les favicons. Les favicons sont sinon recuperes directement depuis le serveur de chaque site (`/favicon.ico`) en HTTPS, sans passer par un service tiers.
 
-### 15.2. Onglet Securite
+### 15.2. Securite
 
 | Parametre | Description | Plage | Defaut |
 |-----------|-------------|-------|--------|
 | Verrouillage automatique | Delai d'inactivite avant verrouillage | 1 a 60 minutes | 15 min |
 | Effacement presse-papiers | Delai d'effacement apres copie d'un mot de passe | 5 a 120 secondes | 30 s |
 | Deverrouillage biometrique (Android) | Active/desactive le deverrouillage par empreinte digitale | ON / OFF | OFF |
+
+Sur Android, les deux delais se choisissent parmi des durees courantes : 1, 5, 15, 30 ou 60 minutes, et 10, 30, 60 ou 120 secondes. Une autre valeur deja reglee reste proposee.
 
 #### Deverrouillage biometrique (Android uniquement)
 
@@ -788,7 +837,7 @@ Une fois active, l'ecran de connexion propose un bouton **Deverrouiller par empr
 
 Apres invalidation, l'utilisateur doit se reconnecter avec son mot de passe maitre et reactiver la biometrie.
 
-### 15.3. Onglet Synchronisation
+### 15.3. Synchronisation
 
 Voir la section [Synchronisation distante](#14-synchronisation-distante).
 
@@ -796,7 +845,7 @@ Voir la section [Synchronisation distante](#14-synchronisation-distante).
 
 ## 16. Changement du mot de passe maitre
 
-**Acces** : Edition > Changer mot de passe maitre
+**Acces** : Réglages > Sécurité, ou Outils > Changer le mot de passe maitre (desktop) | Paramètres (Android)
 
 ### Procedure
 
@@ -809,7 +858,31 @@ Voir la section [Synchronisation distante](#14-synchronisation-distante).
 
 Le changement de mot de passe ne re-chiffre **pas** l'ensemble des donnees : seule la cle de donnees (DEK) est re-encapsulee (re-chiffree par la cle derivee du nouveau mot de passe). L'operation est donc quasi instantanee, quelle que soit la taille du coffre.
 
-**Propagation multi-appareils** : apres un changement de mot de passe sur un appareil, les autres appareils adoptent automatiquement la nouvelle enveloppe lors de la synchronisation suivante (le DEK etant inchange et partage). Un appareil avec une session plus ancienne n'annule donc plus le changement en re-televersant son ancienne enveloppe.
+**Propagation multi-appareils**, sur desktop et sur Android : l'application signale que le mot de passe a changé ailleurs et demande le
+nouveau avant de l'adopter ; on peut aussi garder celui de cet appareil. En attendant, l'ancien reste valable et les entrées
+continuent de se synchroniser. À l'écran de connexion, le nouveau mot de passe est accepté directement. Un mot de passe
+déjà remplacé n'est plus accepté : si le serveur ressort un ancien fichier, l'application ne propose pas d'y revenir.
+Sur Android, adopter le nouveau désactive le déverrouillage par empreinte, à réactiver dans les paramètres.
+
+**Ce que ce changement ne fait pas.** La clé des données reste la même. Une ancienne copie du fichier (sauvegarde,
+export, fichier gardé par le serveur) s'ouvre donc toujours avec l'ancien mot de passe, et qui a déjà ouvert le coffre
+peut garder la clé des données et lire aussi les versions suivantes. Changer de mot de passe protège contre
+quelqu'un qui pourrait l'apprendre, pas contre quelqu'un qui a déjà ouvert le coffre.
+
+### Appareil volé
+
+Si le coffre a pu être ouvert sur l'appareil (session restée ouverte, mot de passe connu), changer le mot de passe
+maître ne suffit pas :
+
+1. Retirer du serveur les clés SSH de **tous** les appareils, pas seulement celle de l'appareil volé : le coffre est
+   commun et contient les clés qui y ont été créées. Retirer aussi l'appareil du réseau privé (VPN) s'il y a accès.
+2. Repartir d'un coffre **neuf**, avec un autre mot de passe maître : lui seul a une nouvelle clé des données. Y
+   importer les entrées, supprimer les clés SSH importées, puis en créer de nouvelles et les autoriser. Remplacer le
+   fichier du serveur, puis copier ce nouveau coffre sur chaque appareil.
+3. Changer les mots de passe des comptes et les codes PIN qu'il contenait.
+
+Si le coffre était verrouillé et le mot de passe maître inconnu du voleur, il reste chiffré. Retirer la clé SSH et l'accès
+réseau de cet appareil est quand même prudent, et changer les mots de passe importants l'est aussi.
 
 ---
 
@@ -840,13 +913,14 @@ L'inactivite est detectee par l'absence d'evenements clavier et souris.
 Lorsqu'un mot de passe ou un identifiant est copie :
 - Le presse-papiers est automatiquement efface apres le delai configure (defaut : 30 secondes)
 - Le presse-papiers est egalement efface au verrouillage et a la fermeture de l'application
+- Sur Android, l'extinction de l'ecran vide toujours le presse-papiers, meme si le coffre est deja verrouille. Au delai et au verrouillage, ce qui a ete copie depuis une autre application est laisse, sauf quand le gestionnaire est en arriere-plan : Android 10 et suivants lui cachent alors le contenu, et il efface dans le doute
 - Sur Android 13+ (API 33), le flag `EXTRA_IS_SENSITIVE` empeche l'affichage du contenu dans la previsualisation du presse-papiers
 
 ### 17.5. Masquage des mots de passe
 
 - Les mots de passe sont masques par defaut dans tous les affichages
-- Le devoilement est temporaire : **retour automatique au masquage apres 30 secondes**
-- L'ecran de connexion et le formulaire de creation d'utilisateur disposent d'une case a cocher pour afficher/masquer le mot de passe
+- Le devoilement est temporaire : **retour automatique au masquage apres 30 secondes**. Sur Android, un passage en arriere-plan masque aussi
+- L'ecran de connexion et le formulaire de creation d'utilisateur permettent d'afficher ou de masquer le mot de passe
 
 ### 17.6. Securite des fichiers
 
@@ -865,14 +939,22 @@ Par conception, il n'existe **aucun mecanisme de recuperation** du mot de passe 
 ## 18. Raccourcis clavier
 
 | Raccourci | Action |
-|-----------|--------|
-| `Ctrl+N` | Nouvelle entree (type adapte a l'onglet actif) |
-| `Suppr` | Supprimer l'entree selectionnee |
+|---|---|
+| `Ctrl+N` | Nouvelle entrée, du type de la rubrique ouverte (clés SSH comprises) |
+| `Ctrl+E` ou `Entrée` | Modifier l'entrée choisie |
+| `Ctrl+C` | Copier l'identifiant (l'e-mail s'il n'y en a pas, la clé publique d'une clé SSH) |
+| `Ctrl+Maj+C` | Copier le mot de passe, le code PIN ou la clé privée |
+| `Suppr` | Supprimer, après confirmation |
+| `Ctrl+F` | Rechercher |
 | `F5` | Actualiser l'affichage |
-| `Entree` (ecran de connexion) | Se connecter |
-| Double-clic sur une entree | Modifier l'entree |
-| Clic droit sur une entree | Menu contextuel (modifier, supprimer, copier, ouvrir URL, dupliquer) |
-| `Ctrl+Clic` / `Shift+Clic` | Selection multiple d'entrees |
+| `Ctrl+L` | Verrouiller |
+| Flèches, `Ctrl`+clic, `Maj`+clic | Parcourir et choisir des entrées |
+| `Espace` | Cocher la ligne (Tableau) |
+| `Bas` ou `Entrée` dans la recherche | Passer aux résultats ; `Échap` efface la recherche |
+| Double-clic | Modifier l'entrée |
+| Clic droit | Menu de l'entrée ou du lot |
+
+Dans un champ de texte, `Ctrl+C` et `Suppr` gardent leur rôle habituel. Un champ de mot de passe refuse la copie.
 
 ---
 
@@ -968,25 +1050,26 @@ Alternativement, utilisez la **synchronisation SFTP** (desktop et Android) pour 
 | Fonctionnalite | Desktop | Android |
 |---|---|---|
 | Coffre-fort chiffre AES-256-GCM + AAD | Oui | Oui |
-| Entrees mot de passe | Oui (page Mots de passe) | Oui (onglet Mots de passe) |
-| Entrees application | Oui (page Applications) | Oui (onglet Applications) |
-| Entrees cle SSH | Oui (CRUD complet, favoris, generation, import fichier PEM + creation manuelle — Parametres > Cles SSH) | Oui (creation, generation, import fichier/texte, suppression — Parametres > Gerer les cles SSH ; pas d'edition ni de favoris) |
-| Navigation entre types | Barre laterale de navigation | Selecteur de page deroulant + HorizontalPager (2 pages) + ecran dedie SSH |
+| Entrees mot de passe | Oui (rubrique Mots de passe) | Oui (liste commune, puce Mots de passe) |
+| Entrees application | Oui (rubrique Applications) | Oui (liste commune, puce Applications) |
+| Entrees cle SSH | Oui (rubrique Clés SSH : generation, import d'un fichier ou collage, nom et notes modifiables, favoris, copie) | Oui (creation, generation, import fichier/texte, suppression — Réglages > Clés SSH ; pas d'edition ni de favoris) |
+| Affichage | Liste ou Tableau | Liste |
+| Navigation entre types | Colonne de gauche, rubrique Tout comprise | Liste unique avec puces + écran dédié SSH |
 | CRUD entrees | Oui (tous types) | Oui (tous types) |
-| Dupliquer une entree | Oui (clic droit, mots de passe et applications) | Oui (bouton, mots de passe et applications) |
+| Dupliquer une entree | Oui (tous types) | Oui (bouton, mots de passe et applications) |
 | Favoris (etoile, tri prioritaire) | Oui (tous types) | Oui (mots de passe et applications ; pas les cles SSH) |
 | Filtres avances (categorie, force, date, favoris) | Oui | Oui (FilterChips, categorie et force **multi-selection**) |
 | Favicons des sites web | Oui (sur la carte d'entree ; desactivable dans les parametres) | Oui (avatar dans la carte d'entree ; desactivable dans les parametres) |
 | Generateur de mots de passe | Oui | Oui |
 | Analyse de securite + HIBP | Oui (entrees mot de passe uniquement) | Oui (entrees mot de passe uniquement) |
-| Import/export unifie (CSV/JSON/.enc) | Fichier > Importer.../Exporter... | Menu overflow > Importer.../Exporter... (SAF) |
-| Import sauvegarde chiffree | Oui | Oui |
+| Import/export unifie (CSV/JSON/.enc) | Fichier > Importer.../Exporter... | Réglages > Importer / Exporter (SAF) |
+| Import sauvegarde chiffree | Oui, sans rien ecraser | Oui, sans rien ecraser |
 | Recherche en temps reel | Oui (champs adaptes au type d'entree) | Oui (champs adaptes au type d'entree) |
-| Tri | Menu de tri (icone ; criteres incl. dates creation/modification, sens croissant/decroissant) | Menu de tri (incl. force, dates creation/modification) + sens croissant/decroissant ; favoris toujours en tete |
-| Filtrage par categorie | Chips de filtres, multi-selection (mots de passe uniquement) | Feuille de filtres, multi-selection (mots de passe uniquement) |
-| Selection multiple + operations en masse | Oui (menu "Actions..." : supprimer, categorie, favoris) | Oui (appui long + menu "Actions..." : supprimer, categorie, favoris) |
+| Tri | Menu de tri (criteres incl. dates creation/modification, sens) et titres des colonnes du Tableau | Feuille Trier et filtrer (incl. force, dates creation/modification), sens croissant/decroissant ; favoris toujours en tete |
+| Filtrage par categorie | Colonne de gauche, et cases du panneau de filtres (mots de passe uniquement) | Feuille de filtres, multi-selection (mots de passe uniquement) |
+| Selection multiple + operations en masse | Oui (Ctrl, Maj ou cases à cocher : supprimer, categorie, favoris) | Oui (appui long : supprimer, categorie, favoris) |
 | Menu contextuel (clic droit) | Oui (actions adaptees au type d'entree) | Non |
-| Gestion des categories | Ajout et suppression via Parametres > Categories | Ecran dedie (Parametres > Gerer les categories) |
+| Gestion des categories | Ajout et suppression via Réglages > Catégories | Ecran dedie (Réglages > Gérer les catégories) |
 | Verification des mises a jour | Auto (5 min) + manuel (ecran connexion) | Auto a l'ouverture de la connexion (dialog + icone persistante) |
 | URL cliquable dans le detail | Oui (Desktop.browse) | Oui (UriHandler) |
 | Themes Systeme/Clair/Sombre | FlatLaf | Material 3 (Dynamic Colors Android 12+) |
@@ -994,8 +1077,8 @@ Alternativement, utilisez la **synchronisation SFTP** (desktop et Android) pour 
 | Verrouillage ecran eteint | Non | Oui (BroadcastReceiver ACTION_SCREEN_OFF) |
 | Presse-papiers securise | SecureClipboard (char[], wipe on lostOwnership) | EXTRA_IS_SENSITIVE + clear on screen-off |
 | Anti brute-force | Oui | Oui |
-| Synchronisation SFTP bidirectionnelle | Oui (tous types, EntryMerger + ConflictResolutionDialog) | Oui (tous types) |
-| Verification de la cle d'hote SFTP | known_hosts (StrictHostKeyChecking) | Epinglage + confirmation 1re connexion / alerte MITM |
+| Synchronisation SFTP bidirectionnelle | Oui, automatique (tous types, moteur `SyncEngine`) | Oui, automatique (tous types, moteur `SyncEngine`) |
+| Verification de la cle d'hote SFTP | known_hosts, empreinte à confirmer, alerte si elle change | Epinglage + confirmation 1re connexion / alerte MITM |
 | Dossier de travail configurable (workspace) | Oui (dossier libre + recents, selecteur au login et parametres) | Oui (via SAF, visible dans les fichiers, persistant apres desinstallation) |
 | Service d'auto-remplissage (Autofill) | Non | Oui (API 26+, entrees mot de passe uniquement) |
 | Injection de dependances | N/A (gestion manuelle) | Hilt/Dagger |

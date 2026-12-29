@@ -15,6 +15,20 @@ import kotlin.test.assertEquals
  */
 class PinningHostKeyRepositoryTest {
 
+    @Test
+    fun `asks for the pinned key type first`() {
+        val all = "ssh-ed25519,ecdsa-sha2-nistp256,rsa-sha2-512,rsa-sha2-256"
+        assertEquals(all, SftpHostKeyVerifier.preferPinned(all, null))
+        assertEquals(
+            "ecdsa-sha2-nistp256,ssh-ed25519,rsa-sha2-512,rsa-sha2-256",
+            SftpHostKeyVerifier.preferPinned(all, "ecdsa-sha2-nistp256")
+        )
+        assertEquals(
+            "rsa-sha2-512,rsa-sha2-256,ssh-ed25519,ecdsa-sha2-nistp256",
+            SftpHostKeyVerifier.preferPinned(all, "ssh-rsa")
+        )
+    }
+
     @TempDir
     lateinit var tempDir: Path
 

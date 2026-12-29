@@ -49,10 +49,17 @@ public class SshKeyEntry extends VaultItem {
     public void setFingerprint(String fingerprint) { this.fingerprint = fingerprint; }
 
     @Override
+    public String getSubtitle() {
+        return keyType == null ? "" : keyType;
+    }
+
+    @Override
     public void wipe() {
         SecureWiper.wipe(this.privateKey);
         this.privateKey = null;
         this.publicKey = null;
         this.fingerprint = null;
+        this.title = null;
+        this.notes = null;
     }
 }

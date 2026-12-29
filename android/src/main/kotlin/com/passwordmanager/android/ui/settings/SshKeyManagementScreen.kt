@@ -1,18 +1,21 @@
 package com.passwordmanager.android.ui.settings
 
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,11 +26,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.passwordmanager.android.R
+import com.passwordmanager.android.ui.components.ScreenTopBar
+import com.passwordmanager.android.ui.components.dateText
+import com.passwordmanager.android.ui.components.screenPadding
+import com.passwordmanager.android.ui.theme.SecretTextStyle
+import com.passwordmanager.android.ui.theme.spacing
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SshKeyManagementScreen(
     onBack: () -> Unit,
@@ -62,18 +70,11 @@ fun SshKeyManagementScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.ssh_key_management_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    }
-                }
-            )
+            ScreenTopBar(stringResource(R.string.ssh_key_management_title), onBack)
         },
         floatingActionButton = {
             Column(horizontalAlignment = Alignment.End) {
-                SmallFloatingActionButton(
+                FloatingActionButton(
                     onClick = { showImportDialog = true }
                 ) {
                     Icon(Icons.Default.FileOpen, contentDescription = stringResource(R.string.ssh_key_import))
@@ -91,7 +92,8 @@ fun SshKeyManagementScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .screenPadding(padding)
+                    .padding(horizontal = MaterialTheme.spacing.xxl),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -111,10 +113,11 @@ fun SshKeyManagementScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 16.dp),
+                    .screenPadding(padding)
+                    .padding(horizontal = MaterialTheme.spacing.screenEdge),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 16.dp)
+                // La dernière carte remonte au-dessus des deux boutons.
+                contentPadding = PaddingValues(top = 8.dp, bottom = 152.dp)
             ) {
                 items(state.keys, key = { it.id }) { key ->
                     SshKeyCard(
@@ -154,11 +157,32 @@ fun SshKeyManagementScreen(
             onDismissRequest = { viewModel.dismissPublicKey() },
             title = { Text(stringResource(R.string.ssh_key_public_key)) },
             text = {
-                SelectionContainer {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        text = publicKey,
-                        style = MaterialTheme.typography.bodySmall
+                        text = stringResource(R.string.ssh_key_public_hint),
+                        style = MaterialTheme.typography.bodyMedium
                     )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    SelectionContainer {
+                        Text(
+                            text = publicKey,
+                            style = SecretTextStyle.copy(fontSize = 14.sp, lineHeight = 20.sp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            val send = Intent(Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT, publicKey.trim())
+                            context.startActivity(Intent.createChooser(send, null))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.ssh_key_share_public))
+                    }
                 }
             },
             confirmButton = {
@@ -196,7 +220,7 @@ fun SshKeyManagementScreen(
             onDismissRequest = { showImportDialog = false; importName = ""; importContent = ""; importMode = "file" },
             title = { Text(stringResource(R.string.ssh_key_import)) },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
                         stringResource(R.string.ssh_key_import_hint),
                         style = MaterialTheme.typography.bodyMedium
@@ -304,13 +328,14 @@ private fun SshKeyCard(
             Text(key.name, style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                "${key.keyType} — ${key.fingerprint}",
-                style = MaterialTheme.typography.bodySmall,
+                key.keyType,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (key.createdAt.isNotBlank()) {
+            Text(key.fingerprint, style = SecretTextStyle.copy(fontSize = 14.sp, lineHeight = 20.sp))
+            dateText(key.createdAt)?.let {
                 Text(
-                    key.createdAt,
+                    stringResource(R.string.entry_created_at, it),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -326,7 +351,7 @@ private fun SshKeyCard(
                 IconButton(onClick = onDelete) {
                     Icon(
                         Icons.Default.Delete,
-                        contentDescription = stringResource(R.string.common_delete),
+                        contentDescription = stringResource(R.string.common_delete) + ", " + key.name,
                         tint = MaterialTheme.colorScheme.error
                     )
                 }
@@ -347,7 +372,7 @@ private fun GenerateSshKeyDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.ssh_key_generate)) },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },

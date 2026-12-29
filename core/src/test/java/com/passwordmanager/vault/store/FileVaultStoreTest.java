@@ -109,7 +109,7 @@ class FileVaultStoreTest {
     @Test
     void readAndSizeOnMissingFileThrowIOException() {
         FileVaultStore s = store();
-        // loadVault/reloadVault rely on these surfacing "vault not found" as IOException.
+        // loadVault relies on these surfacing "vault not found" as IOException.
         assertThrows(IOException.class, () -> s.read("vault_missing.enc"));
         assertThrows(IOException.class, () -> s.size("vault_missing.enc"));
     }

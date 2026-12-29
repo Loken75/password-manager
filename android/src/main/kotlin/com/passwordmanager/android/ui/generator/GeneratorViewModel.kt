@@ -66,7 +66,7 @@ class GeneratorViewModel @Inject constructor() : ViewModel() {
     }
 
     fun setLength(length: Int) {
-        _uiState.update { it.copy(length = length.coerceIn(8, 128)) }
+        _uiState.update { it.copy(length = length.coerceIn(MIN_LENGTH, MAX_LENGTH)) }
         generate()
     }
 
@@ -98,5 +98,10 @@ class GeneratorViewModel @Inject constructor() : ViewModel() {
     override fun onCleared() {
         SecureWiper.wipe(_uiState.value.password)
         super.onCleared()
+    }
+
+    companion object {
+        const val MIN_LENGTH = 8
+        const val MAX_LENGTH = 128
     }
 }

@@ -39,4 +39,39 @@ class HibpCheckerTest {
         int result = HibpChecker.checkPassword("日本語パスワード".toCharArray());
         assertTrue(result >= -1);
     }
+
+    private static com.passwordmanager.vault.PasswordEntry entry(String title, String secret) {
+        return new com.passwordmanager.vault.PasswordEntry(title, "camille", "", secret.toCharArray(), "", "", "", java.util.List.of());
+    }
+
+    @Test
+    void aMissingAnswerIsReportedAndDoesNotHideTheOthers() {
+        java.util.List<Integer> steps = new java.util.ArrayList<>();
+        HibpChecker.Scan scan = HibpChecker.checkAll(java.util.List.of(entry("fuite", "a"), entry("sans réponse", "bb"),
+            entry("sûr", "ccc"), entry("vide", "")), steps::add, secret -> new int[] {0, 7, -1, 0}[secret.length]);
+        assertTrue(scan.isIncomplete());
+        assertEquals(1, scan.getBreached().size());
+        assertEquals("fuite", scan.getBreached().get(0).getTitle());
+        assertEquals(java.util.List.of(1, 2, 3, 4), steps);
+    }
+
+    @Test
+    void anEmptyPasswordIsNotAMissingAnswer() {
+        assertFalse(HibpChecker.checkAll(java.util.List.of(entry("vide", "")), n -> { }, secret -> -1).isIncomplete());
+    }
+
+    /** Témoin du défaut : un mot de passe changé restait annoncé comme fuité. */
+    @Test
+    void aReplacedOrDeletedPasswordIsNoLongerBreached() {
+        com.passwordmanager.vault.PasswordEntry changed = entry("changé", "a");
+        com.passwordmanager.vault.PasswordEntry same = entry("même", "a");
+        com.passwordmanager.vault.PasswordEntry deleted = entry("supprimé", "a");
+        java.util.List<com.passwordmanager.vault.PasswordEntry> all = java.util.List.of(changed, same, deleted);
+        HibpChecker.Scan scan = HibpChecker.checkAll(all, n -> { }, secret -> 3);
+        assertEquals(all, scan.stillBreached(all));
+        changed.setPassword("autre".toCharArray());
+        same.setNotes("autre chose a changé");
+        deleted.markDeleted();
+        assertEquals(java.util.List.of(same), scan.stillBreached(all));
+    }
 }

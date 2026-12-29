@@ -44,7 +44,10 @@ class SshKeyEntryTest {
     @Test
     void wipe_clearsAllFields() {
         SshKeyEntry entry = new SshKeyEntry("test", "key".toCharArray(), "pub", "RSA", "fp:aa:bb");
+        entry.setNotes("accès au serveur");
         entry.wipe();
+        assertNull(entry.getTitle());
+        assertNull(entry.getNotes());
         assertNull(entry.getPrivateKey());
         assertNull(entry.getPublicKey());
         assertNull(entry.getFingerprint());

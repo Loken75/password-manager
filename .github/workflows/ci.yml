@@ -54,7 +54,9 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools # « tools », demandé par défaut, n'est plus distribué par Google
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -119,7 +121,9 @@ jobs:
 
       # The aggregate SBOM resolves the :android release classpath, which needs the SDK.
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools # « tools », demandé par défaut, n'est plus distribué par Google
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -128,7 +132,9 @@ jobs:
         run: ./gradlew cyclonedxBom
 
       - name: Scan SBOM for known vulnerabilities (fails on HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@0.29.0
+        # Pinned by commit SHA: this action's tags were hijacked in March 2026
+        # (GHSA-69fq-xp46-6x23) and the old tags without "v" were deleted.
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: sbom
           scan-ref: build/reports/bom.json

@@ -45,9 +45,21 @@ final class ConfigEncryptor {
      * Empty/null values are returned as-is.
      */
     static String encrypt(String plaintext) {
+        return plaintext == null || plaintext.isEmpty() ? plaintext : encrypt(plaintext, currentKey());
+    }
+
+    /** Clé à calculer une seule fois pour tous les champs d'un enregistrement : sa dérivation est lente. */
+    static SecretKey currentKey() {
+        try {
+            return deriveKey(KDF_ITERATIONS);
+        } catch (Exception e) {
+            throw new RuntimeException("Config encryption failed", e);
+        }
+    }
+
+    static String encrypt(String plaintext, SecretKey key) {
         if (plaintext == null || plaintext.isEmpty()) return plaintext;
         try {
-            SecretKey key = deriveKey(KDF_ITERATIONS);
             byte[] iv = new byte[GCM_IV_LENGTH];
             new SecureRandom().nextBytes(iv);
 
