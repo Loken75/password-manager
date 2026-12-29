@@ -53,6 +53,7 @@ final class EntryListView extends EntryView {
         filters = new FilterControls(browser);
         list.setCellRenderer(new RowRenderer(favicons));
         list.setFixedCellHeight(RowRenderer.HEIGHT);
+        list.setFixedCellWidth(1); // sinon mesurée sur toutes les lignes ; la liste suit la largeur du panneau
         list.setSelectionModel(browser.getSelectionModel());
         list.setBackground(DesignTokens.background());
         list.getAccessibleContext().setAccessibleName(lang.getString("vault.entries_name"));

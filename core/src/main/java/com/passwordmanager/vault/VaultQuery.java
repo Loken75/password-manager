@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Recherche, filtres et tri sur tout le coffre, quel que soit le type d'entrée : une seule règle pour
@@ -24,6 +25,8 @@ import java.util.Set;
  * La recherche ignore la casse et les accents. Les suppressions ne sortent jamais.
  */
 public final class VaultQuery {
+    private static final Pattern ACCENTS = Pattern.compile("\\p{M}+");
+
     private String text = "";
     private Set<EntryType> types = EnumSet.allOf(EntryType.class);
     private boolean favoritesOnly;
@@ -63,13 +66,24 @@ public final class VaultQuery {
 
     /** Entrées du coffre qui répondent à tous les critères, triées. */
     public List<VaultItem> run(Vault vault) {
+        List<VaultItem> found = runUnsorted(vault);
+        // Clés calculées une fois par entrée, pas à chaque comparaison.
+        List<Keyed> keyed = new ArrayList<>(found.size());
+        for (VaultItem item : found) keyed.add(new Keyed(item, sort));
+        keyed.sort(order());
+        found.clear();
+        for (Keyed key : keyed) found.add(key.item);
+        return found;
+    }
+
+    /** Comme {@link #run}, dans l'ordre du coffre : pour compter. */
+    public List<VaultItem> runUnsorted(Vault vault) {
         List<VaultItem> found = new ArrayList<>();
         synchronized (vault) {
             if (types.contains(EntryType.PASSWORD)) collect(vault.getEntries(), found);
             if (types.contains(EntryType.APP)) collect(vault.getAppEntries(), found);
             if (types.contains(EntryType.SSH_KEY)) collect(vault.getSshKeyEntries(), found);
         }
-        found.sort(order());
         return found;
     }
 
@@ -116,28 +130,41 @@ public final class VaultQuery {
         }
     }
 
-    private Comparator<VaultItem> order() {
-        Comparator<VaultItem> byTitle = Comparator.comparing(item -> normalize(item.getTitle()));
-        Comparator<VaultItem> field;
-        switch (sort) {
-            case USERNAME: field = Comparator.comparing(item -> normalize(item.getSubtitle())); break;
-            case EMAIL:    field = byField(EntryField.EMAIL); break;
-            case URL:      field = byField(EntryField.URL); break;
-            case CATEGORY: field = byField(EntryField.CATEGORY); break;
-            case DATE:     field = Comparator.comparing((VaultItem item) -> orEmpty(item.getUpdatedAt())).reversed(); break;
-            case CREATED:  field = Comparator.comparing((VaultItem item) -> orEmpty(item.getCreatedAt())).reversed(); break;
-            case STRENGTH: field = Comparator.comparingInt(VaultQuery::strengthRank); break;
-            default:       field = byTitle;
-        }
-        Comparator<VaultItem> order = (descending ? field.reversed() : field).thenComparing(byTitle);
-        return favoritesFirst ? Comparator.comparing(VaultItem::isFavorite).reversed().thenComparing(order) : order;
+    private Comparator<Keyed> order() {
+        Comparator<Keyed> field = sort == SortField.STRENGTH
+            ? Comparator.comparingInt((Keyed key) -> key.rank) : Comparator.comparing((Keyed key) -> key.text);
+        boolean byDate = sort == SortField.DATE || sort == SortField.CREATED;
+        Comparator<Keyed> order = (byDate != descending ? field.reversed() : field).thenComparing(key -> key.title);
+        return favoritesFirst
+            ? Comparator.comparing((Keyed key) -> key.item.isFavorite()).reversed().thenComparing(order) : order;
     }
 
-    private static Comparator<VaultItem> byField(EntryField field) {
-        return Comparator.comparing(item -> {
-            EntryType type = EntryType.of(item);
-            return type.getFields().contains(field) ? normalize(type.text(item, field)) : "";
-        });
+    /** Une entrée avec ce qui la classe. */
+    private static final class Keyed {
+        final VaultItem item;
+        final String title;
+        final String text;
+        final int rank;
+
+        Keyed(VaultItem item, SortField sort) {
+            this.item = item;
+            this.title = normalize(item.getTitle());
+            this.rank = sort == SortField.STRENGTH ? strengthRank(item) : 0;
+            switch (sort) {
+                case USERNAME: text = normalize(item.getSubtitle()); break;
+                case EMAIL:    text = textOf(item, EntryField.EMAIL); break;
+                case URL:      text = textOf(item, EntryField.URL); break;
+                case CATEGORY: text = textOf(item, EntryField.CATEGORY); break;
+                case DATE:     text = orEmpty(item.getUpdatedAt()); break;
+                case CREATED:  text = orEmpty(item.getCreatedAt()); break;
+                default:       text = title;
+            }
+        }
+    }
+
+    private static String textOf(VaultItem item, EntryField field) {
+        EntryType type = EntryType.of(item);
+        return type.getFields().contains(field) ? normalize(type.text(item, field)) : "";
     }
 
     /** Force d'un mot de passe, ou {@code null} pour un autre type ou un mot de passe vide. */
@@ -160,7 +187,7 @@ public final class VaultQuery {
 
     /** Minuscules, sans accents. */
     static String normalize(String value) {
-        return value == null ? "" : Normalizer.normalize(value, Normalizer.Form.NFD)
-            .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
+        if (value == null) return "";
+        return ACCENTS.matcher(Normalizer.normalize(value, Normalizer.Form.NFD)).replaceAll("").toLowerCase(Locale.ROOT);
     }
 }

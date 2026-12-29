@@ -145,7 +145,7 @@ class VaultListViewModel @Inject constructor(
             .sort(state.sort.field, state.sort.descending)
             .run(vault)
             .map(::rowOf)
-        val total = VaultQuery().types(VaultKind.ALL.types).run(vault).size
+        val total = VaultQuery().types(VaultKind.ALL.types).runUnsorted(vault).size
         val shown = rows.mapTo(HashSet()) { it.id }
         _uiState.update {
             // Une entrée qui n'est plus affichée sort de la sélection : une action groupée ne doit

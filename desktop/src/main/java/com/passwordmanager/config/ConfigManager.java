@@ -85,14 +85,15 @@ public class ConfigManager {
         props.setProperty("app.entry_display", config.getEntryDisplay().getValue());
         props.setProperty("app.favicons", String.valueOf(config.isFaviconsEnabled()));
         props.setProperty("storage.mode", config.getStorageMode().getValue());
-        props.setProperty("sftp.host", ConfigEncryptor.encrypt(config.getSftpHost()));
+        javax.crypto.SecretKey key = ConfigEncryptor.currentKey();
+        props.setProperty("sftp.host", ConfigEncryptor.encrypt(config.getSftpHost(), key));
         // Port is intentionally not encrypted: it's not a secret (standard 22),
         // and keeping it readable aids debugging without reducing security.
         props.setProperty("sftp.port", String.valueOf(config.getSftpPort()));
-        props.setProperty("sftp.user", ConfigEncryptor.encrypt(config.getSftpUser()));
-        props.setProperty("sftp.key_path", ConfigEncryptor.encrypt(config.getSftpKeyPath()));
-        props.setProperty("sftp.vault_key_id", ConfigEncryptor.encrypt(config.getSftpVaultKeyId()));
-        props.setProperty("sftp.remote_path", ConfigEncryptor.encrypt(config.getSftpRemotePath()));
+        props.setProperty("sftp.user", ConfigEncryptor.encrypt(config.getSftpUser(), key));
+        props.setProperty("sftp.key_path", ConfigEncryptor.encrypt(config.getSftpKeyPath(), key));
+        props.setProperty("sftp.vault_key_id", ConfigEncryptor.encrypt(config.getSftpVaultKeyId(), key));
+        props.setProperty("sftp.remote_path", ConfigEncryptor.encrypt(config.getSftpRemotePath(), key));
         props.setProperty("local.vault_directory", config.getLocalVaultDirectory());
         java.util.List<String> recents = config.getRecentWorkspaces();
         for (int i = 0; i < recents.size(); i++) {

@@ -238,7 +238,7 @@ final class VaultBrowser {
             Section.APPS, Section.SSH_KEYS));
         for (String category : vault.getCategories()) sections.add(Section.category(category));
         Map<Section, Integer> result = new HashMap<>();
-        for (VaultItem item : new VaultQuery().run(vault)) {
+        for (VaultItem item : new VaultQuery().runUnsorted(vault)) {
             for (Section candidate : sections) {
                 if (candidate.contains(item)) result.merge(candidate, 1, Integer::sum);
             }
