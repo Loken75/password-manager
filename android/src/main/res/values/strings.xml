@@ -492,4 +492,5 @@
     <string name="login_change_vault">Change vault or folder</string>
     <string name="login_vaults">Vaults</string>
     <string name="login_create_confirm">Create</string>
+    <string name="sync_version_newest">%1$s, the most recent</string>
 </resources>

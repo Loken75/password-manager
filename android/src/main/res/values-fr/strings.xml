@@ -495,4 +495,5 @@
     <string name="login_change_vault">Changer de coffre ou de dossier</string>
     <string name="login_vaults">Coffres</string>
     <string name="login_create_confirm">Créer</string>
+    <string name="sync_version_newest">%1$s, la plus récente</string>
 </resources>

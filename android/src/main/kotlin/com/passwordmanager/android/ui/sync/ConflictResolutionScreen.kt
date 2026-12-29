@@ -1,13 +1,11 @@
 package com.passwordmanager.android.ui.sync
 
-import com.passwordmanager.android.ui.components.rememberSecretReveal
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
@@ -22,7 +20,17 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.passwordmanager.android.R
+import com.passwordmanager.android.ui.components.BottomActions
+import com.passwordmanager.android.ui.components.ScreenTopBar
+import com.passwordmanager.android.ui.components.SectionCard
+import com.passwordmanager.android.ui.components.dateText
+import com.passwordmanager.android.ui.components.rememberSecretReveal
+import com.passwordmanager.android.ui.components.screenPadding
+import com.passwordmanager.android.ui.components.timestampMillis
+import com.passwordmanager.android.ui.theme.SecretTextStyle
+import com.passwordmanager.android.ui.theme.spacing
 import com.passwordmanager.sync.ConflictStrategy
 import com.passwordmanager.sync.EntryField
 import com.passwordmanager.sync.EntryType
@@ -34,7 +42,6 @@ import com.passwordmanager.vault.VaultItem
  * Entrées changées des deux côtés. Les choix s'appliquent ensemble ; une entrée sans choix, ou
  * l'écran quitté, reporte la décision et garde les deux versions.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConflictResolutionScreen(
     conflicts: List<SyncConflict>,
@@ -48,25 +55,15 @@ fun ConflictResolutionScreen(
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.sync_conflicts_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.sync_later)
-                        )
-                    }
-                }
-            )
+            ScreenTopBar(stringResource(R.string.sync_conflicts_title), onBack)
         },
         bottomBar = {
-            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            BottomActions {
                 if (choices.isNotEmpty()) Deletions(SyncConflict.countDeletions(choices))
                 Button(
                     onClick = onApply,
                     enabled = enabled && choices.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                 ) {
                     Text(stringResource(R.string.sync_conflicts_apply) + " (${choices.size}/${conflicts.size})")
                 }
@@ -74,9 +71,9 @@ fun ConflictResolutionScreen(
         }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxSize().screenPadding(padding),
+            contentPadding = PaddingValues(MaterialTheme.spacing.screenEdge),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.md)
         ) {
             if (!enabled) item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
             item {
@@ -88,7 +85,7 @@ fun ConflictResolutionScreen(
                 )
             }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.sm)) {
                     ChooseAll(R.string.sync_conflicts_all_local, enabled) { onChooseAll(ConflictStrategy.KEEP_LOCAL) }
                     ChooseAll(R.string.sync_conflicts_all_remote, enabled) { onChooseAll(ConflictStrategy.KEEP_REMOTE) }
                 }
@@ -115,7 +112,7 @@ private fun Deletions(count: Int) {
         text = if (count == 0) stringResource(R.string.sync_conflicts_deletions_none)
         else pluralStringResource(R.plurals.sync_conflicts_deletions, count, count),
         color = if (count == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-        modifier = Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
     )
 }
 
@@ -133,8 +130,13 @@ private fun ConflictCard(
     val reveal = rememberSecretReveal()
     val secretsVisible = reveal.visible
 
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val newest = newestOf(local, remote)
+
+    SectionCard {
+        Column(
+            modifier = Modifier.padding(MaterialTheme.spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.sm)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -144,7 +146,7 @@ private fun ConflictCard(
                     )
                     Text(
                         text = stringResource(typeLabel(conflict.type)),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -161,9 +163,9 @@ private fun ConflictCard(
                 }
             }
 
-            Version(R.string.sync_version_local, R.string.sync_deleted_local, conflict.type, local, fields, secretsVisible)
+            Version(R.string.sync_version_local, R.string.sync_deleted_local, conflict.type, local, newest === local, fields, secretsVisible)
             HorizontalDivider()
-            Version(R.string.sync_version_remote, R.string.sync_deleted_remote, conflict.type, remote, fields, secretsVisible)
+            Version(R.string.sync_version_remote, R.string.sync_deleted_remote, conflict.type, remote, newest === remote, fields, secretsVisible)
 
             Column(modifier = Modifier.selectableGroup()) {
                 @Composable
@@ -190,7 +192,7 @@ private fun Choice(label: Int, selected: Boolean, enabled: Boolean, onClick: () 
         modifier = Modifier
             .fillMaxWidth()
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-            .padding(vertical = 12.dp),
+            .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(selected = selected, onClick = null, enabled = enabled)
@@ -205,6 +207,7 @@ private fun Version(
     deletedTitle: Int,
     type: EntryType,
     item: VaultItem,
+    newest: Boolean,
     fields: List<EntryField>,
     secretsVisible: Boolean
 ) {
@@ -213,6 +216,13 @@ private fun Version(
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary
     )
+    dateText(changedAt(item))?.let { date ->
+        Text(
+            text = if (newest) stringResource(R.string.sync_version_newest, date) else date,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
     if (item.isDeleted) return
     fields.forEach { field ->
         val text = if (field.isSecret) "" else remember { type.text(item, field) }
@@ -227,10 +237,14 @@ private fun Version(
         Column {
             Text(
                 text = stringResource(fieldLabel(field)),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Text(text = value, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = value,
+                style = if (field.isSecret || field in EXACT) SecretTextStyle.copy(fontSize = 16.sp, lineHeight = 22.sp)
+                    else MaterialTheme.typography.bodyLarge
+            )
         }
     }
 }
@@ -247,3 +261,19 @@ private fun typeLabel(type: EntryType): Int = when (type) {
 }
 
 private const val MASK = "••••••••"
+
+/** Champs où un caractère pris pour un autre compte. */
+private val EXACT = setOf(EntryField.USERNAME, EntryField.EMAIL, EntryField.FINGERPRINT, EntryField.PUBLIC_KEY)
+
+internal fun changedAt(item: VaultItem): String? = if (item.isDeleted) item.deletedAt ?: item.updatedAt else item.updatedAt
+
+/** La version modifiée ou supprimée en dernier ; `null` si une date manque ou si elles sont égales. */
+internal fun newestOf(local: VaultItem, remote: VaultItem): VaultItem? {
+    val here = timestampMillis(changedAt(local)) ?: return null
+    val there = timestampMillis(changedAt(remote)) ?: return null
+    return when {
+        here > there -> local
+        there > here -> remote
+        else -> null
+    }
+}
