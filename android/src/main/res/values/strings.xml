@@ -370,7 +370,7 @@
     <string name="sync_state_password">Master password changed on another device</string>
     <string name="sync_cause_disabled">Host, user or SSH key is missing. Complete them in Settings.</string>
     <string name="sync_cause_key_mismatch">The vault on the server was not created from this one: it has another encryption key. Nothing was changed. To start from the server vault, copy it to this device as a new vault, then import your entries.</string>
-    <string name="sync_cause_network">The server cannot be reached. Your changes are kept here and will be sent later.</string>
+    <string name="sync_cause_network">The server cannot be reached. Your changes are kept here and will be sent later. If you connect through a VPN (such as Tailscale), check that it is on.</string>
     <string name="sync_cause_authentication">The server refused the SSH key. Automatic sync is paused, because repeated refusals can get your address banned. Check the user and that the public key is on the server, then try once.</string>
     <string name="sync_cause_key_missing">The selected SSH key is no longer in the vault, or none is selected. Nothing was sent to the server. Choose a key in the settings.</string>
     <string name="sync_cause_host_key">The identity of the server is not confirmed. Automatic sync is paused until you check it.</string>

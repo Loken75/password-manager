@@ -370,7 +370,7 @@
     <string name="sync_state_password">Mot de passe maître changé sur un autre appareil</string>
     <string name="sync_cause_disabled">Il manque l\'hôte, l\'utilisateur ou la clé SSH. Complétez-les dans les réglages.</string>
     <string name="sync_cause_key_mismatch">Le coffre du serveur ne vient pas de celui-ci : sa clé de chiffrement est différente. Rien n\'a été modifié. Pour partir du coffre du serveur, copiez-le sur cet appareil comme nouveau coffre, puis importez vos entrées.</string>
-    <string name="sync_cause_network">Le serveur est injoignable. Vos modifications sont gardées ici et seront envoyées plus tard.</string>
+    <string name="sync_cause_network">Le serveur est injoignable. Vos modifications sont gardées ici et seront envoyées plus tard. Si vous passez par un VPN (Tailscale, par exemple), vérifiez qu\'il est actif.</string>
     <string name="sync_cause_authentication">Le serveur a refusé la clé SSH. La synchro automatique est suspendue, car des refus répétés peuvent faire bannir votre adresse. Vérifiez l\'utilisateur et la présence de la clé publique sur le serveur, puis essayez une fois.</string>
     <string name="sync_cause_key_missing">La clé SSH choisie n\'est plus dans le coffre, ou aucune n\'est choisie. Rien n\'a été envoyé au serveur. Choisissez une clé dans les réglages.</string>
     <string name="sync_cause_host_key">L\'identité du serveur n\'est pas confirmée. La synchro automatique est suspendue jusqu\'à votre vérification.</string>
