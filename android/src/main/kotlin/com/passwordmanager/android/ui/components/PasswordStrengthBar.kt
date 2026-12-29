@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.passwordmanager.android.R
+import com.passwordmanager.android.ui.theme.strengthTextColor
 import com.passwordmanager.android.ui.theme.*
 import com.passwordmanager.crypto.PasswordStrengthAnalyzer
 import com.passwordmanager.crypto.PasswordStrengthAnalyzer.Strength
@@ -57,7 +58,7 @@ fun PasswordStrengthBar(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = color
+                color = strengthTextColor(strength)
             )
         }
         Spacer(modifier = Modifier.height(4.dp))

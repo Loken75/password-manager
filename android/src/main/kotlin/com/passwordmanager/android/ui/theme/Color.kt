@@ -29,6 +29,7 @@ internal object Palette {
     val neutral30 = Color(0xFFBFBFCC)
     val neutral40 = Color(0xFF9595A3)
     val neutral50 = Color(0xFF71717F)
+    val neutral55 = Color(0xFF62626F)
     val neutral60 = Color(0xFF52525E)
     val neutral70 = Color(0xFF3A3A44)
     val neutral80 = Color(0xFF2A2A33)
@@ -37,7 +38,7 @@ internal object Palette {
     val neutral100 = Color(0xFF111116)
 
     // Security status (fixed — never altered by dynamic color), calm tones
-    val green40 = Color(0xFF1E7A4F)
+    val green40 = Color(0xFF1B6E47)
     val green50 = Color(0xFF2F9E68)
     val green60 = Color(0xFF46B883)
     val green90 = Color(0xFFE7F4ED)
@@ -46,12 +47,15 @@ internal object Palette {
     val amber60 = Color(0xFFE0A23A)
     val amber90 = Color(0xFFFBF1DD)
     val red40 = Color(0xFFA23A3A)
+    val red45 = Color(0xFFB83A3A)
     val red50 = Color(0xFFCF4747)
     val red60 = Color(0xFFE36464)
+    val red70 = Color(0xFFEE8080)
     val red90 = Color(0xFFFBEAEA)
     val blue40 = Color(0xFF234E86)
     val blue50 = Color(0xFF2F6FB0)
     val blue60 = Color(0xFF5E93D6)
+    val blue70 = Color(0xFF7FACE4)
     val blue90 = Color(0xFFE7F0F9)
     // Favorite accent (gold), distinct from status colors
     val gold50 = Color(0xFFC79A33)

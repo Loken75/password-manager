@@ -22,7 +22,7 @@ fun strengthColor(strength: Strength): Color = with(MaterialTheme.appColors) {
     }
 }
 
-/** Darker status tone meeting WCAG 4.5:1 for colored text on light surfaces. */
+/** Status tone for text: at least 4.5:1, unlike [strengthColor] which is for bars and icons. */
 @Composable
 @ReadOnlyComposable
 fun strengthTextColor(strength: Strength): Color = with(MaterialTheme.appColors) {

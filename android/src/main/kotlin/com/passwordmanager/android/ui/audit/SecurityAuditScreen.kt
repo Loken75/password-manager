@@ -69,13 +69,13 @@ fun SecurityAuditScreen(
                     Modifier.weight(1f),
                     stringResource(R.string.audit_stat_to_fix),
                     state.totalIssues.toString(),
-                    if (state.totalIssues > 0) MaterialTheme.appColors.statusWeak else MaterialTheme.appColors.statusStrong
+                    if (state.totalIssues > 0) MaterialTheme.appColors.statusWeakText else MaterialTheme.appColors.statusStrongText
                 )
                 StatCard(
                     Modifier.weight(1f),
                     stringResource(R.string.audit_stat_strong),
                     state.strongEntries.size.toString(),
-                    if (state.strongEntries.isNotEmpty()) MaterialTheme.appColors.statusStrong else MaterialTheme.colorScheme.onSurfaceVariant
+                    if (state.strongEntries.isNotEmpty()) MaterialTheme.appColors.statusStrongText else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -148,9 +148,9 @@ fun SecurityAuditScreen(
 
 @Composable
 private fun statusColor(score: Int): Color = when {
-    score >= 80 -> MaterialTheme.appColors.statusStrong
-    score >= 50 -> MaterialTheme.appColors.statusMedium
-    else -> MaterialTheme.appColors.statusWeak
+    score >= 80 -> MaterialTheme.appColors.statusStrongText
+    score >= 50 -> MaterialTheme.appColors.statusMediumText
+    else -> MaterialTheme.appColors.statusWeakText
 }
 
 @Composable
