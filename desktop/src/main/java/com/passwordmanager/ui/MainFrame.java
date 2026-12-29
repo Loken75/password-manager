@@ -392,6 +392,7 @@ public class MainFrame extends JFrame {
         dispose();
         MainFrame f = new MainFrame(vault, username, session, vaultManager, appConfig, configManager, sync);
         f.unsaved = unsaved;
+        f.settingsPage.sync.keepEntries(settingsPage.sync);
         f.setBounds(getBounds());
         f.setExtendedState(getExtendedState());
         f.showPage(Sidebar.Page.SETTINGS);

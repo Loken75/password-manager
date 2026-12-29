@@ -150,4 +150,22 @@ class SettingsPageTest {
         assertEquals("", entry.getCategory());
         assertEquals(2, categoryChanges);
     }
+
+    /** Témoin du défaut : changer de thème effaçait la connexion en cours de saisie. */
+    @Test
+    void anUnfinishedServerSurvivesARebuiltWindow() {
+        page.sync.mode.click(SERVER);
+        page.sync.host.setText("coffre.example");
+        page.sync.port.setValue(2222);
+        page.sync.keySource.click(1);
+        page.sync.keyPath.setText("cle");
+        SettingsPage rebuilt = open();
+        rebuilt.sync.keepEntries(page.sync);
+        assertTrue(rebuilt.sync.server.isVisible());
+        assertEquals("coffre.example", rebuilt.sync.host.getText());
+        assertEquals(2222, rebuilt.sync.port.getValue());
+        assertEquals("cle", rebuilt.sync.keyPath.getText());
+        assertEquals(1, rebuilt.sync.keySource.getSelectedIndex());
+        assertEquals(StorageMode.LOCAL, manager.loadConfig().getStorageMode()); // toujours rien d'appliqué
+    }
 }

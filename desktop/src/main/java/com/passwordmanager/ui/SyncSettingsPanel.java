@@ -149,6 +149,19 @@ final class SyncSettingsPanel extends JPanel {
         showMode();
     }
 
+    /** Reprend une saisie pas encore appliquée, quand la fenêtre est refaite pour un thème ou une langue. */
+    void keepEntries(SyncSettingsPanel previous) {
+        host.setText(previous.host.getText());
+        port.setValue(previous.port.getValue());
+        user.setText(previous.user.getText());
+        remotePath.setText(previous.remotePath.getText());
+        keyPath.setText(previous.keyPath.getText());
+        vaultKey.setSelectedIndex(previous.vaultKey.getSelectedIndex() < vaultKey.getItemCount()
+            ? previous.vaultKey.getSelectedIndex() : -1);
+        keySource.click(previous.keySource.getSelectedIndex());
+        mode.click(previous.mode.getSelectedIndex());
+    }
+
     private static JComponent left(JComponent component) {
         component.setAlignmentX(Component.LEFT_ALIGNMENT);
         return component;
